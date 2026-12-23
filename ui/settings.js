@@ -301,6 +301,7 @@ function createPanels(ax) {
           ${row('Отступы', '0 — страница во всё окно', `${range('min="0" max="14" step="1" data-key="gap"')}<output data-out="gap"></output>`)}
         </div>
         <h4>Элементы</h4><div class="card">
+          ${row('Названия всех вкладок', 'Выключите — в одной строке название останется только у открытой вкладки, у остальных будут одни значки', toggle('data-key', 'tabTitles'), 'data-show="layout=one" data-kw="названия вкладок заголовки значки иконки узкие широкие сжимать скрывать компактно"')}
           ${row('Кнопки навигации', 'Назад, вперёд, обновить', toggle('data-key', 'showNav'))}
           ${row('Кнопка ИИ', 'Панель открывается и по Ctrl+K', toggle('data-key', 'showAiBtn'))}
           ${row('Панель закладок', 'Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B', toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
