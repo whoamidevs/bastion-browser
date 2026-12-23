@@ -185,11 +185,14 @@ pub struct SettingsIn {
     /// Статистика использования. Нет поля — не менять.
     #[serde(default)]
     pub usage_stats: Option<bool>,
-    /// Блокировка рекламы и обновление её списков. Нет поля — не менять.
+    /// Блокировка рекламы, обновление её списков и скрытие окошек «Примите cookie».
+    /// Нет поля — не менять.
     #[serde(default)]
     pub adblock: Option<bool>,
     #[serde(default)]
     pub adblock_updates: Option<bool>,
+    #[serde(default)]
+    pub adblock_cookies: Option<bool>,
     /// Статус в Discord. Нет поля или null — не менять.
     #[serde(default)]
     pub discord: Option<bool>,

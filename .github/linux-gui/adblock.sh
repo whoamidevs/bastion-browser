@@ -71,7 +71,7 @@ if not raw:
     sys.exit(f"запуск {run}: страница не отчиталась")
 r = json.loads(raw)
 bad = [n for n in ("adsbygoogle", "yandex", "adimg") if n in r["R"]["ok"]]
-bad += [f"{i} виден" for i in ("g1", "g2", "ad_block", "g3") if r["css"][i] != "none"]
+bad += [f"{i} виден" for i in ("g1", "g2", "ad_block", "g3", "onetrust-banner-sdk") if r["css"][i] != "none"]
 bad += [f"{i} скрыт" for i in ("n1", "title") if r["css"][i] == "none"]
 if not r["own"]:
     bad.append("свой скрипт не загрузился")
