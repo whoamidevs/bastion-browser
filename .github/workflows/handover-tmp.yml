@@ -1,0 +1,20 @@
+name: Передать установщик (временно)
+on:
+  push:
+    branches: [claude/project-thread-jnc6sw]
+    paths: [.github/workflows/handover-tmp.yml]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Черновик не публикуется, тег не создаётся.
+      - run: |
+          gh run download 51438270846 -n Bastion-Setup-x64 -D out
+          find out -type f
+          gh release create installer-handover --draft --title "Временный черновик установщика" --notes "Не публиковать." $(find out -type f)
