@@ -90,5 +90,6 @@ try {
 } finally {
   Stop-Process -Id $app.Id, $web.Id -Force -ErrorAction SilentlyContinue
 }
+Passed
 Get-Content "$Out\profile\bastion.log" -Tail 30
 if ($script:failed) { exit 1 }
