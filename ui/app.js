@@ -2571,6 +2571,7 @@
     app_link(m) { xap.onRequest(m); },
     permission_ask(m) { pm.onAsk(m); },
     permissions(m) { pm.onList(m); },
+    cookies_done(m) { panels.cookiesDone(m); },
     password_state(m) { pw.onState(m); },
     password_record(m) { pw.onRecord(m); },
     password_generated(m) { pw.onGenerated(m); },
