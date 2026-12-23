@@ -149,6 +149,8 @@ pub struct Settings {
     pub adblock: bool,
     /// Раз в несколько дней скачивать свежие списки фильтров рекламы (PRIVACY.md).
     pub adblock_updates: bool,
+    /// Скрывать окошки «Примите cookie» (работает вместе с блокировкой рекламы).
+    pub adblock_cookies: bool,
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
@@ -214,6 +216,7 @@ impl Default for Settings {
             usage_stats: true,
             adblock: true,
             adblock_updates: true,
+            adblock_cookies: true,
             adblock_sites: Vec::new(),
             discord: false,
             discord_show: crate::discord::Show::App,
@@ -306,6 +309,9 @@ impl Settings {
         if let Some(on) = incoming.adblock_updates {
             self.adblock_updates = on;
         }
+        if let Some(on) = incoming.adblock_cookies {
+            self.adblock_cookies = on;
+        }
         if let Some(on) = incoming.search_suggest {
             self.search_suggest = on;
         }
@@ -379,6 +385,7 @@ impl Settings {
             // неподписанная программа, которая в первые секунды первого запуска
             // сама качает файлы, для поведенческих антивирусов похожа на троян.
             updates: self.adblock_updates && self.onboarded,
+            cookies: self.adblock_cookies,
             sites: self.adblock_sites.clone(),
         }
     }

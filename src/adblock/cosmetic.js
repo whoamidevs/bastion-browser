@@ -56,6 +56,20 @@
     if (fresh.length) attach();
   };
 
+  // `сайт##body:style(overflow: auto !important)` — обычное правило CSS: сайт часто
+  // выключает прокрутку уже после, стилем самого элемента, и правило должно
+  // действовать всё время, а не один раз. `true` — правило добавлено.
+  const styled = (f) => {
+    const [op, more] = Array.isArray(f.selector) ? f.selector : [];
+    const a = f.action;
+    if (!op || more || op.type !== 'css-selector' || !a || a.type !== 'style' || typeof a.arg !== 'string') return false;
+    const css = a.arg.split(';').map((s) => s.replace(/!\s*important/i, '').trim()).filter(Boolean)
+      .map((s) => `${s}!important`).join(';');
+    try { insertRule(`${op.arg}{${css}}`, rules.length); } catch { return false; }
+    attach();
+    return true;
+  };
+
   // ---------- классы и id страницы → общие правила ----------
   let generic = false;
   let off = false;
@@ -229,7 +243,7 @@
     }
     hide(d.s);
     if (Array.isArray(d.p) && d.p.length) {
-      procedural = procedural.concat(d.p);
+      procedural = procedural.concat(d.p.filter((f) => !styled(f)));
       runSoon();
     }
     if (d.g === true && !generic) {
