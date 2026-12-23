@@ -32,6 +32,8 @@ pub enum Hotkey {
     FocusOmnibox,
     ToggleAi,
     Find,
+    /// Ctrl+Shift+A: быстрый поиск по вкладкам, закладкам, истории и настройкам.
+    QuickSearch,
     Settings,
     /// Ctrl+H: вкладка истории.
     History,
@@ -79,6 +81,7 @@ impl Hotkey {
             "focus_omnibox" => Self::FocusOmnibox,
             "toggle_ai" => Self::ToggleAi,
             "find" => Self::Find,
+            "quick_search" => Self::QuickSearch,
             "settings" => Self::Settings,
             "history" => Self::History,
             "bookmark" => Self::Bookmark,
@@ -124,6 +127,7 @@ impl Hotkey {
             Self::FocusOmnibox => "focus_omnibox".into(),
             Self::ToggleAi => "toggle_ai".into(),
             Self::Find => "find".into(),
+            Self::QuickSearch => "quick_search".into(),
             Self::Settings => "settings".into(),
             Self::History => "history".into(),
             Self::Bookmark => "bookmark".into(),
@@ -150,6 +154,7 @@ impl Hotkey {
             Self::FocusOmnibox
                 | Self::ToggleAi
                 | Self::Find
+                | Self::QuickSearch
                 | Self::Settings
                 | Self::History
                 | Self::Downloads
@@ -231,6 +236,7 @@ impl Hotkey {
             (VK_TAB, true, true, false) => Self::PrevTab,
             (v, true, false, false) if v == key(b'L') => Self::FocusOmnibox,
             (v, true, false, false) if v == key(b'K') => Self::ToggleAi,
+            (v, true, true, false) if v == key(b'A') => Self::QuickSearch,
             (v, true, false, false) if v == key(b'F') => Self::Find,
             (v, true, false, false) if v == key(b'R') => Self::Reload,
             (VK_F5, false, false, false) => Self::Reload,
@@ -575,6 +581,15 @@ mod tests {
             Some(Hotkey::BookmarksBar)
         );
         assert!(Hotkey::BookmarksBar.is_ui());
+        // Быстрый поиск — Ctrl+Shift+A, а Ctrl+A («выделить всё») остаётся странице.
+        assert_eq!(
+            Hotkey::from_vk(u32::from(b'A'), true, true, false),
+            Some(Hotkey::QuickSearch)
+        );
+        assert_eq!(Hotkey::from_vk(u32::from(b'A'), true, false, false), None);
+        assert_eq!(Hotkey::from_vk(u32::from(b'A'), true, true, true), None);
+        assert!(Hotkey::QuickSearch.is_ui() && Hotkey::QuickSearch.consumes());
+        assert_eq!(Hotkey::parse("quick_search"), Some(Hotkey::QuickSearch));
         // Ctrl+Shift+H и Ctrl+Alt+H (AltGr) — не история.
         assert_eq!(Hotkey::from_vk(u32::from(b'H'), true, true, false), None);
         assert_eq!(Hotkey::from_vk(u32::from(b'H'), true, false, true), None);
