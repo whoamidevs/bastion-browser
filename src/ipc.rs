@@ -190,6 +190,17 @@ pub struct SettingsIn {
     pub adblock: Option<bool>,
     #[serde(default)]
     pub adblock_updates: Option<bool>,
+    /// Статус в Discord. Нет поля или null — не менять.
+    #[serde(default)]
+    pub discord: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub discord_show: Option<crate::discord::Show>,
+    #[serde(default)]
+    pub discord_text: Option<String>,
+    #[serde(default)]
+    pub discord_time: Option<bool>,
+    #[serde(default)]
+    pub discord_app_id: Option<String>,
     /// Подсказки поисковой системы. Нет поля — не менять.
     #[serde(default)]
     pub search_suggest: Option<bool>,
@@ -1567,6 +1578,11 @@ pub enum ToUi<'a> {
     Update(crate::update::View),
     /// Блокировка рекламы: настройки, списки, счётчик за всё время.
     Adblock(crate::adblock::View<'a>),
+    /// Статус в Discord: подключён ли. `builtin` — ID приложения встроен, свой не нужен.
+    Discord {
+        status: &'a crate::discord::State,
+        builtin: bool,
+    },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
         id: u64,
@@ -1778,6 +1794,7 @@ impl ToUi<'_> {
             | Self::DownloadProgress { .. }
             | Self::Update(_)
             | Self::Adblock(_)
+            | Self::Discord { .. }
             | Self::Blocked { .. }
             | Self::Proxy(_)
             | Self::Translate(_)
@@ -2774,6 +2791,31 @@ mod tests {
             s.apply(settings);
         }
         assert!(!s.crash_reports);
+    }
+
+    #[test]
+    fn discord_settings() {
+        let parse_in = |extra: &str| match parse(&format!(
+            r#"{{"cmd":"save_settings","settings":{{"appearance":{{}},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3{extra}}}}}"#
+        )) {
+            Ok(UiCmd::SaveSettings { settings }) => settings,
+            other => panic!("{other:?}"),
+        };
+        let mut s = crate::settings::Settings::default();
+        assert!(!s.discord, "статус видят другие: сам не включается");
+        s.apply(parse_in(
+            r#","discord":true,"discord_show":"page","discord_text":" Привет\n всем ","discord_time":false,"discord_app_id":" 1234567890123456789 ""#,
+        ));
+        let on = s.clone();
+        assert!(s.discord && !s.discord_time);
+        assert_eq!(s.discord_show, crate::discord::Show::Page);
+        assert_eq!(s.discord_text, "Привет всем");
+        assert_eq!(s.discord_app_id, "1234567890123456789");
+        // Интерфейс без этих полей их не трогает.
+        s.apply(parse_in(""));
+        assert_eq!(s, on);
+        s.apply(parse_in(r#","discord_app_id":"не число""#));
+        assert_eq!(s.discord_app_id, "");
     }
 
     #[test]

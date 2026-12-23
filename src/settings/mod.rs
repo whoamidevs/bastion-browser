@@ -152,6 +152,17 @@ pub struct Settings {
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
+    /// Статус в Discord (см. `discord`, PRIVACY.md). Его видят другие люди, поэтому
+    /// сам не включается.
+    pub discord: bool,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub discord_show: crate::discord::Show,
+    /// Своя строка статуса (для `text`). Хранится и при другом выборе.
+    pub discord_text: String,
+    /// Показывать, сколько времени открыт Bastion.
+    pub discord_time: bool,
+    /// ID своего приложения Discord; пусто — встроенный.
+    pub discord_app_id: String,
     /// Каким браузером вкладки представляются сайтам.
     #[serde(deserialize_with = "identity::lenient")]
     pub user_agent: Agent,
@@ -204,6 +215,11 @@ impl Default for Settings {
             adblock: true,
             adblock_updates: true,
             adblock_sites: Vec::new(),
+            discord: false,
+            discord_show: crate::discord::Show::App,
+            discord_text: String::new(),
+            discord_time: true,
+            discord_app_id: String::new(),
             user_agent: Agent::Default,
             user_agent_custom: String::new(),
             referer: Referer::Default,
@@ -324,6 +340,22 @@ impl Settings {
         if let Some(on) = incoming.ui_cpu {
             self.ui_cpu = on;
         }
+        if let Some(on) = incoming.discord {
+            self.discord = on;
+        }
+        if let Some(show) = incoming.discord_show {
+            self.discord_show = show;
+        }
+        if let Some(text) = incoming.discord_text {
+            self.discord_text = crate::discord::line(&text).unwrap_or_default();
+        }
+        if let Some(on) = incoming.discord_time {
+            self.discord_time = on;
+        }
+        if let Some(id) = incoming.discord_app_id {
+            self.discord_app_id = id.trim().to_string();
+            self.fix_discord();
+        }
         if let Some(agent) = incoming.user_agent {
             self.user_agent = agent;
         }
@@ -398,6 +430,13 @@ impl Settings {
         omnibox::search_query(url, &self.search_custom)
     }
 
+    /// Негодный ID приложения Discord не подключится: лучше встроенный.
+    fn fix_discord(&mut self) {
+        if !crate::discord::valid_id(&self.discord_app_id) {
+            self.discord_app_id.clear();
+        }
+    }
+
     /// Свой адрес — только http(s) и с `%s`; без годного адреса — DuckDuckGo.
     fn fix_search(&mut self) {
         if !omnibox::valid_template(&self.search_custom) {
@@ -410,6 +449,7 @@ impl Settings {
 
     fn sanitized(mut self) -> Self {
         self.fix_search();
+        self.fix_discord();
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);

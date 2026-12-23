@@ -6,6 +6,7 @@ mod ai_tabs;
 mod app_links;
 mod beta_access;
 mod bookmarks_bar;
+mod discord;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
@@ -235,6 +236,11 @@ pub struct App {
     net: crate::net::TabProxy,
     /// Диспетчер задач: замеры процессов и вкладки, усыплённые из него.
     tasks: task_manager::State,
+    /// Статус в Discord и что о нём известно.
+    discord: crate::discord::Presence,
+    discord_state: crate::discord::State,
+    /// Когда запущен Bastion (секунды Unix): счётчик времени в статусе.
+    launched_at: u64,
     /// Страница загрузок: повторы загрузок, которые ещё не начались.
     dl_page: downloads_page::State,
 }
@@ -444,6 +450,9 @@ impl App {
             net,
             tasks: task_manager::State::default(),
             dl_page: downloads_page::State::default(),
+            discord: crate::discord::Presence::default(),
+            discord_state: crate::discord::State::default(),
+            launched_at: crate::storage::now_secs(),
         };
         app.sync_tracking();
         app.sync_identity();
@@ -464,6 +473,7 @@ impl App {
                 Flow::Continue
             }
         };
+        self.sync_discord();
         if self.quit { Flow::Exit } else { flow }
     }
 
@@ -487,6 +497,7 @@ impl App {
             UserEvent::Proxy(health) => self.on_proxy_health(health),
             UserEvent::Warp(event) => self.on_warp(event),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
+            UserEvent::Discord(state) => self.on_discord(state),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
             #[cfg(windows)]
@@ -703,6 +714,7 @@ impl App {
                 self.push_permissions();
                 self.passwords_refresh();
                 self.push_adblock();
+                self.push_discord();
                 self.push_update(false);
                 self.push_answers(false);
                 // Бета-сборка без доступа к бете — назад на выпуск (сообщение уже увидят).
@@ -2452,6 +2464,7 @@ impl App {
             self.proxy_choice_changed();
         }
         self.sync_adblock();
+        self.push_discord();
         self.ai.set_google_header(self.settings.ai_google_header);
         if self.settings.no_sleep_sites != old_sites {
             self.sites_changed();

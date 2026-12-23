@@ -335,7 +335,10 @@ impl App {
                 self.on_moved();
                 self.win_mut().remember_place();
             }
-            WindowEvent::Focused(true) => self.last_win = win,
+            WindowEvent::Focused(true) => {
+                self.last_win = win;
+                self.sync_discord();
+            }
             _ => {}
         }
         if self.quit {
