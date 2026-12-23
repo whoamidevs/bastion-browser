@@ -1,0 +1,87 @@
+name: Установщик Windows
+
+# Собирает Bastion-Setup-x64.exe и проверяет установку, запуск и удаление.
+# Ничего не публикует: файл лежит в артефактах запуска.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - packaging/windows/**
+      - .github/workflows/windows-installer.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked
+
+  installer:
+    runs-on: windows-latest
+    env:
+      # Без отдельного Visual C++ Redistributable на компьютере пользователя.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked
+      - name: Установщик
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc packaging\windows\bastion.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash target\installer\Bastion-Setup-x64.exe | Format-List
+      - name: Проверка установки
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Need($ok, $what) { if (-not $ok) { throw "Не прошло: $what" }; "OK: $what" }
+          $app = "$env:LOCALAPPDATA\Programs\Bastion"
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Bastion.lnk"
+          $client = 'HKCU:\Software\Clients\StartMenuInternet\Bastion'
+
+          $p = Start-Process target\installer\Bastion-Setup-x64.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          Need ($p.ExitCode -eq 0) 'установщик завершился без ошибки'
+          Need (Test-Path "$app\bastion.exe") 'браузер на месте'
+          Need (Test-Path $link) 'ярлык в меню «Пуск»'
+          Need (Test-Path $client) 'браузер зарегистрирован'
+
+          $env:BASTION_PROFILE = "$env:RUNNER_TEMP\profile"
+          $b = Start-Process "$app\bastion.exe" -PassThru
+          Start-Sleep 20
+          $b.Refresh()
+          Need (-not $b.HasExited) 'браузер работает через 20 секунд'
+          "Окно: '$($b.MainWindowTitle)', $($b.MainWindowHandle)"
+          Need ($b.MainWindowHandle -ne 0) 'окно открылось'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = [System.Drawing.Bitmap]::new($r.Width, $r.Height)
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$env:RUNNER_TEMP\bastion.png")
+          Stop-Process -Id $b.Id -Force
+          Start-Sleep 3
+
+          $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          Start-Sleep 3
+          Need (-not (Test-Path "$app\bastion.exe")) 'браузер удалён'
+          Need (-not (Test-Path $link)) 'ярлык удалён'
+          Need (-not (Test-Path $client)) 'регистрация убрана'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: Bastion-Setup-x64
+          path: |
+            target/installer/Bastion-Setup-x64.exe
+            ${{ runner.temp }}/bastion.png
+          retention-days: 14
