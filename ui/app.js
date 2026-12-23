@@ -59,14 +59,14 @@
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
     layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
     showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
-    // Быстрый поиск по Ctrl+Shift+A и история в нём.
-    quickSearch: true, quickHistory: true,
     // Фон окна: как в теме, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
     bgKind: 'theme', bgColor: '#2b2140', bgFrom: '#5b3fd9', bgVia: '#c2477f', bgTo: '#f0a24f', bgAngle: 135, bgImage: 0,
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
     // Свои цвета частей поверх темы; пусто — из темы.
     colTab: '', colOmni: '', colText: '', colIcons: '',
+    // Быстрый поиск по Ctrl+Shift+A и история в нём.
+    quickSearch: true, quickHistory: true,
     barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'ai', 'set'],
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
     // панель откреплена, sideFold — что от неё остаётся: 'icons' — значки, 'hide' — ничего.
