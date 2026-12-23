@@ -58,6 +58,7 @@ impl Win {
             private,
             content: None,
             ai_rect: None,
+            web_apps_rect: None,
             overlay: false,
             popups: Vec::new(),
             snapshot: Snapshots::default(),
@@ -255,6 +256,10 @@ impl App {
                 owner: Owner::Ai, ..
             }
             | UserEvent::AiLeft(_) => return self.known(self.ai_win),
+            UserEvent::Fullscreen {
+                owner: Owner::WebApp(_),
+                ..
+            } => return self.known(self.web_apps_win),
             #[cfg(windows)]
             UserEvent::KeyboardOnWindow(hwnd) => {
                 use tao::platform::windows::WindowExtWindows;
@@ -267,6 +272,7 @@ impl App {
             _ => return self.front(),
         };
         match tab {
+            Some(id) if self.web_apps.has(id) => self.known(self.web_apps_win),
             Some(id) => self
                 .tabs
                 .win_of(id)
@@ -800,7 +806,7 @@ impl App {
     }
 
     /// Окно `from` закрывается: общее, что жило в нём, переезжает в окно `to` — панель
-    /// ИИ, служебный webview расширений, спрятанные webview идущих загрузок, окна сайтов.
+    /// ИИ, мини-приложения, служебный webview расширений, спрятанные webview идущих загрузок, окна сайтов.
     fn adopt_children(&mut self, from: WinId, to: WinId) {
         #[cfg(windows)]
         if self.extension_popup_win == from {
@@ -824,6 +830,12 @@ impl App {
         for (_, webview) in &self.parked {
             let _ = tab_webview::reparent(webview, window);
         }
+        if self.web_apps_win == from {
+            self.web_apps_hide();
+            self.web_apps_adopt(to);
+        }
+        #[cfg(windows)]
+        let window = &self.wins[target].window;
         if self.incognito_win == from
             && let Some(incognito) = &self.incognito
         {

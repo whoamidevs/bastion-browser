@@ -246,6 +246,10 @@ impl App {
     // ---------- звук ----------
 
     pub(super) fn on_tab_audio(&mut self, id: TabId, playing: bool) {
+        if self.web_apps.has(id) {
+            self.web_app_audio(id, playing);
+            return;
+        }
         // Событие от уже выгруженной или припаркованной страницы.
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
@@ -275,6 +279,10 @@ impl App {
     /// Выдержка после тишины прошла (см. `on_tab_audio`): гасим значок, если вкладка
     /// так и молчит.
     pub(super) fn on_tab_quiet(&mut self, id: TabId) {
+        if self.web_apps.has(id) {
+            self.web_app_quiet(id);
+            return;
+        }
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
         };
@@ -324,6 +332,9 @@ impl App {
             && let Some(ai) = &self.ai.webview
         {
             tab_webview::set_background(ai, minimized || !self.ai.open);
+        }
+        if self.web_apps_win == win {
+            self.web_apps_sync_memory();
         }
         let active = self.tabs.active(win);
         let side = active.and_then(|a| self.tabs.partner(a));

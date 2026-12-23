@@ -191,6 +191,16 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/warp.js"),
     },
     Asset {
+        path: "/webapps.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/webapps.js"),
+    },
+    Asset {
+        path: "/webapps.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/webapps.css"),
+    },
+    Asset {
         path: "/barfit.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/barfit.js"),

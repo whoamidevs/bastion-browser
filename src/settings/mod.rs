@@ -12,6 +12,7 @@ use crate::{
         omnibox::{self, Engine, Search},
         sleep,
     },
+    web_apps::{self, WebApp},
 };
 
 pub const FILE: &str = "settings.json";
@@ -118,6 +119,12 @@ pub struct Settings {
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub no_sleep_sites: Vec<String>,
+    /// Мини-приложения: сайты в панели рядом со страницей (см. `web_apps`).
+    pub web_apps_on: bool,
+    #[serde(deserialize_with = "web_apps::lenient")]
+    pub web_apps: Vec<WebApp>,
+    /// Усыплять спрятанные приложения через `sleep_minutes`, как вкладки.
+    pub web_apps_sleep: bool,
     /// Цвета темы, чтобы новые webview не мигали белым.
     pub colors: ThemeColors,
     /// Пройдено ли приветствие первого запуска.
@@ -203,6 +210,9 @@ impl Default for Settings {
             sleep_minutes: 5,
             live_tabs: 3,
             no_sleep_sites: Vec::new(),
+            web_apps_on: true,
+            web_apps: web_apps::defaults(),
+            web_apps_sleep: true,
             colors: ThemeColors::default(),
             onboarded: false,
             force_dark: false,
@@ -289,6 +299,15 @@ impl Settings {
         // Интерфейс без списка сайтов поле не шлёт — тогда не трогаем.
         if let Some(sites) = incoming.no_sleep_sites {
             self.no_sleep_sites = sleep::clean_sites(&sites);
+        }
+        if let Some(on) = incoming.web_apps_on {
+            self.web_apps_on = on;
+        }
+        if let Some(list) = incoming.web_apps {
+            self.web_apps = web_apps::clean(&list);
+        }
+        if let Some(on) = incoming.web_apps_sleep {
+            self.web_apps_sleep = on;
         }
         self.onboarded |= incoming.onboarded;
         self.force_dark = incoming.force_dark;
@@ -460,6 +479,7 @@ impl Settings {
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
+        self.web_apps = web_apps::clean(&self.web_apps);
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
         self.translate = self.translate.sanitized();

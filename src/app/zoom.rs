@@ -36,6 +36,8 @@ pub(super) struct State {
     holed: Vec<TabId>,
     /// Вырезы прорезаны и в панели ИИ.
     ai_holed: bool,
+    /// Мини-приложение, в котором сейчас вырез.
+    webapp_holed: Option<TabId>,
     /// Когда во вкладках началась новая страница (см. [`RESET_WINDOW`]).
     started: Vec<(TabId, Instant)>,
 }
@@ -50,6 +52,7 @@ impl State {
             bubble_win: 0,
             holed: Vec::new(),
             ai_holed: false,
+            webapp_holed: None,
             started: Vec::new(),
         }
     }
@@ -254,11 +257,12 @@ impl App {
     /// Вырезы в нативных webview под окнами интерфейса: под окошком масштаба (щита,
     /// WARP) — в окне, где оно открыто, и под подсказками и меню (`Win::popups`) — в
     /// каждом окне. Режутся страница активной вкладки (в разделённом виде — обе
-    /// половины) и панель ИИ, если окно на неё заходит. Во весь экран страница
+    /// половины), панель ИИ и мини-приложение, если окно на неё заходит. Во весь экран страница
     /// закрывает и окна интерфейса — вырезов нет.
     pub(super) fn sync_holes(&mut self) {
         let mut pages: Vec<(TabId, Vec<zoom::Hole>)> = Vec::new();
         let mut ai: Vec<zoom::Hole> = Vec::new();
+        let mut webapp: Vec<zoom::Hole> = Vec::new();
         for w in &self.wins {
             if w.fullscreen.is_on() {
                 continue;
@@ -303,6 +307,12 @@ impl App {
             {
                 ai = cut(area);
             }
+            if self.web_apps_win == w.id
+                && self.web_apps.open.is_some()
+                && let Some(area) = w.web_apps_rect.map(|r| logical_area(r, w))
+            {
+                webapp = cut(area);
+            }
         }
         for old in std::mem::take(&mut self.zoom.holed) {
             if !pages.iter().any(|(id, _)| *id == old)
@@ -323,6 +333,19 @@ impl App {
             zoom::set_holes(webview, &ai);
         }
         self.zoom.ai_holed = !ai.is_empty();
+        // Вырез — только в открытом приложении: у прежнего он пропадает вместе со сменой.
+        if let Some(old) = self.zoom.webapp_holed.take()
+            && (webapp.is_empty() || self.web_apps.open != Some(old))
+            && let Some(app) = self.web_apps.get(old)
+        {
+            zoom::set_holes(&app.webview, &[]);
+        }
+        if !webapp.is_empty()
+            && let Some(app) = self.web_apps.shown()
+        {
+            zoom::set_holes(&app.webview, &webapp);
+            self.zoom.webapp_holed = Some(app.id);
+        }
     }
 
     /// Вкладка уходит в другое окно или закрывается: вырезы в ней — прочь.

@@ -479,7 +479,7 @@ input,textarea,select{font:inherit;color:inherit}
 .resizer{width:var(--gap);min-width:6px;flex:none;cursor:col-resize;display:none;position:relative}
 .resizer::after{content:"";position:absolute;top:50%;left:50%;width:3px;height:36px;margin:-18px 0 0 -1.5px;border-radius:2px;background:var(--s3);opacity:0;transition:opacity var(--d1)}
 .resizer:hover::after,.resizer.drag::after{opacity:1}
-.app.ai-open .resizer{display:block}
+.app.ai-open #aiResizer{display:block}
 .ai{display:none;flex-direction:column;width:min(var(--ai-w),65vw);flex:none;background:var(--s1);border-radius:var(--r);overflow:hidden;min-height:0}
 .app.ai-open .ai{display:flex;animation:slide var(--d3) var(--e) both}
 .ai-head{display:flex;align-items:center;gap:7px;height:36px;padding:0 6px 0 12px;color:var(--t2);flex:none}
@@ -1477,7 +1477,7 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 
 /* Панель ИИ уезжает так же, как выезжала (ui/app.js, renderAi); страница расширяется после. */
 .app.ai-closing .ai{display:flex;animation:slideOut var(--d3) var(--e) both;pointer-events:none}
-.app.ai-closing .resizer{pointer-events:none;opacity:0}
+.app.ai-closing #aiResizer{pointer-events:none;opacity:0}
 /* ---------- уход кнопок (ui/motion.js): появление наоборот ---------- */
 .tr.out,.zm.out,.dl.out,.upd.out{animation:popOut var(--d2) var(--e) both;pointer-events:none}
 .beta-box{display:flex;flex-direction:column;gap:10px}
@@ -1672,7 +1672,6 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .ai-chat .krow{gap:10px}
 /* Лист настроек при открытой панели — слева от неё, а не поверх: ответ помощника
    и строка, к которой он ведёт, видны рядом. */
-.app.ai-open:not(.ai-closing) .sheet{right:calc(var(--gap) + min(var(--ai-w),65vw) + max(var(--gap),6px))}
 
 /* ---------- разделённый вид (src/tabs/split.rs) ----------
    Две вкладки рядом: область страницы делится на две половины с промежутком 8 px
