@@ -122,7 +122,7 @@ fn run() -> Result<()> {
     // Журнал и отчёты об ошибках — первым делом: дальше всё, что пишется в stderr,
     // попадает в `bastion.log` (и в терминал, если запущен из него), а вылет оставит отчёт.
     #[cfg(target_os = "linux")]
-    let heavy = gpu.mode.heavy();
+    let heavy = gpu.heavy;
     #[cfg(not(target_os = "linux"))]
     let heavy = false;
     reports::start(&paths.root, heavy);
