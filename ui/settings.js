@@ -436,6 +436,14 @@ function createPanels(ax) {
           <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>Папка загрузок</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>Как в системе</button><button class="btn" data-act="dl-dir">Изменить…</button></span></div>
           ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
+        <h4>Cookie</h4><div class="card">
+          ${row('Cookie сайта', 'Скопировать вход на сайт и вставить его в Bastion на другом компьютере, не вводя пароль', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
+          <div id="ckBox" hidden>
+            <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button></span><span class="chips" id="ckSites"></span></div>
+            <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
+            <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
+          </div>
+        </div>
         <h4>Подмена для сайтов</h4><div class="card">
           <div class="srow col" data-kw="user agent юзер агент useragent ua браузер подмена маскировка мобильная версия"><span class="sl"><b>User-Agent</b><small id="uaNote"></small></span>${pickChips(AGENTS, 'data-ua', 'User-Agent')}<code class="ua-str" id="uaStr"></code></div>
           <div class="srow" id="uaCustomRow" data-kw="свой user agent строка"><span class="inline"><input type="text" id="uaCustomIn" placeholder="Mozilla/5.0 (…)" spellcheck="false" maxlength="512"><button class="btn primary" data-act="ua-custom">Применить</button></span></div>
@@ -862,6 +870,58 @@ function createPanels(ax) {
       ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
   }
+  // Cookie сайта. Сами cookie сюда не приходят: копирует и вставляет Rust.
+  let cookieAsk = null;
+  function toggleCookies(on) {
+    // Кнопка могла быть и в ответе помощника: показываем сам раздел.
+    if (sheet.classList.contains('searching')) { $('#setFind').value = ''; filter(''); }
+    if (section !== 'data') ax.openSettings('data');
+    const box = $('#ckBox', sheet);
+    box.hidden = on == null ? !box.hidden : !on;
+    askCookies(null);
+    $('#ckOpen', sheet).textContent = box.hidden ? 'Открыть' : 'Свернуть';
+    if (box.hidden) return;
+    // Сайты открытых вкладок — чтобы не набирать; открыт один — он уже в поле.
+    const sites = [...new Set(ax.tabs().map((t) => (/^https?:/.test(t.url) ? sleepSite(t.url) : null)).filter(Boolean))].slice(0, 12);
+    $('#ckSites', sheet).innerHTML = sites.map((s) => `<button class="chip" data-cksite="${esc(s)}"><span>${esc(s)}</span></button>`).join('');
+    const input = $('#ckIn', sheet);
+    if (!input.value && sites.length === 1) input.value = sites[0];
+    box.scrollIntoView({ block: 'nearest' });
+    input.focus();
+  }
+  // Сначала — чем это грозит: чужие просьбы «скопируй и пришли cookie» — частый обман.
+  function askCookies(what) {
+    const box = $('#ckAsk', sheet);
+    cookieAsk = null;
+    box.hidden = true;
+    $('#ckDone', sheet).hidden = true;
+    if (!what) return;
+    const input = $('#ckIn', sheet);
+    const site = sleepSite(input.value);
+    input.classList.toggle('bad', !site);
+    if (!site) { ax.toast(input.value.trim() ? 'Не похоже на адрес сайта' : 'Впишите сайт, например youtube.com'); input.focus(); return; }
+    cookieAsk = { what, site };
+    const copy = what === 'copy';
+    $('#ckAskTitle', sheet).textContent = copy ? `Скопировать cookie ${site}?` : `Вставить cookie ${site} из буфера обмена?`;
+    $('#ckAskNote', sheet).textContent = copy
+      ? 'С этими cookie любой войдёт в ваш аккаунт без пароля и кода. Никому их не отправляйте, даже если просит «поддержка». Через 2 минуты буфер обмена очистится.'
+      : 'Нынешний вход на этот сайт заменится входом из буфера. Вставляйте только свои cookie: с чужими вы окажетесь в чужом аккаунте.';
+    $('#ckYes', sheet).textContent = copy ? 'Скопировать' : 'Вставить';
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
+  }
+  function runCookies() {
+    if (cookieAsk) ax.send({ cmd: cookieAsk.what === 'copy' ? 'cookies_copy' : 'cookies_paste', site: cookieAsk.site });
+    askCookies(null);
+  }
+  // Чем кончилось: в строке адреса такая фраза не помещается.
+  function cookiesDone(m) {
+    if (!built) return;
+    const row = $('#ckDone', sheet);
+    $('b', row).textContent = m.text || '';
+    row.hidden = !m.text;
+    row.scrollIntoView({ block: 'nearest' });
+  }
   function addSleepSite() {
     const input = $('#nsIn');
     const v = input.value.trim();
@@ -1163,6 +1223,8 @@ function createPanels(ax) {
       return;
     }
     if (el.id === 'setFind') { filter(el.value); return; }
+    // Сайт поменяли — вопрос был про прежний.
+    if (el.id === 'ckIn') { el.classList.remove('bad'); askCookies(null); return; }
     if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'dcTextIn'].includes(el.id)) { el.classList.remove('bad'); return; }
     if (el.dataset.key && (el.type === 'color' || el.type === 'range')) applyLive(el);
     else if (el.dataset.key) ax.setA(el.dataset.key, readVal(el));
@@ -1201,6 +1263,7 @@ function createPanels(ax) {
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
     if (b.dataset.dcShow) { pickDiscordShow(b.dataset.dcShow); return; }
     if (b.dataset.ref) { pickReferer(b.dataset.ref); return; }
+    if (b.dataset.cksite) { $('#ckIn', sheet).value = b.dataset.cksite; $('#ckIn', sheet).classList.remove('bad'); askCookies(null); return; }
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
     if (b.dataset.px) { pickProxy(b.dataset.px); return; }
@@ -1210,6 +1273,11 @@ function createPanels(ax) {
       case 'ua-custom': applyCustomAgent(); break;
       case 'dc-text': applyDiscordText(); break;
       case 'ref-custom': applyCustomReferer(); break;
+      case 'cookies': toggleCookies(); break;
+      case 'ck-copy': askCookies('copy'); break;
+      case 'ck-paste': askCookies('paste'); break;
+      case 'ck-yes': runCookies(); break;
+      case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
       case 'px-bypass-add': addBypassSite(); break;
       case 'warp-install': ax.send({ cmd: 'proxy_setup' }); break;
@@ -2066,5 +2134,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }
