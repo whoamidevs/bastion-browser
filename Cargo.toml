@@ -41,6 +41,9 @@ zeroize = { version = "1", features = ["derive"] }
 csv = "1"
 tempfile = "3.27.0"
 
+# Русские домены в статусе Discord (src/discord.rs). Та же версия, что у url.
+idna = "1"
+
 [target.'cfg(windows)'.dependencies]
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 prost = { version = "0.14.6", default-features = false, features = ["derive", "std"] }
@@ -56,6 +59,8 @@ windows = { version = "0.62", features = [
     # WARP: usque в задании, которое система закрывает вместе с Bastion (src/net/warp.rs).
     "Win32_Security",
     "Win32_System_JobObjects",
+    # Статус в Discord: канал запущенного Discord (src/discord.rs).
+    "Win32_System_Pipes",
     "Win32_System_Threading",
     # Релей прокси: чей сокет подключился (src/net/peer.rs).
     "Win32_NetworkManagement_IpHelper",

@@ -197,6 +197,8 @@ pub enum UserEvent {
     AiLookCheck,
     /// Цвета страницы панели ИИ (`ai_panel::composer::LOOK`).
     AiLook(crate::ai_panel::composer::Look),
+    /// Статус в Discord: подключились, Discord закрыт, ID не подошёл (`discord`).
+    Discord(crate::discord::State),
     /// Свои сообщения разработчику изменились: новое, пришёл ответ, ответ прочитан.
     Answers,
     /// Linux: процесс попросили завершиться (SIGTERM при выключении компьютера, Ctrl+C
