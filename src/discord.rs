@@ -24,8 +24,8 @@ use tao::event_loop::EventLoopProxy;
 use crate::events::UserEvent;
 
 /// Приложение Bastion в Discord (<https://discord.com/developers/applications>): его имя
-/// и значок видны в статусе. Это не секрет. Пусто — работает только с ID из настроек.
-const APP_ID: &str = "";
+/// и значок видны в статусе. Это не секрет. В настройках можно вписать своё.
+const APP_ID: &str = "1585419784215072933";
 
 /// Discord принимает 5 обновлений статуса за 20 секунд, лишние теряет.
 const SEND_EVERY: Duration = Duration::from_secs(5);
@@ -630,7 +630,8 @@ mod tests {
             assert!(!valid_id(bad), "{bad}");
         }
         assert_eq!(app_id("1234567890123456789"), Some("1234567890123456789"));
-        assert!(APP_ID.is_empty() || valid_id(APP_ID));
+        assert!(valid_id(APP_ID));
+        assert_eq!(app_id(""), Some(APP_ID));
     }
 
     #[test]
