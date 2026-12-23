@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="ru" data-mode="dark">
+<head>
+<meta charset="utf-8">
+<title>Браузер Bastion</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bastion: открытый браузер на Rust для Windows и Linux. Блокирует рекламу, скрывает окошки cookie, усыпляет забытые вкладки. Установка, возможности и код на GitHub.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Браузер Bastion">
+<meta property="og:description" content="Открытый браузер на Rust для Windows и Linux. Реклама заблокирована сразу, забытые вкладки спят.">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/geologica-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+
+<div class="field top">
+  <header class="in">
+    <a class="brand" href="#main">
+      <svg viewBox="60 63 136 136" aria-hidden="true"><path d="M76 183V79h32v28h40V79h32v104Z"/><circle cx="128" cy="155" r="12"/></svg>Bastion
+    </a>
+    <nav aria-label="Разделы">
+      <a class="wide" href="#features">Возможности</a>
+      <a class="wide" href="#themes">Темы</a>
+      <a class="wide" href="#privacy">Конфиденциальность</a>
+      <a href="#install">Установка</a>
+      <a href="https://github.com/whoamidevs/bastion-browser">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero in" id="main">
+    <h1>Браузер, который держит рекламу за&nbsp;стеной</h1>
+    <div>
+      <p>Bastion блокирует рекламу с первого запуска, скрывает окошки «Примите cookie» и усыпляет забытые вкладки. Код открыт, работает на&nbsp;Windows и&nbsp;Linux.</p>
+      <div class="acts">
+        <a class="btn" data-download href="https://github.com/whoamidevs/bastion-browser/releases">Скачать для Windows</a>
+        <a class="btn line" href="https://github.com/whoamidevs/bastion-browser">Код на GitHub</a>
+      </div>
+      <p class="small" data-release>Первый выпуск готовится. Он появится на странице выпусков GitHub.</p>
+    </div>
+  </section>
+
+  <figure class="in shot">
+    <div class="cmp" id="cmp">
+      <picture><source media="(max-width:700px)" srcset="img/shield-off-s.webp"><img src="img/shield-off.webp" width="2200" height="1375" alt="Страница о походе с выключенным щитом Bastion: сверху жёлтый баннер, справа розовый, поверх текста синее окошко"></picture>
+      <picture class="clean"><source media="(max-width:700px)" srcset="img/shield-on-s.webp"><img src="img/shield-on.webp" width="2200" height="1375" alt="Та же страница с включённым щитом: рекламы нет, статья занимает всю ширину"></picture>
+      <div class="wall" aria-hidden="true"><span class="tag l">Щит включён</span><span class="tag r">Щит выключен</span><i><svg viewBox="0 0 24 24"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6"/></svg></i></div>
+      <input id="cmp-range" type="range" min="0" max="100" value="50" aria-label="Подвинуть стену: слева страница без рекламы, справа с рекламой">
+    </div>
+    <figcaption>Подвиньте стену. Это снимки Bastion на Linux, сайт и реклама на них придуманы для примера.</figcaption>
+  </figure>
+</div>
+
+<section class="band crown" id="features">
+  <div class="in">
+    <h2>Что остаётся снаружи</h2>
+    <div class="rows">
+      <article>
+        <h3>Реклама</h3>
+        <p>Баннеры и рекламные скрипты не загружаются, пустые места от них скрыты. Внутри движок блокировки от Brave и списки EasyList и RuAdList, поэтому русскоязычные сайты тоже учтены.</p>
+        <p>Щит в адресной строке показывает, сколько заблокировано, и отключает защиту для одного сайта.</p>
+      </article>
+      <article>
+        <h3>Окошки «Примите cookie»</h3>
+        <p>Bastion просто не показывает их и не отвечает сайту ни «да», ни «нет».</p>
+        <p>Некоторые сайты, например Google и YouTube, без ответа не работают. Там окошко останется.</p>
+      </article>
+      <article>
+        <h3>Метки слежки в ссылках</h3>
+        <p>Метки <code>utm</code>, <code>fbclid</code>, <code>yclid</code> и похожие убираются из адреса до того, как его увидит сайт.</p>
+        <p class="url">example.com/article<del>?utm_source=mail&amp;yclid=81723</del></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="in two">
+    <div>
+      <h2>Вкладки засыпают и&nbsp;отдают память</h2>
+      <p>Bastion держит наготове открытую вкладку и ещё три, остальные выгружает. Через пять минут засыпают и эти три. Адрес и место прокрутки сохраняются, при возврате страница загружается снова.</p>
+      <p>Вкладки со звуком не спят. Любую другую можно оставить бодрствовать кнопкой с кружкой, а срок сна поменять в настройках.</p>
+      <figure class="strip"><img src="img/asleep.webp" width="1500" height="101" loading="lazy" alt="Строка вкладок Bastion: одна открыта, восемь уснувших стали серыми"><figcaption>Уснувшие вкладки становятся серыми.</figcaption></figure>
+    </div>
+    <div class="chart">
+      <h3 id="mem">Память с 10 открытыми страницами, МБ</h3>
+      <p class="key"><span><i></i>через минуту</span><span><i class="f"></i>через 7 минут</span></p>
+      <ul aria-labelledby="mem">
+        <li class="me"><b>Bastion</b><div><span style="--v:463">463</span><span class="f" style="--v:180">180</span></div></li>
+        <li><b>Brave</b><div><span style="--v:627">627</span><span class="f" style="--v:574">574</span></div></li>
+        <li><b>Edge</b><div><span style="--v:715">715</span><span class="f" style="--v:661">661</span></div></li>
+        <li><b>Chrome</b><div><span style="--v:699">699</span><span class="f" style="--v:670">670</span></div></li>
+        <li><b>Firefox</b><div><span style="--v:836">836</span><span class="f" style="--v:802">802</span></div></li>
+      </ul>
+      <p class="small">Главную роль играет сон: через минуту у Bastion загружены 4 страницы из 10, через 7 минут одна, а остальные браузеры держат все десять.</p>
+      <details><summary>Как измеряли</summary><p>23 декабря 2026 года, Linux без видеокарты, десять тестовых страниц с этого же компьютера, среднее из трёх кругов. Считали личную память всех процессов браузера. Версии: Bastion из <a href="https://github.com/whoamidevs/bastion-browser/commit/42fe6cdf979b9fdb95f63ec88031d7398b83041a">коммита 42fe6cd</a>, Brave 1.102.72, Edge 159.0.4402.72, Chrome for Testing 160.0.8195.19, Firefox 162.0. На Windows и на компьютерах с видеокартой не измеряли, там числа будут другими.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in two mid">
+    <div>
+      <h2>Один поиск по&nbsp;всему, что у&nbsp;вас открыто и&nbsp;сохранено</h2>
+      <p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> открывает окошко поверх страницы. Оно ищет по вкладкам, закладкам, истории и настройкам сразу.</p>
+      <p>Забыли сменить раскладку? Bastion поймёт. Проверьте на этом примере:</p>
+      <p class="try" id="try"><button type="button">пшерги</button><button type="button">музыка</button><button type="button">тема</button></p>
+    </div>
+    <div class="quick" id="quick">
+      <label><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg><input id="q" type="text" value="пшерги" autocomplete="off" spellcheck="false" aria-label="Пример быстрого поиска"></label>
+      <div id="qlist" aria-live="polite"></div>
+      <p>Пример на странице, вкладки и закладки в нём придуманы</p>
+    </div>
+  </div>
+</section>
+
+<section class="band tight">
+  <div class="in">
+    <div class="gallery">
+      <figure><img src="img/split.webp" width="1600" height="1000" loading="lazy" alt="Две страницы в одном окне Bastion: статья о походе и список вещей"><figcaption><b>Две страницы рядом.</b> Статья слева, заметки справа, окно одно.</figcaption></figure>
+      <div>
+        <figure><img src="img/side-tabs.webp" width="1600" height="1000" loading="lazy" alt="Bastion с вкладками в столбик слева"><figcaption><b>Вкладки там, где удобно.</b> В одну строку, в две или сбоку, а панель сверху или снизу окна.</figcaption></figure>
+        <figure><img src="img/island.webp" width="796" height="500" loading="lazy" alt="Островок Bastion с видео из другой вкладки и кнопками паузы и «дальше»"><figcaption><b>Островок.</b> Видео из другой вкладки выезжает сверху, если навести на него мышь.</figcaption></figure>
+      </div>
+    </div>
+    <h2 class="more">Что ещё внутри</h2>
+    <dl>
+      <div><dt>Мини-приложения</dt><dd>Telegram, музыка или любой сайт в узкой панели рядом со страницей. Панель остаётся на месте, когда вы меняете вкладки.</dd></div>
+      <div><dt>Ответы ИИ</dt><dd><kbd>Ctrl</kbd> <kbd>K</kbd> открывает панель Google AI Mode. Её куки и вход отделены от вкладок.</dd></div>
+      <div><dt>Перевод страниц</dt><dd>Прямо на месте, через Google Переводчик. Текст уходит в Google только после вашей команды.</dd></div>
+      <div><dt>WARP и прокси</dt><dd>Cloudflare WARP одной кнопкой или свой SOCKS5 или HTTP-прокси.</dd></div>
+      <div><dt>Менеджер паролей</dt><dd>Хранилище на вашем компьютере, зашифрованное мастер-паролем. Без аккаунта и синхронизации.</dd></div>
+      <div><dt>Переезд</dt><dd>Закладки и история из Chrome, Edge, Firefox, Яндекс Браузера, Opera, Brave, Vivaldi и Zen.</dd></div>
+      <div><dt>Расширения</dt><dd>Из магазинов Chrome и Firefox. Пока только на Windows, и работают не все функции.</dd></div>
+      <div><dt>Статус в Discord</dt><dd>Друзья видят, что вы в Bastion. По умолчанию выключен, что показывать, решаете вы.</dd></div>
+      <div><dt>Разрешения сайтов</dt><dd>Камеру, микрофон и уведомления можно разрешить один раз или запретить всем сайтам сразу.</dd></div>
+    </dl>
+    <p><a href="https://github.com/whoamidevs/bastion-browser/blob/main/docs/FEATURES.md">Полный список возможностей на GitHub</a></p>
+  </div>
+</section>
+
+<section class="band alt" id="themes">
+  <div class="in two mid">
+    <div>
+      <h2>18 тем, и&nbsp;каждую можно перенастроить</h2>
+      <p>Выберите тему, и этот сайт перекрасится вместе с окном браузера. В самом Bastion меняются ещё акцент, оттенок, шрифт, скругления и отступы. Можно добавить свой CSS и поделиться темой в файле.</p>
+      <div class="towers" id="towers" role="group" aria-label="Темы Bastion"></div>
+    </div>
+    <div class="win" aria-hidden="true">
+      <div class="bar"><span class="tab"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z"/></svg>Новая вкладка</span><span class="addr">Поиск или адрес</span><i></i></div>
+      <div class="page"><time id="clock">16:24</time><small id="date">Среда, 23 декабря</small><span class="field-s">Поиск или адрес</span><em id="tname">Графит</em></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="privacy">
+  <div class="in">
+    <h2>У Bastion нет своего сервера</h2>
+    <p class="lead">Статистику и отчёты об ошибках он никому не отправляет, а история, закладки и пароли лежат на вашем компьютере. Сам браузер обращается в сеть в трёх случаях, и каждый можно выключить.</p>
+    <table class="stack">
+      <thead><tr><th>Зачем</th><th>Куда</th><th>Когда</th><th>Где выключить</th></tr></thead>
+      <tbody>
+        <tr><td>Проверка обновлений</td><td>GitHub</td><td>Раз в 6 часов</td><td>Настройки, «Система»</td></tr>
+        <tr><td>Подсказки поиска</td><td>Ваша поисковая система, сначала это DuckDuckGo</td><td>Пока вы набираете запрос</td><td>Настройки, «Поиск и ИИ»</td></tr>
+        <tr><td>Списки рекламы и окошек cookie</td><td>Серверы EasyList и EasyList Cookie</td><td>Раз в 4 дня</td><td>Настройки, «Безопасность»</td></tr>
+      </tbody>
+    </table>
+    <p>Остальное зависит от ваших действий: открытые сайты, перевод, ИИ, WARP. Плитки новой вкладки берут значки с самих сайтов. На Windows страницы показывает Microsoft WebView2, и что он сообщает Microsoft, зависит от настроек диагностики Windows. Подробно об этом в <a href="https://github.com/whoamidevs/bastion-browser/blob/main/PRIVACY.md">политике конфиденциальности</a> и <a href="https://github.com/whoamidevs/bastion-browser/blob/main/SECURITY.md">описании защиты данных</a>.</p>
+  </div>
+</section>
+
+<section class="field band crown-f" id="install">
+  <div class="in">
+    <h2>Установка</h2>
+    <div class="two">
+      <div>
+        <h3>Windows 10 и 11, 64 бита</h3>
+        <ol>
+          <li><b>Скачайте установщик.</b> Файл называется <code>Bastion-Setup-x64.exe</code> и весит около 6 МБ.
+            <a class="btn" data-download href="https://github.com/whoamidevs/bastion-browser/releases">Скачать для Windows</a>
+            <span class="small" data-release>Первый выпуск готовится. Он появится на странице выпусков GitHub.</span></li>
+          <li><b>Запустите файл.</b> Windows может показать окно «Система Windows защитила ваш компьютер», потому что у установщика пока нет цифровой подписи. Если вы скачали файл с GitHub проекта, нажмите «Подробнее», затем «Выполнить в любом случае».</li>
+          <li><b>Пройдите установку.</b> Права администратора не нужны. Если в системе нет компонента WebView2, Bastion предложит его поставить.</li>
+          <li><b>Перенесите закладки и историю.</b> Кнопка переноса ждёт на новой вкладке.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>Linux</h3>
+        <p>Готового пакета пока нет, браузер собирается из кода. Нужен <a href="https://rustup.rs">Rust</a>, а на Ubuntu 22.04, Debian 12 и новее ещё эти библиотеки:</p>
+        <div class="code"><pre><code>sudo apt install git libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev pkg-config build-essential</code></pre><button type="button">Скопировать</button></div>
+        <p>Затем скачайте код и запустите сборку:</p>
+        <div class="code"><pre><code>git clone https://github.com/whoamidevs/bastion-browser
+cd bastion-browser
+cargo run --release</code></pre><button type="button">Скопировать</button></div>
+        <p>Первая сборка может занять несколько минут, потом Bastion откроется сам.</p>
+        <h3>macOS</h3>
+        <p>Версия для Mac в работе, пользоваться ей пока нельзя.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band crown">
+  <div class="in two faq">
+    <h2>Вопросы</h2>
+    <div>
+      <details open><summary>Как обновлять Bastion?</summary><p>Браузер сам проверяет выпуски на GitHub. На Windows новая версия скачается, когда вы нажмёте «Обновить». На Linux обновите код командой <code>git pull</code> и соберите заново.</p></details>
+      <details><summary>Как его удалить?</summary><p>Через «Параметры», «Приложения», как любую программу Windows. Закладки, история и пароли при этом останутся в папке <code>%LOCALAPPDATA%\Bastion</code>. Если они не нужны, удалите её вручную.</p></details>
+      <details><summary>Можно ли перенести пароли?</summary><p>Да, из файла CSV, а из некоторых браузеров напрямую. Bastion делает это только по вашей кнопке и без сети. Входы на сайты и куки не переносятся.</p></details>
+      <details><summary>Встанет ли моё расширение?</summary><p>На Windows расширения ставятся из магазинов Chrome и Firefox, но поддержка неполная. О функциях Firefox, которые не заработают, Bastion предупредит до установки. На Linux расширений пока нет.</p></details>
+      <details><summary>Есть ли в нём Tor?</summary><p>Пока нет, он в планах. Сейчас адрес можно скрыть от сайтов через Cloudflare WARP или свой прокси, но анонимности уровня Tor это не даёт.</p></details>
+    </div>
+  </div>
+</section>
+
+<footer class="band alt">
+  <div class="in two">
+    <div>
+      <h2>Код открыт</h2>
+      <p>Bastion написан на Rust и распространяется по лицензии MIT: его можно использовать, изучать и менять. Нашли ошибку или чего-то не хватает? Напишите на GitHub.</p>
+      <div class="acts"><a class="btn" href="https://github.com/whoamidevs/bastion-browser">Открыть на GitHub</a><a class="btn line" href="https://github.com/whoamidevs/bastion-browser/issues">Сообщить об ошибке</a></div>
+    </div>
+    <ul class="links">
+      <li><a href="https://github.com/whoamidevs/bastion-browser/releases">Выпуски</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/docs/FEATURES.md">Возможности</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/docs/ARCHITECTURE.md">Как устроен код</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/docs/WARP.md">WARP и прокси</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/PRIVACY.md">Конфиденциальность</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/SECURITY.md">Безопасность</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/LICENSE">Лицензия MIT</a></li>
+      <li><a href="https://github.com/whoamidevs/bastion-browser/blob/main/LICENSES/README.md">Лицензии сторонних частей</a></li>
+    </ul>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>
