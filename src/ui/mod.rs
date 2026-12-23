@@ -201,6 +201,16 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/island.js"),
     },
     Asset {
+        path: "/quick.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/quick.js"),
+    },
+    Asset {
+        path: "/quick.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/quick.css"),
+    },
+    Asset {
         path: "/history.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/history.js"),

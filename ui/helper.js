@@ -377,6 +377,64 @@ function createHelper(ax, h) {
     return fitQ.toks.every((t) => d.fields.some(([b, w]) => w >= 1 && bestIn(t, b) >= 0.7) || d.options.some((o) => bestIn(t, o.bag) >= 0.7));
   }
 
+  // ---------- быстрый поиск (ui/quick.js) ----------
+  // Что в строке сейчас: «вкл» у переключателя, выбранный вариант у выбора.
+  function stateOf(d) {
+    if (d.kind !== 'row') return '';
+    const on = d.options.find((o) => o.el.classList.contains('on'));
+    if (on) return on.text;
+    const cb = $('input[type=checkbox]', d.el);
+    return cb && !cb.disabled ? (cb.checked ? 'вкл' : 'выкл') : '';
+  }
+  // Строки и разделы по запросу, лучшие первыми. Кроме поиска по смыслу (score) — по
+  // началам слов: окошко ищет на каждую букву, «тем» уже находит «Тему».
+  const MAIN = ['look', 'security', 'passwords'];
+  function quick(raw, limit) {
+    const docs = collect();
+    let found;
+    if (!String(raw || '').trim()) found = docs.filter((d) => d.kind === 'sec' && MAIN.includes(d.s.id));
+    else {
+      const parsed = parse(raw);
+      const typed = split(parsed.swapped || raw);
+      const starts = (text) => { const ws = split(text); return typed.length > 0 && typed.every((t) => ws.some((w) => w.startsWith(t))); };
+      const scored = docs.map((d) => {
+        let v = parsed.toks.length ? score(d, parsed) : { v: 0 };
+        v = v.v >= 1.8 && v.cover > 0.5 ? v.v : 0;
+        if (starts(d.title)) v = Math.max(v, 4 + d.pri * 0.5);
+        else if (starts(`${d.title} ${d.el?.dataset.kw || ''} ${HINTS[d.key]?.w || ''}`)) v = Math.max(v, 2.5 + d.pri * 0.5);
+        return { d, v };
+      }).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+      found = scored.filter((x) => x.v >= scored[0].v * 0.5).map((x) => x.d);
+    }
+    return found.slice(0, limit).map((d) => ({
+      id: `${d.s.id}/${d.key || ''}`,
+      url: '',
+      title: d.title,
+      icon: d.s.icon,
+      section: d.kind === 'sec' ? 'Раздел настроек' : `Настройки → ${d.s.title}`,
+      state: stateOf(d),
+      open: () => (d.kind === 'sec' ? h.open(d.s.id) : showRow(d.el, h.open)),
+    }));
+  }
+
+  // К настоящей строке: раздел, прокрутка, подсветка. Настройки могут быть закрыты:
+  // их вкладку создаёт Rust, и лист появится не сразу.
+  function showRow(el, reveal) {
+    const id = el?.isConnected && el.closest('.ssec')?.dataset.sec;
+    if (!id) return;
+    reveal(id);
+    let tries = 0;
+    const shine = () => {
+      if (!sheet.classList.contains('on') || el.closest('.ssec').hidden) { if (++tries < 60) setTimeout(shine, 50); return; }
+      el.scrollIntoView({ block: 'center', behavior: ax.speed() ? 'smooth' : 'auto' });
+      el.classList.remove('hp-flash');
+      void el.offsetWidth;
+      el.classList.add('hp-flash');
+      setTimeout(() => el.classList.remove('hp-flash'), 2400);
+    };
+    requestAnimationFrame(shine);
+  }
+
   // ---------- ответ ----------
   function think(raw, at) {
     vocabCache = null;
@@ -816,23 +874,7 @@ function createHelper(ax, h) {
       if (scroll) reveal(me || m);
     }
 
-    // К настоящей строке: раздел, прокрутка, подсветка. Из панели — сначала
-    // открыть Настройки (их вкладку создаёт Rust, лист появится не сразу).
-    function go(el) {
-      const id = el?.isConnected && el.closest('.ssec')?.dataset.sec;
-      if (!id) return;
-      opt.reveal(id);
-      let tries = 0;
-      const shine = () => {
-        if (!sheet.classList.contains('on') || el.closest('.ssec').hidden) { if (++tries < 60) setTimeout(shine, 50); return; }
-        el.scrollIntoView({ block: 'center', behavior: ax.speed() ? 'smooth' : 'auto' });
-        el.classList.remove('hp-flash');
-        void el.offsetWidth;
-        el.classList.add('hp-flash');
-        setTimeout(() => el.classList.remove('hp-flash'), 2400);
-      };
-      requestAnimationFrame(shine);
-    }
+    const go = (el) => showRow(el, opt.reveal);
 
     // Новое сообщение — в виду; длинный ответ — с его начала.
     function reveal(el) {
@@ -927,7 +969,7 @@ function createHelper(ax, h) {
   }
 
   return {
-    sectionHtml, bind, mount, fits, mirror, think,
+    sectionHtml, bind, mount, fits, mirror, think, quick,
     ask: (t) => inSheet?.ask(t),
     // Ответ Rust на вопрос к ИИ (`agent_reply`).
     agentReply: (m) => agent?.reply(m),

@@ -150,7 +150,7 @@ function createPanels(ax) {
   ];
   const KEYS = [
     ['Ctrl T', 'Новая вкладка'], ['Ctrl W', 'Закрыть вкладку'], ['Ctrl Shift T', 'Вернуть закрытую'],
-    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'],
+    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'], ['Ctrl Shift A', 'Быстрый поиск: вкладки, закладки, история и настройки'],
     ['Ctrl K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
     ['Ctrl D', 'Закладка'], ['Ctrl H', 'История'], ['Ctrl J', 'Загрузки'], ['Ctrl F', 'Найти на странице'], ['F5', 'Обновить'], ['Alt ← →', 'Назад, вперёд'], ['Ctrl ,', 'Настройки'],
     ['Ctrl Shift R', 'Обновить без кэша'], ['Ctrl + −', 'Масштаб'], ['Ctrl 0', 'Обычный масштаб'], ['Ctrl M', 'Выключить звук вкладки'],
@@ -169,6 +169,11 @@ function createPanels(ax) {
   function helperPanel(box, opt) {
     if (!built) build();
     return helper.mount(box, opt);
+  }
+  // Быстрый поиск (ui/quick.js): подходящие строки листа, с пустым запросом — главные разделы.
+  function quick(q, limit) {
+    if (!built) build();
+    return helper.quick(q, limit);
   }
   // Перенос из браузеров: какой идёт сейчас и чем закончился каждый.
   let importState = { busy: '', res: {} };
@@ -1983,5 +1988,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
 }

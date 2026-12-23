@@ -1,0 +1,36 @@
+name: Быстрый поиск на Windows
+
+# Настоящий Bastion на Windows: окошко быстрого поиска (Ctrl+Shift+A) видно поверх
+# страницы, а после Esc страница на месте. Снимки экрана — в артефакте.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ui/quick.*
+      - src/tabs/zoom.rs
+      - src/ui/hotkeys.rs
+      - .github/windows-gui/**
+      - .github/workflows/quick-windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  quick:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked
+      - name: Окошко поверх страницы
+        shell: pwsh
+        run: .github/windows-gui/quick.ps1 "$env:RUNNER_TEMP\quick"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: quick-windows
+          path: |
+            ${{ runner.temp }}/quick/*.png
+            ${{ runner.temp }}/quick/*.log
+          retention-days: 14
