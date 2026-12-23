@@ -31,6 +31,8 @@ pub enum UserEvent {
     Proxy(crate::net::Health),
     /// WARP: шаг установки, её итог, туннель подключился или отвалился.
     Warp(crate::net::WarpEvent),
+    /// Движок ответил, какие cookie лежат в профиле (`app::cookies`).
+    Cookies(crate::app::cookies::Answer),
     TabTitle(TabId, String),
     /// Страница вкладки получила фокус (по ней щёлкнули): вторая половина разделённого
     /// вида становится активной (`tabs::split::watch`).
