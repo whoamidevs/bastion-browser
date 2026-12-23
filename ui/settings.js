@@ -219,7 +219,8 @@ function createPanels(ax) {
   };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
-  const presetCards = (big) => Object.entries(ax.PRESETS).map(([k, p]) =>
+  // Крупные карточки — для первого запуска: там только первые шесть тем, иначе шаг не влезет в окно.
+  const presetCards = (big) => Object.entries(ax.PRESETS).slice(0, big ? 6 : undefined).map(([k, p]) =>
     `<button class="preset${big ? ' big' : ''}" data-preset="${k}" data-mode="${p.mode}" data-oled="${p.oled}" style="--h:${p.hue};--c:${p.tint};--acc:${p.accent}">
       <span class="pv"><i class="a"><b></b><b></b><b></b></i><i class="b"><b></b><b></b></i><i class="c"></i></span>
       <span class="pn">${p.name}<i class="ok">${icon('check')}</i></span></button>`).join('');
@@ -1812,7 +1813,7 @@ function createPanels(ax) {
           <div class="onb-actions"><button class="btn primary big" data-onb="next">Начать ${icon('arrowR')}</button></div>
         </section>
         <section class="step" data-step="look">
-          <h2>Как будет выглядеть?</h2><p class="lead">Всё это можно поменять потом в настройках.</p>
+          <h2>Как будет выглядеть?</h2><p class="lead">Всё это можно поменять в настройках, там ещё 12 тем.</p>
           <div class="presets onb-presets">${presetCards(true)}</div>
           <div class="lcards compact">${layoutCards()}</div>
         </section>

@@ -47,6 +47,18 @@
     sand: { name: 'Песок', mode: 'light', hue: 70, tint: 0.035, accent: '#c8553d', oled: false },
     void: { name: 'Пустота', mode: 'dark', hue: 0, tint: 0, accent: '#ffffff', oled: true },
     dusk: { name: 'Сумерки', mode: 'dark', hue: 305, tint: 0.04, accent: '#d7a6ff', oled: false },
+    ocean: { name: 'Океан', mode: 'dark', hue: 230, tint: 0.04, accent: '#4cc2ff', oled: false },
+    aurora: { name: 'Сияние', mode: 'dark', hue: 190, tint: 0.035, accent: '#5eead4', oled: false },
+    ember: { name: 'Угли', mode: 'dark', hue: 35, tint: 0.025, accent: '#ff8a4c', oled: false },
+    cherry: { name: 'Вишня', mode: 'dark', hue: 10, tint: 0.045, accent: '#ff7088', oled: false },
+    coffee: { name: 'Кофе', mode: 'dark', hue: 65, tint: 0.022, accent: '#dcae7c', oled: false },
+    midnight: { name: 'Полночь', mode: 'dark', hue: 275, tint: 0.055, accent: '#f0b429', oled: false },
+    neon: { name: 'Неон', mode: 'dark', hue: 145, tint: 0, accent: '#39ff88', oled: true },
+    snow: { name: 'Снег', mode: 'light', hue: 0, tint: 0, accent: '#1b1b1f', oled: false },
+    mint: { name: 'Мята', mode: 'light', hue: 165, tint: 0.028, accent: '#0b7a55', oled: false },
+    sky: { name: 'Небо', mode: 'light', hue: 235, tint: 0.028, accent: '#0a68c0', oled: false },
+    lavender: { name: 'Лаванда', mode: 'light', hue: 300, tint: 0.03, accent: '#7646d8', oled: false },
+    sakura: { name: 'Сакура', mode: 'light', hue: 0, tint: 0.03, accent: '#c92a62', oled: false },
   };
   const ACCENTS = ['#8b9cff', '#2f6bff', '#7fd1a0', '#c8553d', '#f0b429', '#ff7aa2', '#ffffff'];
   const FONTS = {
