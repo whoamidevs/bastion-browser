@@ -111,8 +111,12 @@ input,textarea,select{font:inherit;color:inherit}
 .tx .i{width:12px;height:12px}
 .tab:hover .tx,.tab.on .tx{opacity:1}
 .tx:hover{background:var(--s3);color:var(--t1)}
-[data-layout=one] .tab:not(.on){max-width:36px}
-[data-layout=one] .tab:not(.on) .tx{display:none}
+/* Одна строка: все вкладки одинаковые — значок, название и крестик. Тесно — ужимаются,
+   активная последней; на узкой неактивной крестик уступает место названию. */
+[data-layout=one] .tab{container-type:inline-size}
+[data-layout=one] .tab.on:not(.pin){flex-shrink:.3}
+[data-layout=one] .tab .tx{opacity:1}
+@container (max-width:110px){[data-layout=one] .tab:not(.on) .tx{display:none}}
 .nt-btn{width:auto;min-width:28px;padding:0 6px;gap:7px;display:flex}
 .nt-label{display:none}
 [data-layout=side] .tabs{flex-direction:column;align-items:stretch;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;align-self:auto}
@@ -936,8 +940,10 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .tab.muted .ta{color:var(--t3)}
 .tab.muted .ta:hover{color:var(--t1)}
 /* Узкая неактивная вкладка (одна строка): значок звука вместо фавиконки — по нему и выключают звук. */
+@container (max-width:80px){
 [data-layout=one] .tab.snd:not(.on) .fav{display:none}
 [data-layout=one] .tab.snd:not(.on) .ta{order:-1;width:16px;height:16px;margin:0}
+}
 .tab.pin.snd .fav{display:none}
 .tab.pin.snd .ta{width:16px;height:16px;margin:0}
 /* Вкладка, чьё меню открыто (ui/tabmenu.js). */
