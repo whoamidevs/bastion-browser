@@ -6,6 +6,12 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - src/**
+      - ui/**
+      - assets/**
+      - build.rs
+      - Cargo.toml
+      - Cargo.lock
       - packaging/windows/**
       - .github/workflows/windows-installer.yml
 
