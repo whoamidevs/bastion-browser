@@ -54,7 +54,13 @@ impl App {
         if !identity::set(self.settings.identity()) {
             return;
         }
-        for webview in self.tabs.iter().filter_map(|t| t.webview.as_ref()) {
+        let apps = self.web_apps.live.iter().map(|app| &app.webview);
+        for webview in self
+            .tabs
+            .iter()
+            .filter_map(|t| t.webview.as_ref())
+            .chain(apps)
+        {
             identity::apply(webview);
         }
         for win in &self.wins {
@@ -73,7 +79,9 @@ impl App {
 
     /// Переход по ссылке с метками отменён во вкладке: грузим чистый адрес.
     pub(super) fn load_untracked(&mut self, id: TabId, url: String) {
-        if let Some(webview) = self.tabs.get(id).and_then(|t| t.webview.as_ref()) {
+        let app = self.web_apps.get(id).map(|app| &app.webview);
+        let tab = self.tabs.get(id).and_then(|t| t.webview.as_ref());
+        if let Some(webview) = tab.or(app) {
             let _ = webview.load_url(&url);
         }
     }

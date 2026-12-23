@@ -20,6 +20,7 @@ mod tab_groups;
 mod task_manager;
 mod translation;
 mod waking;
+mod web_apps;
 mod windows;
 mod workspaces;
 mod zoom;
@@ -92,6 +93,8 @@ pub(crate) struct Win {
     /// Область контента и панели ИИ от интерфейса (логические px).
     content: Option<Rect>,
     ai_rect: Option<Rect>,
+    /// Место мини-приложения рядом со страницей; `None` — панель закрыта или выезжает.
+    web_apps_rect: Option<Rect>,
     /// Загрузки, приветствие и другие окна поверх контента: webview временно прячутся.
     overlay: bool,
     /// Подсказки адресной строки и меню поверх контента (логические px и радиус углов):
@@ -140,6 +143,9 @@ pub struct App {
     ai_win: WinId,
     /// Цвета страницы Google в панели ИИ: интерфейс нового окна получает их сразу.
     ai_look: Option<crate::ai_panel::composer::Look>,
+    /// Мини-приложения рядом со страницей и окно, в котором их панель (одна, как у ИИ).
+    web_apps: crate::web_apps::WebApps,
+    web_apps_win: WinId,
     /// Скрытый webview профиля вкладок: через него идут расширения, разрешения и
     /// история движка. Расширений нет — закрыт, чтобы не держать процесс движка
     /// (см. `App::drop_idle_extension_host`); понадобится — `App::extension_host`.
@@ -383,6 +389,8 @@ impl App {
             ai,
             ai_win: FIRST_WIN,
             ai_look: None,
+            web_apps: crate::web_apps::WebApps::default(),
+            web_apps_win: FIRST_WIN,
             #[cfg(windows)]
             extension_host: Some(extension_host),
             #[cfg(windows)]
@@ -453,6 +461,17 @@ impl App {
     }
 
     pub fn handle(&mut self, event: UserEvent) -> Flow {
+        // Страница мини-приложения собрана как вкладка и называет себя вкладкой.
+        let event = match event {
+            UserEvent::Fullscreen {
+                owner: Owner::Tab(id),
+                on,
+            } if self.web_apps.has(id) => UserEvent::Fullscreen {
+                owner: Owner::WebApp(id),
+                on,
+            },
+            event => event,
+        };
         self.cur = self.event_window(&event);
         if matches!(event, UserEvent::Ui(..)) {
             self.last_win = self.cur;
@@ -742,10 +761,15 @@ impl App {
                     self.focus_active_page();
                 }
             }
-            UiCmd::Layout { content, ai } => {
+            UiCmd::Layout {
+                content,
+                ai,
+                webapp,
+            } => {
                 let win = self.win_mut();
                 win.content = Some(to_rect(content));
                 win.ai_rect = ai.map(to_rect);
+                win.web_apps_rect = webapp.map(to_rect);
                 self.apply_layout();
                 self.sync_holes();
             }
@@ -790,6 +814,14 @@ impl App {
                 self.push_state();
             }
             UiCmd::AiPopOut => self.pop_out_ai(),
+            UiCmd::WebApp { url } => {
+                self.web_app_open(url.as_deref())?;
+                self.push_state();
+                self.show_permission_ask();
+            }
+            UiCmd::WebAppBack => self.web_app_back()?,
+            UiCmd::WebAppReload => self.web_app_reload()?,
+            UiCmd::WebAppPopOut => self.web_app_pop_out(),
             UiCmd::Overlay { open } => self.set_overlay(open),
             UiCmd::OpenSettings => self.open_settings(),
             UiCmd::PasswordList {
@@ -1982,6 +2014,9 @@ impl App {
     }
 
     fn on_load(&mut self, id: TabId, started: bool, url: String) {
+        if started && self.web_apps.has(id) {
+            self.permissions_tab_gone(id);
+        }
         if self.tabs.get(id).is_none_or(|t| t.webview.is_none()) {
             return;
         }
@@ -2447,6 +2482,7 @@ impl App {
                     .then(|| "Свой Referer не подошёл: нужен адрес сайта".to_string())
             });
         self.sync_tracking();
+        self.sync_web_apps();
         self.sync_identity();
         if self.settings.proxy_choice() != old_choice {
             self.proxy_choice_changed();
@@ -2639,6 +2675,7 @@ impl App {
         let shown = match owner {
             Owner::Tab(id) => self.tabs.is_shown(id),
             Owner::Ai => self.ai.open,
+            Owner::WebApp(id) => self.web_apps.open == Some(id),
         };
         if !shown {
             // Невидимая страница не может занять собой весь экран.
@@ -2687,6 +2724,7 @@ impl App {
         let webview = match owner {
             Owner::Tab(id) => self.tabs.get(id).and_then(|t| t.webview.as_ref()),
             Owner::Ai => self.ai.webview.as_ref(),
+            Owner::WebApp(id) => self.web_apps.get(id).map(|app| &app.webview),
         };
         if let Some(webview) = webview {
             fullscreen::exit_page(webview);
@@ -2706,6 +2744,9 @@ impl App {
                     && self.ai.webview.is_some()
                     && self.ai_win == self.cur
                     && !self.on_settings()
+            }
+            Some(Owner::WebApp(id)) => {
+                self.web_apps.open == Some(id) && self.web_apps_win == self.cur
             }
             None => true,
         };
@@ -2727,6 +2768,7 @@ impl App {
             // уходили бы туда, а не странице.
             let webview = match self.win().fullscreen.page {
                 Some(Owner::Ai) => self.ai.webview.as_ref(),
+                Some(Owner::WebApp(_)) => self.web_apps.shown().map(|app| &app.webview),
                 _ => self.active_tab().and_then(|t| t.webview.as_ref()),
             };
             if let Some(webview) = webview {
@@ -2743,8 +2785,13 @@ impl App {
         // На весь экран: страница на всё окно поверх интерфейса, остальное спрятано.
         let full = win.fullscreen.is_on().then(|| full_bounds(&win.window));
         let ai_full = win.fullscreen.page == Some(Owner::Ai);
+        let app_full = matches!(win.fullscreen.page, Some(Owner::WebApp(_)));
         let covered = self.covered();
-        let visible = if full.is_some() { !ai_full } else { !covered };
+        let visible = if full.is_some() {
+            !ai_full && !app_full
+        } else {
+            !covered
+        };
         // Страницы на экране: активная, а в разделённом виде — обе половины. Видео
         // одной половины на весь экран — только она (F11 делит весь экран на двоих).
         let page_full = matches!(win.fullscreen.page, Some(Owner::Tab(_)));
@@ -2800,6 +2847,12 @@ impl App {
                 None => self.ai.place(self.ai_bounds(), covered),
             }
         }
+        if self.web_apps_win == win.id {
+            self.web_apps.place(match full {
+                Some(rect) => app_full.then_some(rect),
+                None => self.web_app_bounds(),
+            });
+        }
         // Остров с видео — выше показанной вкладки.
         self.raise_mini();
     }
@@ -2851,7 +2904,7 @@ impl App {
     }
 
     /// Нативные webview, которые сейчас на экране: страница активной вкладки, вторая
-    /// половина разделённого вида и панель ИИ.
+    /// половина разделённого вида, панель ИИ и мини-приложение.
     fn snapshot_targets(&self) -> Vec<snapshot::Target> {
         let page = self
             .active_tab()
@@ -2870,7 +2923,12 @@ impl App {
             .as_ref()
             .filter(|_| self.ai.open && self.ai_win == self.cur && self.ai_bounds().is_some())
             .and_then(|w| snapshot::target(w, Part::Ai, None));
-        page.into_iter().chain(side).chain(ai).collect()
+        let app = self
+            .web_apps
+            .shown()
+            .filter(|_| self.web_apps_win == self.cur && self.win().web_apps_rect.is_some())
+            .and_then(|app| snapshot::target(&app.webview, Part::WebApp, None));
+        page.into_iter().chain(side).chain(ai).chain(app).collect()
     }
 
     fn on_resize(&mut self) {
@@ -3008,6 +3066,7 @@ impl App {
         if !self.downloads.busy_untracked() {
             self.ai.sleep_if_idle(idle);
         }
+        self.sleep_web_apps(idle);
         if self.session_dirty {
             self.save_session();
         }
@@ -3144,6 +3203,10 @@ impl App {
     }
 
     fn finish_sleep(&mut self, id: TabId, page: PageState) {
+        if self.web_apps.has(id) {
+            self.web_app_slept(id, page.keep);
+            return;
+        }
         // Усыпил человек (диспетчер задач): «не усыплять» его не держит.
         let manual = self.tasks.manual_sleep.remove(&id);
         let active = self.tabs.is_shown(id);
@@ -3462,6 +3525,7 @@ impl App {
                     ai_chat: self.ai.open
                         && self.ai_win == win.id
                         && self.ai.shown_query().is_some(),
+                    web_apps: self.web_apps_view(win.id),
                     can_restore: self.tabs.can_restore(win.private),
                     top_sites,
                     groups,
@@ -3510,6 +3574,9 @@ impl App {
             }
             if let Some(webview) = &self.ai.webview {
                 tab_webview::set_theme(webview, theme);
+            }
+            for app in &self.web_apps.live {
+                tab_webview::set_theme(&app.webview, theme);
             }
         }
         #[cfg(target_os = "linux")]

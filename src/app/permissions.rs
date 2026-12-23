@@ -102,18 +102,26 @@ impl App {
         self.permissions.private = Permissions::default();
     }
 
-    /// Страница, которая спрашивает, ещё жива: вкладка не уснула, панель ИИ на месте.
+    /// Страница, которая спрашивает, ещё жива: вкладка не уснула, панель ИИ или
+    /// мини-приложение на месте.
     fn permission_page_alive(&self, tab: TabId) -> bool {
         if tab == engine::AI {
             return self.ai.webview.is_some();
         }
+        if self.web_apps.has(tab) {
+            return true;
+        }
         self.tabs.get(tab).is_some_and(|t| t.webview.is_some())
     }
 
-    /// Чей запрос сейчас можно показать: активной вкладки или открытой панели ИИ.
+    /// Чей запрос сейчас можно показать: активной вкладки, открытой панели
+    /// ИИ или открытого мини-приложения.
     fn permission_visible(&self, tab: TabId) -> bool {
         if tab == engine::AI {
             return self.ai.open && self.ai.webview.is_some();
+        }
+        if self.web_apps.has(tab) {
+            return self.web_apps.open == Some(tab);
         }
         self.tabs.is_active(tab)
     }
@@ -255,6 +263,9 @@ impl App {
         if tab == engine::AI {
             return self.known(self.ai_win);
         }
+        if self.web_apps.has(tab) {
+            return self.known(self.web_apps_win);
+        }
         self.tabs.win_of(tab).unwrap_or(self.cur)
     }
 
@@ -316,6 +327,8 @@ impl App {
         }
         let webview = if shown.tab == engine::AI {
             self.ai.webview.as_ref()
+        } else if let Some(app) = self.web_apps.get(shown.tab) {
+            Some(&app.webview)
         } else {
             self.tabs.get(shown.tab).and_then(|t| t.webview.as_ref())
         };

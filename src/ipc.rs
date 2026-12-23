@@ -170,6 +170,14 @@ pub struct SettingsIn {
     /// Сайты «не усыплять»; чистят настройки. Нет поля или не список — не менять.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub no_sleep_sites: Option<Vec<String>>,
+    /// Мини-приложения рядом со страницей; список чистят настройки. Нет поля или
+    /// не то, что ждали, — не менять.
+    #[serde(default)]
+    pub web_apps_on: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub web_apps: Option<Vec<crate::web_apps::WebApp>>,
+    #[serde(default)]
+    pub web_apps_sleep: Option<bool>,
     #[serde(default)]
     pub onboarded: bool,
     #[serde(default)]
@@ -256,6 +264,9 @@ pub enum UiCmd {
     Layout {
         content: Rect,
         ai: Option<Rect>,
+        /// Мини-приложение; `None` — панели нет или она ещё выезжает.
+        #[serde(default)]
+        webapp: Option<Rect>,
     },
     Navigate {
         input: String,
@@ -317,6 +328,14 @@ pub enum UiCmd {
     /// «Новый разговор» в шапке панели ИИ.
     AiNew,
     AiPopOut,
+    /// Мини-приложение из списка — в панель; `None` — закрыть панель.
+    WebApp {
+        url: Option<String>,
+    },
+    WebAppBack,
+    WebAppReload,
+    /// Страницу приложения — во вкладку.
+    WebAppPopOut,
     Overlay {
         open: bool,
     },
@@ -969,12 +988,17 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         }
     };
     match cmd {
-        UiCmd::Layout { content, ai } => {
+        UiCmd::Layout {
+            content,
+            ai,
+            webapp,
+        } => {
             content.validate()?;
-            if let Some(ai) = ai {
-                ai.validate()?;
+            for panel in [ai, webapp].into_iter().flatten() {
+                panel.validate()?;
             }
         }
+        UiCmd::WebApp { url: Some(url) } => short(url, crate::web_apps::MAX_URL, "web_app")?,
         UiCmd::IslandDock { dock: Some(dock) } => dock.validate()?,
         UiCmd::TearTab { x, y, .. } => {
             if !(x.is_finite() && y.is_finite() && x.abs() < 1e6 && y.abs() < 1e6) {
@@ -1448,6 +1472,17 @@ pub struct DownloadView {
     pub disguised: bool,
 }
 
+/// Мини-приложения для интерфейса; приложение узнают по адресу из списка настроек.
+#[derive(Debug, Serialize)]
+pub struct WebAppsView<'a> {
+    /// Открыто в панели этого окна.
+    pub open: Option<&'a str>,
+    /// Загружены (остальные спят или ещё не открывались).
+    pub live: Vec<&'a str>,
+    /// Играют звук.
+    pub sound: Vec<&'a str>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ToUi<'a> {
@@ -1457,6 +1492,8 @@ pub enum ToUi<'a> {
         ai_open: bool,
         /// В панели ИИ идёт разговор (а не стартовая страница AI Mode).
         ai_chat: bool,
+        /// Мини-приложения рядом со страницей.
+        web_apps: WebAppsView<'a>,
         can_restore: bool,
         /// Плитки новой вкладки; `None`, пока активна обычная страница.
         top_sites: Option<Vec<Site>>,

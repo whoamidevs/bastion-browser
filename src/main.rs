@@ -37,6 +37,7 @@ mod taskman;
 mod translate;
 mod ui;
 mod update;
+mod web_apps;
 
 use anyhow::Result;
 use tao::{

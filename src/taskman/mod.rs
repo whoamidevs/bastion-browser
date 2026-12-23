@@ -22,12 +22,13 @@ use self::{
 };
 use crate::tabs::TabId;
 
-/// Чья страница: вкладки, интерфейса Bastion или панели ИИ.
+/// Чья страница: вкладки, интерфейса Bastion, панели ИИ или мини-приложения.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Owner {
     Tab(TabId),
     Ui,
     Ai,
+    WebApp,
 }
 
 /// Часть самого браузера.
@@ -46,6 +47,8 @@ pub enum Part {
     Ui,
     /// Панель ИИ.
     Ai,
+    /// Мини-приложения в панели рядом со страницей, все вместе.
+    WebApps,
     /// Процессы страниц без вкладки: запасной, фоновые скрипты сайтов. На Linux — все
     /// процессы страниц (чей из них чей, WebKitGTK не говорит).
     Pages,
@@ -211,6 +214,7 @@ impl Sampler {
                                 match *owner {
                                     Owner::Ui => part(Part::Ui, memory, cpu),
                                     Owner::Ai => part(Part::Ai, memory, cpu),
+                                    Owner::WebApp => part(Part::WebApps, memory, cpu),
                                     Owner::Tab(id) => {
                                         let at = match tabs.iter().position(|t| t.id == id) {
                                             Some(at) => at,

@@ -134,6 +134,7 @@ function createPanels(ax) {
     { id: 'layout', icon: 'layout', title: 'Раскладка', desc: 'Где живут вкладки и сколько воздуха вокруг.' },
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
     { id: 'translate', icon: 'translate', title: 'Перевод', desc: 'Страницы на других языках — в пару кликов.' },
+    { id: 'webapps', icon: 'sideApps', title: 'Мини-приложения', desc: 'Telegram, музыка или любой сайт рядом со страницей.' },
     { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
@@ -215,7 +216,7 @@ function createPanels(ax) {
   // Части панели и кнопки для «Порядка»: значок и подпись.
   const ORDER_NAMES = {
     barOrder: { nav: ['back', 'Назад, вперёд'], tabs: ['layout', 'Вкладки'], omni: ['search', 'Адресная строка'], acts: ['chevrons', 'Кнопки'] },
-    actsOrder: { dl: ['download', 'Загрузки'], ext: ['puzzle', 'Расширения'], net: ['net', 'Прокси'], ai: ['sparkles', 'ИИ'], set: ['sliders', 'Настройки'] },
+    actsOrder: { dl: ['download', 'Загрузки'], ext: ['puzzle', 'Расширения'], net: ['net', 'Прокси'], apps: ['sideApps', 'Мини-приложения'], ai: ['sparkles', 'ИИ'], set: ['sliders', 'Настройки'] },
   };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
@@ -346,6 +347,7 @@ function createPanels(ax) {
         <div class="note">${icon('sparkles')}<span>В панели одна строка: просьбы о настройках («сделай тёмную тему») выполняет помощник, а вопросы уходят в AI Mode и продолжают начатый разговор — своё поле Google в панели спрятано. Ссылки из ответа, обычная выдача Google и другие сайты открываются в новой вкладке.</span></div>
 `,
       translate: ax.translate.sectionHtml(),
+      webapps: ax.webApps.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
@@ -574,6 +576,7 @@ function createPanels(ax) {
       ax.adblock.syncSheet();
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
+      ax.webApps.syncSheet();
       helper.mirror();
     }
   }
@@ -1155,7 +1158,7 @@ function createPanels(ax) {
         break;
       case 'px-apply': applyProxy(); break;
       // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, webappsLast: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
