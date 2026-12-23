@@ -400,20 +400,43 @@ pub fn set_holes(webview: &WebView, holes: &[Hole]) {
     }
 }
 
-/// GTK: форма окна GDK у самого webview. Без выреза в форме и отрисовка
-/// WebKitGTK, и щелчки — в вырезе виден и нажимается интерфейс под страницей.
+/// GTK: форма окна GDK у самого webview — в вырезе щелчки достаются интерфейсу под
+/// страницей. Рисует же GTK 3 всё окно разом, и форму вложенных окон при этом не
+/// учитывает (GTK 3.24 с WebKitGTK 2.52: страница закрывала вырез), поэтому вырезы
+/// вычитаются ещё и из области рисования самого webview.
 #[cfg(target_os = "linux")]
 pub fn set_holes(webview: &WebView, holes: &[Hole]) {
+    use std::cell::RefCell;
+
     use gtk::{
         cairo::{RectangleInt, Region},
+        glib,
         prelude::*,
     };
     use wry::WebViewExtUnix;
 
     const BIG: i32 = 1 << 15;
+    type Clip = (glib::WeakRef<gtk::Widget>, glib::SignalHandlerId);
+    thread_local! {
+        /// Обработчики `draw` у webview, где сейчас есть вырезы.
+        static CLIPS: RefCell<Vec<Clip>> = const { RefCell::new(Vec::new()) };
+    }
+
     let widget = webview.webview().upcast::<gtk::Widget>();
+    let old = CLIPS.with_borrow_mut(|clips| {
+        // Закрытых вкладок уже нет: их обработчики ушли вместе с webview.
+        clips.retain(|(w, _)| w.upgrade().is_some());
+        let at = clips
+            .iter()
+            .position(|(w, _)| w.upgrade().as_ref() == Some(&widget));
+        at.map(|at| clips.remove(at).1)
+    });
+    if let Some(id) = old {
+        widget.disconnect(id);
+    }
     if holes.is_empty() {
         widget.shape_combine_region(None);
+        widget.queue_draw();
         return;
     }
     let region = Region::create_rectangle(&RectangleInt::new(0, 0, BIG, BIG));
@@ -421,6 +444,30 @@ pub fn set_holes(webview: &WebView, holes: &[Hole]) {
         let _ = region.subtract_rectangle(&RectangleInt::new(x, y, w, h));
     }
     widget.shape_combine_region(Some(&region));
+    // GTK возвращает обрезку назад после каждого обработчика, поэтому WebKitGTK рисует
+    // прямо отсюда, а не своим чередом.
+    let id = widget.connect_draw(move |w, cr| {
+        for i in 0..region.num_rectangles() {
+            let r = region.rectangle(i);
+            cr.rectangle(
+                f64::from(r.x()),
+                f64::from(r.y()),
+                f64::from(r.width()),
+                f64::from(r.height()),
+            );
+        }
+        cr.clip();
+        let class = std::ptr::from_ref(w.object_class()).cast::<gtk::ffi::GtkWidgetClass>();
+        // SAFETY: класс живого виджета; `draw` получает сам виджет и его контекст
+        // рисования — то же, что передал бы ему GTK.
+        let done = unsafe { (*class).draw.map(|draw| draw(w.as_ptr(), cr.to_raw_none())) };
+        match done {
+            Some(_) => glib::Propagation::Stop,
+            None => glib::Propagation::Proceed,
+        }
+    });
+    CLIPS.with_borrow_mut(|clips| clips.push((widget.downgrade(), id)));
+    widget.queue_draw();
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]

@@ -150,7 +150,7 @@
       return { page: live(t) ? t.id : null, side: live(s) ? s.id : null, split: !!s, ai: S.aiOpen && aiReady && !isSettings(t) };
     },
   });
-  // Подсказки адресной строки, меню вкладок, панели и закладок и список загрузок
+  // Подсказки адресной строки, меню вкладок, панели и закладок, список загрузок и быстрый поиск
   // страницу не прячут: Rust прорезает в ней вырез ровно по окну (popup_holes),
   // и вокруг она живая — видео не замирает на снимке, а звук не идёт отдельно от
   // картинки. Эти окна сами закрываются, когда фокус уходит в страницу. Остальные
@@ -158,7 +158,7 @@
   // щелчок по нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', side: '#side' };
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', qs: '#qs', side: '#side' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -1354,6 +1354,30 @@
   // ---------- диспетчер задач (ui/tasks.js) и память вкладки под курсором ----------
   const tk = createTasks({ esc, send, ms, speed, favHtml: (u) => favHtml(u), tabs: () => S.tabs, openSettings: (s) => openSettings(s) });
   const tmem = createTabMem({ send, tabs: () => S.tabs, last: () => tk.last() });
+  // ---------- быстрый поиск по всему (ui/quick.js) ----------
+  const qs = createQuick({
+    esc, send, ms, setOverlay, NEWTAB, looksLikeUrl: (q) => looksLikeUrl(q), favHtml: (u) => favHtml(u),
+    tabs: () => S.tabs,
+    active: () => S.active,
+    settings: (q, n) => panels.quick(q, n),
+    engine: () => searchEngineName(B),
+    goTab(id) { send({ cmd: 'activate_tab', id }); send({ cmd: 'quick_closed' }); },
+    // Как в адресной строке: в этой вкладке, с Alt — в новой.
+    openUrl: (url, newTab) => send(newTab ? { cmd: 'new_tab', input: url } : { cmd: 'navigate', input: url }),
+    web(q, go, newTab) {
+      send(newTab ? { cmd: 'new_tab', input: q } : { cmd: 'navigate', input: q });
+      if (!go && B.double_search) send({ cmd: 'ai', open: true, query: q });
+    },
+    back() { if (activeTab()?.url === NEWTAB) newtab.focus(); else send({ cmd: 'quick_closed' }); },
+  });
+  function toggleQuick() {
+    if (overlayReasons.has('onb') || extensionPrompt.open) return;
+    // Остров с видео и окошки у адресной строки уступают место.
+    isl.onOmniFocus();
+    ab.close();
+    wp.close();
+    qs.open();
+  }
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
   function renderContent() {
@@ -2098,6 +2122,7 @@
     if (mod && c === 'Tab') return e.shiftKey ? 'prev_tab' : 'next_tab';
     if (mod && c === 'KeyL') return 'focus_omnibox';
     if (mod && c === 'KeyK') return 'toggle_ai';
+    if (mod && e.shiftKey && c === 'KeyA') return 'quick_search';
     if (mod && c === 'KeyF') return 'find';
     if (mod && c === 'KeyD') return 'bookmark';
     if (mod && e.shiftKey && c === 'KeyB') return 'bookmarks_bar';
@@ -2123,7 +2148,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open) return;
+    if (extensionPrompt.open || qs.key(e)) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2139,6 +2164,7 @@
     if (e.key === 'Escape' && panels.isOpen() && document.activeElement !== inp) { e.preventDefault(); panels.close(); }
   }, true);
   function hotkey(a) {
+    if (a !== 'quick_search') qs.close();
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2152,6 +2178,7 @@
         else if (isDownloads(activeTab())) dp.focus();
         else { revealSide(); startFind(); }
         break;
+      case 'quick_search': toggleQuick(); break;
       case 'settings': openSettings(); break;
       case 'history': if (!overlayReasons.has('onb')) openHistory(); break;
       case 'downloads': if (!overlayReasons.has('onb')) dl.toggle(); break;
@@ -2366,6 +2393,7 @@
     tm.sync();
     isl.sync();
     tmem.sync();
+    qs.sync();
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -2507,6 +2535,7 @@
     wallpaper(m) { panels.onWallpaper(m); },
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },
+    quick(m) { qs.onResults(m); },
     history_count(m) { hist.onCount(m); },
     bookmarks(m) { bm.onList(m); },
     // Вкладку из другого окна отпустили над этим окном: её место в полосе — по точке.

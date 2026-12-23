@@ -14,6 +14,7 @@ mod newtab_tiles;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
+mod quick_search;
 mod split_view;
 mod tab_actions;
 mod tab_groups;
@@ -549,10 +550,16 @@ impl App {
                     }
                 }
                 self.open_external(&urls);
+                let shown = self.win().shown;
                 let window = &self.win().window;
                 window.set_minimized(false);
                 if !crate::tabs::webview::test_mode() {
-                    window.set_visible(true);
+                    // На Linux `set_visible(true)` показывает и всё внутри окна
+                    // (`show_all`), в том числе спрятанные страницы других вкладок: они
+                    // закрывали диспетчер задач и окошки. Показанному окну это не нужно.
+                    if !(cfg!(target_os = "linux") && shown) {
+                        window.set_visible(true);
+                    }
                     window.set_focus();
                 }
             }
@@ -968,6 +975,8 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
+            UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
+            UiCmd::QuickClosed => self.focus_switched(),
             UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),
             UiCmd::ToggleBookmark => self.toggle_bookmark(),
             UiCmd::BookmarkOpen { url, how } => self.bookmark_open(url, how)?,

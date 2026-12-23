@@ -536,6 +536,15 @@ pub enum UiCmd {
     Suggest {
         q: String,
     },
+    /// Быстрый поиск: закладки, история и вкладки других окон. `alt` — запрос в другой
+    /// раскладке. Ответ — `ToUi::Quick`.
+    QuickSearch {
+        q: String,
+        #[serde(default)]
+        alt: String,
+    },
+    /// Быстрый поиск закрыли с клавиатуры: она снова у страницы активной вкладки.
+    QuickClosed,
     SaveSettings {
         settings: SettingsIn,
     },
@@ -987,6 +996,10 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(q, MAX_INPUT, "query")?
         }
         UiCmd::Suggest { q } | UiCmd::Find { q, .. } => short(q, 2048, "query")?,
+        UiCmd::QuickSearch { q, alt } => {
+            short(q, 2048, "query")?;
+            short(alt, 2048, "query")?;
+        }
         UiCmd::AgentAsk { body, .. } => short(body, crate::agent::MAX_BODY, "agent")?,
         UiCmd::HideSite { url, .. } | UiCmd::UnpinSite { url } => short(url, 2048, "site")?,
         UiCmd::PinSite {
@@ -1426,6 +1439,14 @@ pub struct Suggestion {
     pub kind: &'static str,
 }
 
+/// Вкладка другого окна в быстром поиске.
+#[derive(Debug, Serialize)]
+pub struct QuickTab {
+    pub id: u64,
+    pub title: String,
+    pub url: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct DownloadView {
     pub id: u64,
@@ -1495,6 +1516,12 @@ pub enum ToUi<'a> {
         items: Vec<Suggestion>,
         /// Прошлые запросы из истории, начинающиеся с набранного.
         searches: Vec<String>,
+    },
+    /// Ответ на `QuickSearch`: закладки, за ними история.
+    Quick {
+        q: &'a str,
+        tabs: Vec<QuickTab>,
+        items: Vec<Suggestion>,
     },
     /// Подсказки поисковой системы на набранный `q` (могут прийти позже `Suggestions`).
     Completions {
@@ -1943,6 +1970,24 @@ mod tests {
         ));
         let out = serde_json::to_string(&ToUi::SettingsLeave).unwrap_or_default();
         assert_eq!(out, r#"{"type":"settings_leave"}"#);
+    }
+
+    #[test]
+    fn parses_quick_search() {
+        assert!(matches!(
+            parse(r#"{"cmd":"quick_search","q":"пшергиб","alt":"github"}"#),
+            Ok(UiCmd::QuickSearch { q, alt }) if q == "пшергиб" && alt == "github"
+        ));
+        assert!(matches!(
+            parse(r#"{"cmd":"quick_search","q":""}"#),
+            Ok(UiCmd::QuickSearch { q, alt }) if q.is_empty() && alt.is_empty()
+        ));
+        let long = "a".repeat(2049);
+        assert!(parse(&format!(r#"{{"cmd":"quick_search","q":"{long}"}}"#)).is_err());
+        assert!(matches!(
+            parse(r#"{"cmd":"quick_closed"}"#),
+            Ok(UiCmd::QuickClosed)
+        ));
     }
 
     #[test]
