@@ -891,14 +891,21 @@ mod tests {
             "https://www.example.com/images/photo.jpg?w=640",
             "https://mc.yandex.ru/watch/123456",
         ];
-        let rounds = 2000u32;
-        let started = Instant::now();
-        for _ in 0..rounds {
-            for url in urls {
-                let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
-            }
-        }
-        let each = started.elapsed() / (rounds * urls.len() as u32);
+        // Рядом идут другие тесты и отнимают процессор: берём лучший из десяти
+        // подходов, а порог для самой проверки прежний.
+        let rounds = 200u32;
+        let each = (0..10)
+            .map(|_| {
+                let started = Instant::now();
+                for _ in 0..rounds {
+                    for url in urls {
+                        let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
+                    }
+                }
+                started.elapsed() / (rounds * urls.len() as u32)
+            })
+            .min()
+            .unwrap_or(Duration::MAX);
         // В выпуске ~2 мкс; в тестах наш код без оптимизации (движок — с ней,
         // см. Cargo.toml) и машина CI медленнее.
         assert!(each < Duration::from_micros(100), "{each:?} на запрос");
