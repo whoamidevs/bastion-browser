@@ -5,6 +5,9 @@
 //!   скрипты, картинки, фреймы, запросы `fetch`/XHR, в том числе из воркеров сайта.
 //!   Переход самой вкладки не запрещается: человек сам открыл этот адрес.
 //! - Элементы рекламы на страницах скрыты (косметические правила `##`).
+//! - Окошки «Примите cookie» скрыты так же: ещё один список, EasyList Cookie
+//!   (своя настройка). Согласия за человека Bastion не даёт: правила списка, которые
+//!   ставят сайту куку с ответом (`##+js(set-cookie…)`), движок пропускает.
 //!
 //! Windows (WebView2, `windows.rs`): каждый запрос проверяет движок в
 //! `WebResourceRequested` — микросекунды. Косметику страница (каждый её фрейм)
@@ -62,6 +65,8 @@ pub struct Prefs {
     pub enabled: bool,
     /// Скачивать свежие списки.
     pub updates: bool,
+    /// Скрывать окошки «Примите cookie»: ещё один список фильтров.
+    pub cookies: bool,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -121,6 +126,7 @@ pub struct ListInfo {
 pub struct View<'a> {
     pub enabled: bool,
     pub updates: bool,
+    pub cookies: bool,
     pub sites: &'a [String],
     pub lists: &'a [ListInfo],
     /// Когда списки последний раз проверяли (секунды Unix), 0 — ни разу.
@@ -241,6 +247,7 @@ pub struct Manager {
     dir: PathBuf,
     events: EventLoopProxy<UserEvent>,
     updates: bool,
+    cookies: bool,
     saved: Saved,
     /// `total` поменялся, а файл ещё не записан.
     dirty: bool,
@@ -272,6 +279,7 @@ impl Manager {
             dir,
             events,
             updates: prefs.updates,
+            cookies: prefs.cookies,
             saved,
             dirty: false,
             lists: Vec::new(),
@@ -298,7 +306,7 @@ impl Manager {
         // Linux: правила для тех же списков уже скомпилированы — WebKit их только
         // прочитает, а списки и движок не нужны вовсе.
         #[cfg(target_os = "linux")]
-        if let Some(lists) = linux::compiled(&self.dir) {
+        if let Some(lists) = linux::compiled(&self.dir, self.cookies) {
             self.lists = lists;
             self.building = true;
             linux::load(self.events.clone());
@@ -314,10 +322,11 @@ impl Manager {
         }
         self.building = true;
         let (dir, events) = (self.dir.clone(), self.events.clone());
+        let cookies = self.cookies;
         let spawned = thread::Builder::new()
             .name("adblock".into())
             .spawn(move || {
-                let built = build(&dir);
+                let built = build(&dir, cookies);
                 let _ = events.send_event(UserEvent::Adblock(Event::Built(Box::new(built))));
             });
         if let Err(err) = spawned {
@@ -330,6 +339,7 @@ impl Manager {
     /// открытым страницам нужна перезагрузка (или хотя бы новые правила).
     pub fn set_prefs(&mut self, prefs: &Prefs) -> bool {
         self.updates = prefs.updates;
+        let lists_changed = std::mem::replace(&mut self.cookies, prefs.cookies) != prefs.cookies;
         let changed = HOT.with(|h| {
             let mut h = h.borrow_mut();
             let changed = h.enabled != prefs.enabled || h.sites != prefs.sites;
@@ -341,8 +351,13 @@ impl Manager {
             #[cfg(target_os = "linux")]
             linux::refresh();
         }
-        if prefs.enabled && self.idle() {
-            self.load();
+        if self.idle() {
+            if prefs.enabled {
+                self.load();
+            }
+        } else if lists_changed {
+            // Другой набор списков. Собранное прежде работает, пока готовится новое.
+            self.build();
         }
         // Выключили — движок больше не нужен: память отдаём.
         #[cfg(windows)]
@@ -460,11 +475,12 @@ impl Manager {
         }
         self.checking = true;
         let (dir, events) = (self.dir.clone(), self.events.clone());
+        let cookies = self.cookies;
         let spawned = thread::Builder::new()
             .name("adblock-update".into())
             .spawn(move || {
-                let result =
-                    lists::update(&dir).map_err(|err| format!("не вышло скачать списки: {err:#}"));
+                let result = lists::update(&dir, cookies)
+                    .map_err(|err| format!("не вышло скачать списки: {err:#}"));
                 let _ = events.send_event(UserEvent::Adblock(Event::Checked(result)));
             });
         if spawned.is_err() {
@@ -498,6 +514,7 @@ impl Manager {
         View {
             enabled: prefs.enabled,
             updates: prefs.updates,
+            cookies: prefs.cookies,
             sites: &prefs.sites,
             lists: &self.lists,
             checked: self.saved.checked,
@@ -516,10 +533,10 @@ fn now() -> u64 {
 }
 
 /// Читает списки и собирает из них движок (в фоновом потоке).
-fn build(dir: &Path) -> Built {
+fn build(dir: &Path, cookies: bool) -> Built {
     let started = Instant::now();
     domain::install();
-    let loaded = lists::load(dir);
+    let loaded = lists::load(dir, cookies);
     let lists = loaded
         .iter()
         .map(|l| ListInfo {
@@ -534,7 +551,7 @@ fn build(dir: &Path) -> Built {
     #[cfg(windows)]
     let engine = std::sync::Arc::new(engine(texts));
     #[cfg(target_os = "linux")]
-    let rules = linux::Rules::build(dir, texts, &lists);
+    let rules = linux::Rules::build(dir, cookies, texts, &lists);
     #[cfg(not(any(windows, target_os = "linux")))]
     drop(texts);
     Built {
@@ -719,7 +736,10 @@ mod tests {
         static ENGINE: OnceLock<adblock::Engine> = OnceLock::new();
         ENGINE.get_or_init(|| {
             let dir = std::env::temp_dir().join("bastion-adblock-no-such-dir");
-            let texts = lists::load(&dir).into_iter().map(|l| l.text).collect();
+            let texts = lists::load(&dir, true)
+                .into_iter()
+                .map(|l| l.text)
+                .collect();
             engine(texts)
         })
     }
@@ -832,6 +852,82 @@ mod tests {
         );
         assert!(generic.iter().any(|s| s == ".SC_TBlock"), "{generic:?}");
         assert!(!generic.iter().any(|s| s == ".content"));
+    }
+
+    /// Правила стиля `(селектор, стиль)` из процедурных правил страницы.
+    fn styles(e: &adblock::Engine, url: &str) -> Vec<(String, String)> {
+        e.url_cosmetic_resources(url)
+            .procedural_actions
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|p| p["action"]["type"] == "style")
+            .filter_map(|p| {
+                Some((
+                    p["selector"][0]["arg"].as_str()?.to_string(),
+                    p["action"]["arg"].as_str()?.to_string(),
+                ))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn hides_cookie_notices() {
+        let e = real();
+        // Правила сайта, в том числе русского.
+        let hh = e.url_cosmetic_resources("https://hh.ru/");
+        assert!(
+            hh.hide_selectors
+                .contains("#bottom-cookies-policy-informer")
+        );
+        // Общие правила — по классам и id.
+        let generic = e.hidden_class_id_selectors(
+            ["cookie-notice", "content"],
+            ["onetrust-banner-sdk", "main"],
+            &hh.exceptions,
+        );
+        assert!(
+            generic.iter().any(|s| s == "#onetrust-banner-sdk"),
+            "{generic:?}"
+        );
+        assert!(
+            !generic.iter().any(|s| s == "#main" || s == ".content"),
+            "{generic:?}"
+        );
+        // Прокрутка, которую сайт выключает под окошком.
+        let pubg = styles(e, "https://pubg.com/");
+        assert!(
+            pubg.iter()
+                .any(|(s, css)| s == "body,html" && css.contains("overflow: auto")),
+            "{pubg:?}"
+        );
+        // Согласия за человека не даём: скриптов списка в странице нет.
+        assert!(hh.injected_script.is_empty());
+        assert!(
+            e.url_cosmetic_resources("https://powerball.com/")
+                .injected_script
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn cookie_notices_are_optional() {
+        let dir = std::env::temp_dir().join("bastion-adblock-no-such-dir");
+        let texts = lists::load(&dir, false)
+            .into_iter()
+            .map(|l| l.text)
+            .collect();
+        let e = engine(texts);
+        let hh = e.url_cosmetic_resources("https://hh.ru/");
+        assert!(
+            !hh.hide_selectors
+                .contains("#bottom-cookies-policy-informer")
+        );
+        let generic = e.hidden_class_id_selectors(
+            ["adsbygoogle-box"],
+            ["onetrust-banner-sdk"],
+            &hh.exceptions,
+        );
+        assert_eq!(generic, [".adsbygoogle-box"]);
     }
 
     #[test]

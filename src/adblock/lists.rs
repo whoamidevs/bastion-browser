@@ -30,16 +30,19 @@ pub struct Source {
     /// Имя файла в профиле и в `assets/adblock`.
     pub id: &'static str,
     pub title: &'static str,
+    /// Список окошек «Примите cookie»: нужен, только если их велено скрывать.
+    cookies: bool,
     /// Откуда качать: первый адрес, а не ответил — следующий.
     urls: &'static [&'static str],
     /// Встроенная копия, сжатая build.rs.
     packed: &'static [u8],
 }
 
-pub const SOURCES: [Source; 2] = [
+pub static SOURCES: [Source; 3] = [
     Source {
         id: "easylist",
         title: "EasyList",
+        cookies: false,
         urls: &[
             "https://easylist-downloads.adblockplus.org/easylist.txt",
             "https://easylist.to/easylist/easylist.txt",
@@ -49,10 +52,28 @@ pub const SOURCES: [Source; 2] = [
     Source {
         id: "ruadlist",
         title: "RuAdList",
+        cookies: false,
         urls: &["https://easylist-downloads.adblockplus.org/advblock.txt"],
         packed: include_bytes!(concat!(env!("OUT_DIR"), "/ruadlist.txt.z")),
     },
+    Source {
+        id: "cookies",
+        title: "EasyList Cookie",
+        cookies: true,
+        urls: &[
+            // С правилами `:style()`: они возвращают прокрутку, которую сайт
+            // выключает, пока открыто окошко. Во втором, основном списке их нет.
+            "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
+            "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt",
+        ],
+        packed: include_bytes!(concat!(env!("OUT_DIR"), "/cookies.txt.z")),
+    },
 ];
+
+/// Списки, которые сейчас нужны: `cookies` — скрывать ли окошки «Примите cookie».
+pub fn sources(cookies: bool) -> impl Iterator<Item = &'static Source> {
+    SOURCES.iter().filter(move |s| cookies || !s.cookies)
+}
 
 /// Список, по которому собран движок.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,10 +111,9 @@ fn downloaded(dir: &Path, source: &Source) -> Option<String> {
     valid(&text).then_some(text)
 }
 
-/// Все списки: для каждого — более новая из двух копий.
-pub fn load(dir: &Path) -> Vec<Loaded> {
-    SOURCES
-        .iter()
+/// Нужные списки: для каждого — более новая из двух копий.
+pub fn load(dir: &Path, cookies: bool) -> Vec<Loaded> {
+    sources(cookies)
         .filter_map(|source| {
             let built_in = match embedded(source) {
                 Ok(text) => Some(text),
@@ -140,10 +160,21 @@ fn header(text: &str, name: &str) -> Option<String> {
         })
 }
 
+/// `! Version:`, а без неё (EasyList Cookie) — то же число из даты
+/// «2026-12-23 21:00 UTC»: 202612232100.
 fn version(text: &str) -> u64 {
     header(text, "Version")
         .and_then(|v| v.parse().ok())
+        .or_else(|| dated(&header(text, "Last modified")?))
         .unwrap_or(0)
+}
+
+fn dated(modified: &str) -> Option<u64> {
+    let digits: String = modified
+        .strip_suffix(" UTC")?
+        .split(['-', ' ', ':'])
+        .collect();
+    (digits.len() == 12).then(|| digits.parse().ok())?
 }
 
 /// Похоже ли на список фильтров ABP.
@@ -159,11 +190,11 @@ fn valid(text: &str) -> bool {
 
 /// Скачивает новые версии списков. Возвращает id изменившихся; ни один адрес
 /// списка не ответил — ошибка (остальные списки при этом обновляются).
-pub fn update(dir: &Path) -> Result<Vec<&'static str>> {
+pub fn update(dir: &Path, cookies: bool) -> Result<Vec<&'static str>> {
     crate::storage::private_dir(dir).context("нет папки для списков")?;
     let mut changed = Vec::new();
     let mut failed = None;
-    for source in &SOURCES {
+    for source in sources(cookies) {
         match fetch(dir, source) {
             Ok(true) => changed.push(source.id),
             Ok(false) => {}
@@ -285,6 +316,15 @@ curl: try 'curl --help' for more information"
             Some("27 Nov 2026 19:02 UTC")
         );
         assert_eq!(header(&text, "Expires"), None);
+        // EasyList Cookie: строки Version нет, есть только дата.
+        assert_eq!(
+            version("[Adblock Plus 2.0]\n! Last modified: 2026-12-23 21:00 UTC\n"),
+            202_612_232_100
+        );
+        assert_eq!(
+            version("[Adblock Plus 2.0]\n! Last modified: 27 Nov 2026 19:02 UTC\n"),
+            0
+        );
         assert!(!valid(&text), "без правил");
         for i in 0..=MIN_RULES {
             text.push_str(&format!("||ads{i}.example^\n"));
@@ -313,13 +353,22 @@ curl: try 'curl --help' for more information"
             fresh.replace("999912312359", "200001010000"),
         )
         .unwrap();
-        let lists = load(&dir);
-        assert_eq!(lists.len(), 2);
+        assert_eq!(load(&dir, false).len(), 2);
+        fs::write(
+            dir.join("cookies.txt"),
+            fresh
+                .replace("! Version: 999912312359\n", "")
+                .replace("31 Dec 9999 23:59", "9999-12-31 23:59"),
+        )
+        .unwrap();
+        let lists = load(&dir, true);
+        assert_eq!(lists.len(), 3);
+        assert!(lists[2].id == "cookies" && lists[2].downloaded);
         assert!(lists[0].downloaded && lists[0].version == 999_912_312_359);
         assert!(!lists[1].downloaded);
         // Не список — не берётся.
         fs::write(dir.join("easylist.txt"), "<html>").unwrap();
-        assert!(!load(&dir)[0].downloaded);
+        assert!(!load(&dir, true)[0].downloaded);
         let _ = fs::remove_dir_all(&dir);
     }
 }

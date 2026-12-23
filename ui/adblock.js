@@ -12,7 +12,7 @@ function createAdblock(ax) {
   const sheet = $('#sheet');
 
   // Состояние из Rust: настройки, списки, счётчик за всё время.
-  let V = { enabled: true, updates: true, sites: [], lists: [], checked: 0, checking: false, error: null, total: 0, ready: false };
+  let V = { enabled: true, updates: true, cookies: true, sites: [], lists: [], checked: 0, checking: false, error: null, total: 0, ready: false };
   let cardTab = null;
 
   const num = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -181,7 +181,8 @@ function createAdblock(ax) {
       <h4>Реклама</h4>
       <div class="card">
         ${row('Блокировать рекламу', '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
-        ${row('Обновлять списки фильтров', 'Раз в 4 дня Bastion скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Bastion', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
+        ${row('Скрывать окошки «Примите cookie»', '<span id="abCookNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock_cookies">', 'data-kw="cookie куки кукис согласие окошки баннер gdpr уведомление"')}
+        ${row('Обновлять списки фильтров', 'Раз в 4 дня Bastion скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org и EasyList Cookie с secure.fanboy.co.nz — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Bastion', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
         <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>Списки</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">Проверить</button></span></div>
       </div>
       <h4>Сайты без блокировки</h4>
@@ -198,6 +199,10 @@ function createAdblock(ax) {
     note.textContent = V.enabled
       ? `Реклама не загружается и не видна — во вкладках и встроенных в страницы фреймах. Заблокировано: ${num(V.total)}`
       : 'Выключено: сайты показывают рекламу';
+    // Без блокировщика скрывать некому: переключатель есть, но не действует.
+    $('#abCookNote', sheet).textContent = V.enabled
+      ? 'Окошко просто не показывается: сайт не получает ни согласия, ни отказа. Если без ответа он не работает — выключите блокировку на нём щитом в адресной строке'
+      : 'Работает вместе с блокировкой рекламы — сейчас она выключена';
     const lists = (V.lists || []).map((l) => `${l.title}${listDate(l) ? ` от ${listDate(l)}` : ''}`).join(', ');
     $('#abLists', sheet).textContent = V.checking ? 'Проверяем…'
       : V.error ? `${lists ? `${lists} · ` : ''}${V.error}`
