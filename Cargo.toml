@@ -85,6 +85,8 @@ adblock = { version = "0.13.6", default-features = false, features = ["full-rege
 gtk = "0.18"
 # Та же версия, что у wry: смена User-Agent у живых вкладок.
 webkit2gtk = "2.0"
+# Уже есть среди зависимостей (webkit2gtk, wry): cookie сайта (src/tabs/cookies.rs).
+soup3 = "0.5"
 # Уже есть среди зависимостей (tao, wry): труба журнала в терминал и обработчик вылетов.
 libc = "0.2.191"
 # Односторонние сообщения формы входа в менеджер паролей (src/tabs/passwords.rs).

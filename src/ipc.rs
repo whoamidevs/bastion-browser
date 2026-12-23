@@ -437,6 +437,14 @@ pub enum UiCmd {
     PasswordCopy {
         text: String,
     },
+    /// Cookie сайта — в буфер обмена. Сами cookie интерфейс не видит.
+    CookiesCopy {
+        site: String,
+    },
+    /// Cookie сайта — из буфера обмена в профиль.
+    CookiesPaste {
+        site: String,
+    },
     #[cfg(windows)]
     ExtensionsList,
     #[cfg(windows)]
@@ -1227,6 +1235,7 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(container, 32, "password_id")?;
             short(entry, 32, "password_id")?;
         }
+        UiCmd::CookiesCopy { site } | UiCmd::CookiesPaste { site } => short(site, 2048, "site")?,
         UiCmd::PasswordCopy { text } => short(text, 4096, "password")?,
         UiCmd::TranslatePrefs { prefs } if !prefs.is_valid() => {
             return Err(IpcError::Invalid("translate"));
@@ -1515,6 +1524,10 @@ pub enum ToUi<'a> {
         found: bool,
     },
     Toast {
+        text: &'a str,
+    },
+    /// Чем кончилось копирование или вставка cookie (без самих cookie).
+    CookiesDone {
         text: &'a str,
     },
     Window {

@@ -195,6 +195,7 @@ impl App {
         use crate::tabs::external::Event as Link;
         let tab = match event {
             UserEvent::Ui(win, _) => return self.known(*win),
+            UserEvent::Cookies(answer) => return self.known(answer.win),
             UserEvent::TabTitle(id, _)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)

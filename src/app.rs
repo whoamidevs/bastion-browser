@@ -6,6 +6,7 @@ mod ai_tabs;
 mod app_links;
 mod beta_access;
 mod bookmarks_bar;
+pub(crate) mod cookies;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
@@ -486,6 +487,7 @@ impl App {
             UserEvent::Extensions(event) => self.on_extensions(event),
             UserEvent::Proxy(health) => self.on_proxy_health(health),
             UserEvent::Warp(event) => self.on_warp(event),
+            UserEvent::Cookies(answer) => self.on_cookies(answer),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
@@ -915,6 +917,8 @@ impl App {
                 entry,
             } => self.password_fill_apply(id, container, entry),
             UiCmd::PasswordCopy { text } => self.password_copy(text),
+            UiCmd::CookiesCopy { site } => self.cookies_copy(&site),
+            UiCmd::CookiesPaste { site } => self.cookies_paste(&site),
             #[cfg(windows)]
             UiCmd::ExtensionsList => self.run_extensions(extensions::Action::List),
             #[cfg(windows)]
