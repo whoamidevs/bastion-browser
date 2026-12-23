@@ -86,6 +86,12 @@ fn suffix_labels(host: &str) -> usize {
     }
 }
 
+/// Домен сайта для имени хоста: `mail.google.com` → `google.com`.
+pub fn site(host: &str) -> &str {
+    let (start, end) = domain_range(host);
+    &host[start..end]
+}
+
 /// Где в имени хоста его домен (начало и конец). IP-адрес — целиком.
 fn domain_range(host: &str) -> (usize, usize) {
     let host_end = host.trim_end_matches('.').len();
@@ -107,11 +113,6 @@ fn domain_range(host: &str) -> (usize, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn domain(host: &str) -> &str {
-        let (start, end) = domain_range(host);
-        &host[start..end]
-    }
 
     #[test]
     fn registrable_domains() {
@@ -136,7 +137,7 @@ mod tests {
             ("::1", "::1"),
             ("", ""),
         ] {
-            assert_eq!(domain(host), want, "{host}");
+            assert_eq!(site(host), want, "{host}");
         }
     }
 

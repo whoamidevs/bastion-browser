@@ -1,4 +1,5 @@
-//! Пароль в буфер обмена: ненадолго и мимо журнала буфера.
+//! Пароль и cookie в буфер обмена: ненадолго и мимо журнала буфера. И чтение текста из
+//! буфера — для вставки cookie.
 //!
 //! Windows: вместе с текстом кладём форматы, по которым система и программы-мониторы
 //! пропускают содержимое: `ExcludeClipboardContentFromMonitorProcessing`,
@@ -12,27 +13,56 @@
 use std::time::Duration;
 
 use tao::window::Window;
+use zeroize::Zeroizing;
 
 /// Через сколько пароль пропадает из буфера.
 pub const CLEAR_AFTER: Duration = Duration::from_secs(30);
 
+/// Через сколько пропадают cookie: их ещё нужно успеть вставить в другом браузере.
+pub const CLEAR_COOKIES_AFTER: Duration = Duration::from_secs(120);
+
 /// Кладёт пароль в буфер обмена (см. описание модуля); `false` — не получилось.
 pub fn copy_secret(window: &Window, text: &str) -> bool {
+    copy_secret_for(window, text, CLEAR_AFTER)
+}
+
+/// То же, но буфер очистится через `after`.
+pub fn copy_secret_for(window: &Window, text: &str, after: Duration) -> bool {
     #[cfg(windows)]
     {
         use tao::platform::windows::WindowExtWindows;
-        imp::copy_secret(window.hwnd(), text)
+        imp::copy_secret(window.hwnd(), text, after)
     }
     #[cfg(target_os = "linux")]
     {
         let _ = window;
-        imp::copy_secret(text)
+        imp::copy_secret(text, after)
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
-        let _ = (window, text);
+        let _ = (window, text, after);
         false
     }
+}
+
+/// Текст из буфера обмена не длиннее `max` байт UTF-8; `None` — текста нет или он длиннее.
+pub fn read_text(window: &Window, max: usize) -> Option<Zeroizing<String>> {
+    #[cfg(windows)]
+    let text = {
+        use tao::platform::windows::WindowExtWindows;
+        imp::read_text(window.hwnd(), max)
+    };
+    #[cfg(target_os = "linux")]
+    let text = {
+        let _ = window;
+        imp::read_text()
+    };
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let text = {
+        let _ = window;
+        None::<Zeroizing<String>>
+    };
+    text.filter(|text| !text.is_empty() && text.len() <= max)
 }
 
 /// Выход из Bastion: пароль, который ещё лежит в буфере, убираем сразу.
@@ -47,15 +77,17 @@ mod imp {
         ffi::c_void,
         iter,
         sync::atomic::{AtomicU32, Ordering},
+        time::Duration,
     };
 
-    use zeroize::Zeroize;
+    use zeroize::{Zeroize, Zeroizing};
 
     #[link(name = "user32")]
     unsafe extern "system" {
         fn OpenClipboard(owner: isize) -> i32;
         fn CloseClipboard() -> i32;
         fn EmptyClipboard() -> i32;
+        fn GetClipboardData(format: u32) -> isize;
         fn SetClipboardData(format: u32, data: isize) -> isize;
         fn RegisterClipboardFormatW(name: *const u16) -> u32;
         fn GetClipboardSequenceNumber() -> u32;
@@ -64,6 +96,7 @@ mod imp {
     unsafe extern "system" {
         fn GlobalAlloc(flags: u32, bytes: usize) -> isize;
         fn GlobalLock(memory: isize) -> *mut c_void;
+        fn GlobalSize(memory: isize) -> usize;
         fn GlobalUnlock(memory: isize) -> i32;
         fn GlobalFree(memory: isize) -> isize;
     }
@@ -77,7 +110,7 @@ mod imp {
     /// там нет (или он уже не наш).
     static OURS: AtomicU32 = AtomicU32::new(0);
 
-    pub fn copy_secret(owner: isize, text: &str) -> bool {
+    pub fn copy_secret(owner: isize, text: &str, after: Duration) -> bool {
         let mut bytes: Vec<u8> = text
             .encode_utf16()
             .chain(iter::once(0))
@@ -113,11 +146,37 @@ mod imp {
             let _ = std::thread::Builder::new()
                 .name("bastion-clipboard".into())
                 .spawn(move || {
-                    std::thread::sleep(super::CLEAR_AFTER);
+                    std::thread::sleep(after);
                     clear_if_ours(seq);
                 });
         }
         true
+    }
+
+    pub fn read_text(owner: isize, max: usize) -> Option<Zeroizing<String>> {
+        if !open(owner) {
+            return None;
+        }
+        // SAFETY: буфер открыт этим потоком; память принадлежит ему и не меняется, пока он
+        // открыт, а читаем не дальше её размера.
+        unsafe {
+            let memory = GetClipboardData(CF_UNICODETEXT);
+            let source = if memory == 0 {
+                std::ptr::null_mut()
+            } else {
+                GlobalLock(memory)
+            };
+            let text = (!source.is_null()).then(|| {
+                let units = (GlobalSize(memory) / 2).min(max + 1);
+                let wide = std::slice::from_raw_parts(source.cast::<u16>(), units);
+                let end = wide.iter().position(|&u| u == 0).unwrap_or(units);
+                let text = Zeroizing::new(String::from_utf16_lossy(&wide[..end]));
+                GlobalUnlock(memory);
+                text
+            });
+            CloseClipboard();
+            text
+        }
     }
 
     pub fn clear_now() {
@@ -150,7 +209,7 @@ mod imp {
             if unsafe { OpenClipboard(owner) } != 0 {
                 return true;
             }
-            std::thread::sleep(std::time::Duration::from_millis(10));
+            std::thread::sleep(Duration::from_millis(10));
         }
         false
     }
@@ -192,7 +251,7 @@ mod imp {
 
 #[cfg(target_os = "linux")]
 mod imp {
-    use std::{cell::Cell, rc::Rc};
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
     use gtk::{SelectionData, TargetEntry, TargetFlags, gdk, glib};
     use zeroize::Zeroizing;
@@ -224,7 +283,13 @@ mod imp {
         }
     }
 
-    pub fn copy_secret(text: &str) -> bool {
+    pub fn read_text() -> Option<Zeroizing<String>> {
+        gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD)
+            .wait_for_text()
+            .map(|text| Zeroizing::new(text.into()))
+    }
+
+    pub fn copy_secret(text: &str, after: Duration) -> bool {
         let clipboard = gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD);
         let targets = [
             TargetEntry::new("UTF8_STRING", TargetFlags::empty(), TEXT),
@@ -241,7 +306,7 @@ mod imp {
         if !clipboard.set_with_data(&targets, move |_, data, info| held.answer(data, info)) {
             return false;
         }
-        let seconds = u32::try_from(super::CLEAR_AFTER.as_secs()).unwrap_or(30);
+        let seconds = u32::try_from(after.as_secs()).unwrap_or(30);
         glib::timeout_add_seconds_local_once(seconds, move || {
             if owned.get() {
                 clipboard.clear();
