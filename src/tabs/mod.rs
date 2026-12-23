@@ -10,6 +10,7 @@ pub mod local_net;
 pub mod media;
 pub mod mini;
 pub mod omnibox;
+pub mod page_canvas;
 pub mod page_menu;
 pub mod passwords;
 pub mod permissions;

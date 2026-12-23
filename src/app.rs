@@ -105,6 +105,8 @@ pub(crate) struct Win {
     /// Снимок страницы на месте спрятанных webview, чтобы под окном не было пустого фона.
     snapshot: Snapshots,
     shown: bool,
+    /// Окно просили развёрнутым (см. `show_window`).
+    maximize: bool,
     /// Что последним сообщили интерфейсу о развёрнутости окна.
     maximized: Option<bool>,
     /// Видео или страница (F11) на весь экран.
@@ -425,7 +427,7 @@ impl App {
             #[cfg(windows)]
             host_win: FIRST_WIN,
             context,
-            wins: vec![Win::new(FIRST_WIN, window, ui, false)],
+            wins: vec![Win::new(FIRST_WIN, window, ui, false, maximized)],
             cur: FIRST_WIN,
             last_win: FIRST_WIN,
             only: None,
@@ -3026,6 +3028,12 @@ impl App {
                 show_inactive(&win.window);
             } else {
                 win.window.set_visible(true);
+                // На Linux окно, которому заодно задали место из сессии, показывается
+                // в обычном размере, и следующая сессия уже не помнит, что оно было
+                // развёрнуто. Просим ещё раз, когда оно на экране.
+                if cfg!(target_os = "linux") && win.maximize {
+                    win.window.set_maximized(true);
+                }
                 win.window.set_focus();
             }
         }

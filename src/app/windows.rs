@@ -50,7 +50,13 @@ pub(super) enum Then {
 }
 
 impl Win {
-    pub(super) fn new(id: WinId, window: Window, ui: WebView, private: bool) -> Self {
+    pub(super) fn new(
+        id: WinId,
+        window: Window,
+        ui: WebView,
+        private: bool,
+        maximize: bool,
+    ) -> Self {
         let mut win = Self {
             id,
             ui,
@@ -63,6 +69,7 @@ impl Win {
             popups: Vec::new(),
             snapshot: Snapshots::default(),
             shown: false,
+            maximize,
             maximized: None,
             fullscreen: fullscreen::State::default(),
             settings_leaving: None,
@@ -402,7 +409,7 @@ impl App {
         if private {
             self.tabs.mark_private(id);
         }
-        self.wins.push(Win::new(id, window, ui, private));
+        self.wins.push(Win::new(id, window, ui, private, maximized));
         // Интерфейс так и не сказал `ready` — окно всё равно показать (как первое).
         let events = self.events.clone();
         std::thread::spawn(move || {
