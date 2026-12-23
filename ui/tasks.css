@@ -134,7 +134,6 @@
 .tab .tmem{display:none}
 .tab.mem .tmem{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 7px;margin-left:2px;border-radius:999px;background:color-mix(in oklab,var(--acc) 20%,transparent);color:var(--t1);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;animation:tmemIn var(--d2) var(--e) both}
 .tab.mem .tmem.wait{color:var(--t3);animation:tmemIn var(--d2) var(--e) both,pulse calc(1200ms*max(var(--k),.5)) ease-in-out infinite}
-/* Узкой вкладке плашка нужнее названия: та раздаётся, пока на ней курсор
-   (в раскладке «в одну строку» неактивные вкладки — только значок). */
+/* Узкой вкладке плашка нужнее названия: та раздаётся, пока на ней курсор. */
 .tab.mem{min-width:144px}
 @keyframes tmemIn{from{opacity:0;transform:translateX(6px) scale(.9)}}
