@@ -161,12 +161,18 @@ impl App {
         self.send(&ToUi::Tasks(view));
     }
 
-    /// Webview, у которых есть страница: интерфейс, панель ИИ и вкладки.
+    /// Webview, у которых есть страница: интерфейс, панель ИИ, мини-приложения и вкладки.
     fn live_webviews(&self) -> impl Iterator<Item = (Owner, &wry::WebView)> {
         self.wins
             .iter()
             .map(|w| (Owner::Ui, &w.ui))
             .chain(self.ai.webview.iter().map(|w| (Owner::Ai, w)))
+            .chain(
+                self.web_apps
+                    .live
+                    .iter()
+                    .map(|app| (Owner::WebApp, &app.webview)),
+            )
             .chain(
                 self.tabs
                     .iter()

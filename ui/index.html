@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="tasks.css">
 <link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
+<link rel="stylesheet" href="webapps.css">
 <style id="userCss"></style>
 </head>
 <body>
@@ -56,6 +57,20 @@
         <span class="wk-note"><span data-i="moon"></span>Просыпается…</span>
       </div>
     </section>
+
+    <!-- Мини-приложения: Telegram, музыка, любой сайт рядом со страницей (ui/webapps.js).
+         Страница приложения — нативный webview Rust ровно на месте #waBody. -->
+    <div class="resizer" id="waResizer" title="Потяните, чтобы изменить ширину"></div>
+    <aside class="wa" id="wa" aria-label="Мини-приложения">
+      <div class="wa-head">
+        <div class="wa-list" id="waList"></div>
+        <button class="ib sm wa-g" data-wa-act="back" title="Назад" aria-label="Назад" data-i="back"></button>
+        <button class="ib sm wa-g" data-wa-act="reload" title="Обновить" aria-label="Обновить" data-i="reload"></button>
+        <button class="ib sm wa-g" data-wa-act="pop" title="Открыть во вкладке" aria-label="Открыть во вкладке" data-i="popout"></button>
+        <button class="ib sm" data-wa-act="close" title="Закрыть" aria-label="Закрыть" data-i="x"></button>
+      </div>
+      <div class="wa-body" id="waBody"><div class="ai-skel"><i></i><i></i><i></i><i></i></div><div class="wa-pick" id="waPick"></div></div>
+    </aside>
 
     <div class="resizer" id="aiResizer" title="Потяните, чтобы изменить ширину"></div>
     <!-- Панель ИИ: сверху Google AI Mode — нативная панель Rust ложится ровно на #aiBody,
@@ -170,6 +185,7 @@
     <button class="upd" id="chromeExtensionInstall" title="Установить расширение в Bastion" hidden><span data-i="puzzle"></span><span id="chromeExtensionLabel">Установить в Bastion</span></button>
     <button class="ib" id="extensionsBtn" title="Расширения" aria-label="Расширения" data-i="puzzle" hidden></button>
     <button class="ib net" id="netBtn" data-i="net" aria-pressed="false" hidden></button>
+    <button class="ib" id="waBtn" aria-label="Мини-приложения" data-i="sideApps" hidden></button>
     <button class="ib" id="aiBtn" title="AI Mode (Ctrl+K)" data-i="sparkles"></button>
     <button class="ib" id="setBtn" title="Настройки (Ctrl+,)" data-i="sliders"></button>
     <button class="ib more" id="moreBtn" aria-label="Ещё кнопки панели" aria-haspopup="menu" aria-expanded="false" data-i="chevrons" hidden></button>
@@ -223,6 +239,7 @@
 <script src="passwords.js"></script>
 <script src="adblock.js"></script>
 <script src="warp.js"></script>
+<script src="webapps.js"></script>
 <script src="barfit.js"></script>
 <script src="app.js"></script>
 </body>

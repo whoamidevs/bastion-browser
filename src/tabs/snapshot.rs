@@ -82,13 +82,14 @@ impl Format {
     }
 }
 
-/// Что снимаем: страницу активной вкладки, вторую половину разделённого вида
-/// или панель ИИ.
+/// Что снимаем: страницу активной вкладки, вторую половину разделённого вида,
+/// панель ИИ или мини-приложение рядом со страницей.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
     Page,
     Side,
     Ai,
+    WebApp,
 }
 
 impl Part {
@@ -97,6 +98,7 @@ impl Part {
             Self::Page => "page",
             Self::Side => "side",
             Self::Ai => "ai",
+            Self::WebApp => "webapp",
         }
     }
 }
@@ -131,6 +133,7 @@ pub struct View {
     page: Option<Shot>,
     side: Option<Shot>,
     ai: Option<Shot>,
+    webapp: Option<Shot>,
 }
 
 #[derive(Debug, Serialize)]
@@ -381,6 +384,7 @@ impl Snapshots {
             page: shot(Part::Page),
             side: shot(Part::Side),
             ai: shot(Part::Ai),
+            webapp: shot(Part::WebApp),
         }
     }
 }
@@ -581,5 +585,6 @@ mod tests {
         let json = serde_json::to_value(s.view(true)).unwrap_or_default();
         assert_eq!(json["clear"], true);
         assert!(json["page"].is_null() && json["side"].is_null() && json["ai"].is_null());
+        assert!(json["webapp"].is_null());
     }
 }
