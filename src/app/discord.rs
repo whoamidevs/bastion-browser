@@ -2,7 +2,7 @@
 
 use super::App;
 use crate::{
-    discord::{self, Activity, Show, State, Wanted},
+    discord::{self, Activity, Show, State},
     ipc::ToUi,
     settings::Settings,
 };
@@ -14,15 +14,7 @@ impl App {
     /// Приводит статус к настройкам и активной вкладке. Зовётся после каждого события:
     /// вкладку, адрес, заголовок и окно меняют десятки мест, а без перемен это дёшево.
     pub(super) fn sync_discord(&mut self) {
-        let wanted = self
-            .settings
-            .discord
-            .then(|| discord::app_id(&self.settings.discord_app_id))
-            .flatten()
-            .map(|id| Wanted {
-                app_id: id.to_string(),
-                activity: self.discord_activity(),
-            });
+        let wanted = self.settings.discord.then(|| self.discord_activity());
         self.discord.set(wanted, &self.events);
     }
 
@@ -47,18 +39,12 @@ impl App {
     }
 
     pub(super) fn push_discord(&self) {
-        let own = &self.settings.discord_app_id;
-        let state = if !self.settings.discord {
-            &State::Off
-        } else if discord::app_id(own).is_none() {
-            &State::NoId
-        } else {
+        let status = if self.settings.discord {
             &self.discord_state
+        } else {
+            &State::Off
         };
-        self.send(&ToUi::Discord {
-            status: state,
-            builtin: discord::app_id("").is_some(),
-        });
+        self.send(&ToUi::Discord { status });
     }
 }
 
