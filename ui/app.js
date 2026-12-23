@@ -79,17 +79,25 @@
     colTab: '', colOmni: '', colText: '', colIcons: '',
     // Быстрый поиск по Ctrl+Shift+A и история в нём.
     quickSearch: true, quickHistory: true,
-    barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'ai', 'set'],
+    barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'apps', 'ai', 'set'],
+    // Мини-приложения (ui/webapps.js): сторона, ширина и что открывали последним.
+    webappsSide: 'right', webappsWidth: 400, webappsLast: '',
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
     // панель откреплена, sideFold — что от неё остаётся: 'icons' — значки, 'hide' — ничего.
     spaces: true, sideFree: false, sideFold: 'icons',
   };
   const BAR_PARTS = DEFAULTS.barOrder;
   const ACT_PARTS = DEFAULTS.actsOrder;
-  // Свой порядок частей: только известные, каждая один раз, недостающие — в конец по умолчанию.
+  // Свой порядок частей: только известные, каждая один раз. Недостающая (новая кнопка
+  // в обновлении) встаёт перед той, перед которой стоит по умолчанию.
   const orderOf = (v, all) => {
     const own = Array.isArray(v) ? v.filter((x, i) => all.includes(x) && v.indexOf(x) === i) : [];
-    return [...own, ...all.filter((x) => !own.includes(x))];
+    for (const x of [...all].reverse()) {
+      if (own.includes(x)) continue;
+      const at = own.indexOf(all[all.indexOf(x) + 1]);
+      own.splice(at < 0 ? own.length : at, 0, x);
+    }
+    return own;
   };
   const FAV_COLORS = ['#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#D4537E', '#BA7517', '#639922', '#534AB7'];
 
@@ -100,6 +108,8 @@
   let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, search_suggest: true, helper_ai: true, discord: false, discord_show: 'app', discord_text: '', discord_time: true, discord_app_id: '', search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
+  // Мини-приложения (ui/webapps.js): создаются ниже, а снимок и раскладка о них спрашивают.
+  let wa = null;
   let prevActive = null;
 
   const activeTab = () => S.tabs.find((t) => t.id === S.active);
@@ -161,7 +171,7 @@
       const t = activeTab();
       const s = sideTab();
       const live = (x) => isPage(x) && !x.sleeping && !x.waking;
-      return { page: live(t) ? t.id : null, side: live(s) ? s.id : null, split: !!s, ai: S.aiOpen && aiReady && !isSettings(t) };
+      return { page: live(t) ? t.id : null, side: live(s) ? s.id : null, split: !!s, ai: S.aiOpen && aiReady && !isSettings(t), webapp: !!wa?.body() };
     },
   });
   // Подсказки адресной строки, меню вкладок, панели и закладок, список загрузок и быстрый поиск
@@ -409,7 +419,7 @@
       $('#parts').append(pin, head);
     }
     // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
+    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], apps: ['#waBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
     // «»» — то, что не влезло в узкое окно, — всегда последней.
     actsEl.append(...['#bivBtn', '#ansBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
     bf.fit();
@@ -428,7 +438,7 @@
         return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
       };
       if (plTab !== null) placeLoader();
-      const msg = { cmd: 'layout', content: rect($('#content')), ai: S.aiOpen && aiReady ? rect($('#aiBody')) : null };
+      const msg = { cmd: 'layout', content: rect($('#content')), ai: S.aiOpen && aiReady ? rect($('#aiBody')) : null, webapp: wa.body() ? rect(wa.body()) : null };
       const key = JSON.stringify(msg);
       if (key !== lastLayout) { lastLayout = key; send(msg); }
     });
@@ -436,6 +446,7 @@
   const ro = new ResizeObserver(() => { queueLayout(); renderSplit(); });
   ro.observe($('#content'));
   ro.observe($('#aiBody'));
+  ro.observe($('#waBody'));
   addEventListener('resize', () => { queueLayout(); if ($('#sug').classList.contains('on')) positionSug(); });
 
   // ---------- внешний вид ----------
@@ -627,6 +638,7 @@
     applyUserCss(A.customCss);
     renderDs();
     place();
+    wa.configure();
     configureIsland();
     dl.reposition();
     upd.reposition();
@@ -742,6 +754,9 @@
         sleep_minutes: Math.round(clamp(B.sleep_minutes, 0, 1440, 5)),
         live_tabs: Math.round(clamp(B.live_tabs, 0, 30, 3)),
         no_sleep_sites: Array.isArray(B.no_sleep_sites) ? B.no_sleep_sites.map(String) : null,
+        web_apps_on: B.web_apps_on !== false,
+        web_apps: Array.isArray(B.web_apps) ? B.web_apps : null,
+        web_apps_sleep: B.web_apps_sleep !== false,
         onboarded: !!B.onboarded,
         force_dark: !!B.force_dark,
         check_updates: B.check_updates !== false,
@@ -782,7 +797,8 @@
   function mergeAppearance(obj) {
     const next = { ...A };
     // Своя картинка фона — файл в профиле владельца темы: метку его версии не берём.
-    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    // Что он открывал в мини-приложениях — тоже не часть темы.
+    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
     A = next;
     A.preset = 'custom';
     applyAppearance();
@@ -1988,6 +2004,7 @@
   function renderAi() {
     if (S.aiOpen) chatOnly = false;
     const open = panelOpen();
+    if (open && !aiShown) wa.aiOpened();
     $('#aiBtn').classList.toggle('on', open);
     $('#aiBtn').title = open ? 'Закрыть панель ИИ (Ctrl+K)' : 'ИИ: спросить или попросить сделать (Ctrl+K)';
     const help = $('#ntHelp');
@@ -2211,6 +2228,18 @@
   $('#extensionsBtn').addEventListener('click', () => openSettings('extensions'));
   $('#setBtn').addEventListener('click', () => { dl.close(); upd.close(); openSettings(); });
 
+  // ---------- мини-приложения (ui/webapps.js) ----------
+  wa = createWebApps({
+    esc, send, ms, speed, toast, queueLayout, saveSettings, closeAi,
+    get A() { return A; },
+    get B() { return B; },
+    incognito: INCOGNITO,
+    favHtml: (u) => favHtml(u),
+    refresh() { wa.render(); panels.sync(); },
+    // Открытая страница: её можно добавить в список одним щелчком.
+    pageUrl: () => { const t = activeTab(); return isPage(t) ? t.url : ''; },
+  });
+
   // ---------- настройки и приветствие (ui/settings.js) ----------
   const panels = createPanels({
     get A() { return A; },
@@ -2233,6 +2262,7 @@
     answers: ans,
     translate: tr,
     perms: pm,
+    webApps: wa,
     passwords: pw,
     adblock: ab,
     openUpdate() { dl.close(); upd.open(); },
@@ -2244,8 +2274,8 @@
     openDownloads: () => openDownloads(),
     applyAppearance,
     saveSettings,
-    refresh() { renderDs(); panels.sync(); },
-    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, netBtnKept: A.netBtnKept }; applyAppearance(); },
+    refresh() { renderDs(); wa.render(); panels.sync(); },
+    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, webappsWidth: A.webappsWidth, webappsLast: A.webappsLast, netBtnKept: A.netBtnKept }; applyAppearance(); },
   });
 
   // ---------- вкладка настроек ----------
@@ -2410,6 +2440,7 @@
     renderAwake();
     pw.render(activeTab());
     renderAi();
+    wa.render();
     renderSettings();
     snap.sync();
     tm.sync();
@@ -2426,8 +2457,10 @@
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
       B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, discord_app_id: s.discord_app_id || '', search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
+      wa.onSettings(s);
       applyAppearance();
       wp.sync();
+      wa.render();
       if (firstSettings) {
         // #settings:раздел, #onb:шаг, #downloads[:all], #update[:install|:notes|:current], #answers, #translate[:menu|:revert], #history[:запрос], #tasks
         // или #import:браузер (сразу начать перенос) — только для разработки (debug-сборка).
@@ -2464,6 +2497,7 @@
         topSites: Array.isArray(m.top_sites) ? m.top_sites : S.topSites,
         split: m.split && typeof m.split === 'object' ? m.split : null,
       });
+      wa.onState(m.web_apps);
       render();
     },
     suggestions(m) {

@@ -1,0 +1,62 @@
+/* Мини-приложения рядом со страницей (ui/webapps.js). Цвета — только переменные темы. */
+.app{--wa-take:0px;--ai-take:0px;--wa-now:min(var(--wa-w,400px),50vw)}
+.wa{display:none;flex-direction:column;width:var(--wa-now);flex:none;min-height:0;overflow:hidden;background:var(--s1);border-radius:var(--r)}
+.app.wa-open #waResizer{display:block}
+.app.wa-open .wa{display:flex;animation:slide var(--d3) var(--e) both}
+.app.wa-open.wa-left .wa{animation-name:waSlide}
+.app.wa-closing .wa{animation:slideOut var(--d3) var(--e) both;pointer-events:none}
+.app.wa-closing.wa-left .wa{animation-name:waSlideOut}
+.app.wa-closing #waResizer{pointer-events:none;opacity:0}
+@keyframes waSlide{from{opacity:0;transform:translateX(-18px)}}
+@keyframes waSlideOut{to{opacity:0;transform:translateX(-18px)}}
+
+.wa-head{display:flex;align-items:center;gap:2px;height:40px;padding:0 6px;flex:none;color:var(--t2)}
+.wa-list{display:flex;align-items:center;gap:4px;flex:1;min-width:0;height:100%;overflow-x:auto;scrollbar-width:none}
+.wa-list::-webkit-scrollbar{display:none}
+.wa-app{position:relative;display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:calc(var(--r)*.7);transition:background-color var(--d1),transform var(--d1) var(--e)}
+.wa-app:hover{background:var(--s2)}
+.wa-app:active{transform:scale(.92)}
+.wa-app.on{background:color-mix(in oklab,var(--acc) 20%,transparent);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.wa-app .fav{width:18px;height:18px}
+/* Спящее приложение — как спящая вкладка. */
+.wa-app:not(.live) .fav{filter:grayscale(1);opacity:.55}
+.wa-app:not(.live):hover .fav{filter:none;opacity:1}
+/* Играет звук: точка на значке, а у спрятанной панели — на её кнопке. */
+.wa-app.snd::after,#waBtn.snd::after{content:"";position:absolute;right:2px;bottom:2px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--s1)}
+#waBtn{position:relative}
+#waBtn.snd::after{box-shadow:0 0 0 2px var(--bg)}
+.wa.choosing .wa-g{display:none}
+
+.wa-body{position:relative;flex:1;min-height:0;background:var(--pg)}
+.wa.ready .ai-skel,.wa.choosing .ai-skel{display:none}
+.wa-pick{display:none;position:absolute;inset:0;overflow:auto;padding:18px 16px}
+.wa.choosing .wa-pick{display:block}
+.wa-pick h4{margin:0 0 10px;color:var(--t2);font-size:var(--fs);font-weight:500}
+.wa-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:24px}
+.wa-tile{display:flex;flex-direction:column;align-items:center;gap:9px;min-width:0;padding:15px 8px 12px;border-radius:var(--r);background:var(--s1);color:var(--t1);box-shadow:inset 0 0 0 1px var(--line);transition:background-color var(--d1),transform var(--d1) var(--e)}
+.wa-tile:hover{background:var(--s2)}
+.wa-tile:active{transform:scale(.97)}
+.wa-tile .fav{width:28px;height:28px;border-radius:8px;font-size:15px}
+.wa-tile span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-form{display:flex;gap:8px;margin-bottom:12px}
+.wa-form input{flex:1;min-width:0;height:36px;padding:0 12px;border:0;outline:0;border-radius:calc(var(--r)*.75);background:var(--s1);color:var(--t1);box-shadow:inset 0 0 0 1px var(--line);user-select:text}
+.wa-form input:focus{box-shadow:inset 0 0 0 2px var(--acc)}
+.wa-form .btn{height:36px}
+.wa-pick .chip{background:var(--s1);max-width:100%}
+.wa-pick .chip:hover{background:var(--s2)}
+.wa-here{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-note{margin:18px 0 0;color:var(--t3);line-height:1.5}
+
+/* Лист настроек не ложится на панели по бокам. */
+.app.wa-open:not(.wa-closing){--wa-take:calc(var(--wa-now) + max(var(--gap),6px))}
+.app.ai-open:not(.ai-closing){--ai-take:calc(min(var(--ai-w),65vw) + max(var(--gap),6px))}
+.app .sheet{right:calc(var(--gap) + var(--ai-take) + var(--wa-take))}
+.app.wa-left .sheet{left:calc(var(--gap) + var(--wa-take));right:calc(var(--gap) + var(--ai-take))}
+.app.wa-left[data-layout=side] .sheet{left:calc(var(--gap) + var(--side-at) + var(--side-m) + var(--wa-take))}
+
+/* Строка списка в настройках: название правится прямо в ней. */
+#waSetList .srow{min-height:58px}
+#waSetList .sl{flex:1;min-width:0}
+.sheet input[type=text].wa-name{height:28px;margin-left:-8px;padding:0 8px;width:min(100%,260px);background:transparent;box-shadow:none;color:var(--t1);font-weight:500}
+.sheet input[type=text].wa-name:hover{box-shadow:inset 0 0 0 1px var(--line)}
+.sheet input[type=text].wa-name:focus{background:var(--bg);box-shadow:inset 0 0 0 2px var(--acc)}
