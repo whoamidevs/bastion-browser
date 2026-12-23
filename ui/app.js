@@ -59,6 +59,8 @@
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
     layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
     showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
+    // Быстрый поиск по Ctrl+Shift+A и история в нём.
+    quickSearch: true, quickHistory: true,
     // Фон окна: как в теме, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
     bgKind: 'theme', bgColor: '#2b2140', bgFrom: '#5b3fd9', bgVia: '#c2477f', bgTo: '#f0a24f', bgAngle: 135, bgImage: 0,
@@ -1360,6 +1362,7 @@
     tabs: () => S.tabs,
     active: () => S.active,
     settings: (q, n) => panels.quick(q, n),
+    history: () => A.quickHistory,
     engine: () => searchEngineName(B),
     goTab(id) { send({ cmd: 'activate_tab', id }); send({ cmd: 'quick_closed' }); },
     // Как в адресной строке: в этой вкладке, с Alt — в новой.
@@ -1371,7 +1374,7 @@
     back() { if (activeTab()?.url === NEWTAB) newtab.focus(); else send({ cmd: 'quick_closed' }); },
   });
   function toggleQuick() {
-    if (overlayReasons.has('onb') || extensionPrompt.open) return;
+    if (!A.quickSearch || overlayReasons.has('onb') || extensionPrompt.open) return;
     // Остров с видео и окошки у адресной строки уступают место.
     isl.onOmniFocus();
     ab.close();

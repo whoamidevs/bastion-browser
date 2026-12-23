@@ -14,9 +14,10 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }'
 
+# Не прошло одно — остальное всё равно проверяем: один прогон показывает всё сразу.
+$script:failed = 0
 function Need($ok, $what) {
-  if (-not $ok) { "::error::Не прошло: $what"; throw "Не прошло: $what" }
-  "::notice::OK: $what"
+  if ($ok) { "::notice::OK: $what" } else { $script:failed++; "::error::Не прошло: $what" }
 }
 function Shot($name) {
   $b = [System.Drawing.Bitmap]::new($r.Rt - $r.L, $r.B - $r.T)
@@ -50,6 +51,7 @@ try {
   Start-Sleep 20
   $app.Refresh()
   Need ($app.MainWindowHandle -ne 0) 'окно открылось'
+  if ($script:failed) { exit 1 }
   $r = [W+R]::new()
   [void][W]::GetWindowRect($app.MainWindowHandle, [ref]$r)
   [void][W]::SetForegroundWindow($app.MainWindowHandle)
@@ -65,7 +67,8 @@ try {
   Start-Sleep 2
   $b = Shot '2-open'
   $p = Pink $b @box; Need ($p -lt 0.01) "окошко поверх страницы ($p)"
-  $p = Pink $b 0.05 0.2 170 330; Need ($p -gt 0.99) "страница вокруг окошка видна ($p)"
+  # Окошко шириной до 640 точек посередине; окно на сервере — около 1000: левее 0.15 его нет.
+  $p = Pink $b 0.05 0.15 170 330; Need ($p -gt 0.99) "страница вокруг окошка видна ($p)"
 
   Keys 'rust'
   Start-Sleep 2
@@ -83,3 +86,4 @@ try {
 } finally {
   Stop-Process -Id $app.Id, $web.Id -Force -ErrorAction SilentlyContinue
 }
+if ($script:failed) { exit 1 }
