@@ -30,6 +30,15 @@ const REFERERS = [
   { id: 'site', name: 'С того же сайта', note: 'Каждый сайт думает, что вы пришли с него самого. Выручает, когда картинка или файл не открываются по прямой ссылке' },
   { id: 'custom', name: 'Свой адрес', note: 'Все запросы будто идут с этого адреса' },
 ];
+
+// ---------- статус в Discord (как Show в src/discord.rs) ----------
+const DISCORD_SHOW = [
+  { id: 'app', name: 'Только Bastion', note: 'Видно, что открыт Bastion, и ничего больше' },
+  { id: 'site', name: 'Сайт', note: 'Например, youtube.com — без адреса страницы' },
+  { id: 'page', name: 'Страница и сайт', note: 'Заголовок открытой страницы и сайт. Заголовки бывают личными: тема письма, имя собеседника' },
+  { id: 'text', name: 'Свой текст', note: 'Одна и та же строка, что бы ни было открыто' },
+];
+const discordIdOk = (v) => /^\d{17,20}$/.test(v);
 // Свой User-Agent: печатная латиница до 512 знаков (как valid_agent в Rust).
 const agentOk = (v) => !!v && v.length <= 512 && /^[\x20-\x7e]+$/.test(v);
 // Свой Referer: адрес http(s), без схемы — https:// (как clean_referer в Rust).
@@ -447,6 +456,13 @@ function createPanels(ax) {
             <div class="btns"><button class="btn primary" data-act="beta-send" id="betaSend">Отправить заявку</button><button class="btn ghost" data-act="beta-cancel">Отмена</button><small class="bug-hint">Заявку прочитает разработчик. Одобрят — бета включится сама</small></div>
           </div>
         </div>
+        <h4>Discord</h4><div class="card">
+          ${row('Статус в Discord', '<span id="dcStatus" role="status"></span>', toggle('data-bkey', 'discord'), 'data-kw="discord дискорд rpc rich presence статус активность играет профиль друзья"')}
+          <div class="srow col" data-dc data-kw="discord дискорд rpc статус что показывать сайт страница заголовок"><span class="sl"><b>Что показывать</b><small id="dcNote"></small></span>${pickChips(DISCORD_SHOW, 'data-dc-show', 'Что показывать в Discord')}</div>
+          <div class="srow" data-dc id="dcTextRow" data-kw="discord дискорд свой текст статус"><span class="inline"><input type="text" id="dcTextIn" placeholder="Например: пишу курсовую" maxlength="128" aria-label="Свой текст статуса"><button class="btn primary" data-act="dc-text">Применить</button></span></div>
+          ${row('Сколько времени открыт', 'Счётчик под статусом: с запуска Bastion', toggle('data-bkey', 'discord_time'), 'data-dc data-kw="discord дискорд время счётчик таймер"')}
+          <div class="srow col" data-dc data-kw="discord дискорд id application приложение"><span class="sl"><b>ID приложения Discord</b><small id="dcIdNote"></small></span><span class="inline"><input type="text" id="dcIdIn" inputmode="numeric" placeholder="1234567890123456789" spellcheck="false" maxlength="24" aria-label="ID приложения Discord"><button class="btn primary" data-act="dc-id">Применить</button></span></div>
+        </div>
         <div class="card">
           ${row('Что отправляет Bastion', 'Всё, что браузер отправляет сам, куда и как это выключить', '<button class="btn" data-act="privacy">Политика конфиденциальности</button>', 'data-kw="приватность конфиденциальность политика данные privacy телеметрия"')}
           <div class="srow" hidden data-kw="баг ошибка отчёт проблема жалоба не работает ответ разработчика сообщения скриншот снимок экрана фото видео файл"><span class="sl"><b>Сообщить о проблеме</b><small>Что-то сломалось или ведёт себя странно — расскажите, это уйдёт разработчику</small></span><span class="sc"><button class="btn" data-act="bug-open" id="bugOpen">Сообщить о проблеме</button></span></div>
@@ -655,6 +671,7 @@ function createPanels(ax) {
     syncSleepSites(box);
     syncSearch(box);
     syncIdentity(box);
+    syncDiscord(box);
     syncLook(box);
   }
 
@@ -974,6 +991,74 @@ function createPanels(ax) {
       if (document.activeElement !== input && !input.classList.contains('bad')) input.value = v || '';
     }
   }
+  // ---------- статус в Discord ----------
+  // «Свой текст» нажат, но текста ещё нет: поле открыто, показывается прежнее.
+  let dcTextOpen = false;
+  let DC = { status: { state: 'off' }, builtin: false };
+  function onDiscord(m) {
+    DC = m;
+    if (built) syncDiscord(sheet);
+  }
+  function syncDiscord(box) {
+    const status = $('#dcStatus', box);
+    if (!status) return;
+    const B = ax.B;
+    const s = DC.status || {};
+    status.textContent = !B.discord ? 'Друзья увидят в вашем профиле, что вы сидите в Bastion. Окна инкогнито туда не попадают'
+      : s.state === 'connected' ? (s.user ? `Подключено: ${s.user}` : 'Подключено')
+      : s.state === 'no_id' ? 'Осталось вписать ID приложения Discord — ниже'
+      : s.state === 'bad_id' ? 'Discord не знает приложения с таким ID — проверьте его ниже'
+      : s.state === 'waiting' ? 'Discord не запущен. Откройте его — Bastion подключится сам'
+      : 'Подключаемся к Discord…';
+    $$('[data-dc]', box).forEach((r) => { r.hidden = !B.discord; });
+    const picked = dcTextOpen ? 'text' : B.discord_show;
+    $$('[data-dc-show]', box).forEach((b) => {
+      const on = b.dataset.dcShow === B.discord_show;
+      b.classList.toggle('on', on);
+      b.classList.toggle('open', !on && b.dataset.dcShow === picked);
+      b.setAttribute('aria-checked', String(on));
+    });
+    $('#dcNote', box).textContent = (DISCORD_SHOW.find((e) => e.id === picked) || DISCORD_SHOW[0]).note;
+    $('#dcTextRow', box).hidden = !B.discord || picked !== 'text';
+    $('#dcIdNote', box).textContent = DC.builtin
+      ? 'Можно не заполнять. Своё приложение меняет имя и значок в статусе'
+      : 'Создайте приложение на discord.com/developers/applications и скопируйте его Application ID. Имя и значок приложения будут видны в статусе';
+    for (const [id, v] of [['dcTextIn', B.discord_text], ['dcIdIn', B.discord_app_id]]) {
+      const input = $(`#${id}`, box);
+      if (document.activeElement !== input && !input.classList.contains('bad')) input.value = v || '';
+    }
+  }
+  function pickDiscordShow(id) {
+    dcTextOpen = id === 'text';
+    if (dcTextOpen && !ax.B.discord_text) { sync(); $('#dcTextIn')?.focus(); return; }
+    ax.B.discord_show = id;
+    ax.saveSettings(true);
+    ax.refresh();
+  }
+  function applyDiscordText() {
+    const input = $('#dcTextIn');
+    const v = input.value.replace(/\s+/g, ' ').trim();
+    const ok = v.length >= 2;
+    input.classList.toggle('bad', !ok);
+    if (!ok) { ax.toast('Нужно хотя бы два знака'); input.focus(); return; }
+    Object.assign(ax.B, { discord_text: v, discord_show: 'text' });
+    dcTextOpen = true;
+    input.blur();
+    ax.saveSettings(true);
+    ax.refresh();
+    ax.toast('Текст статуса применён');
+  }
+  function applyDiscordId() {
+    const input = $('#dcIdIn');
+    const v = input.value.trim();
+    const ok = !v || discordIdOk(v);
+    input.classList.toggle('bad', !ok);
+    if (!ok) { ax.toast('ID приложения — это 17–20 цифр'); input.focus(); return; }
+    ax.B.discord_app_id = v;
+    input.blur();
+    ax.saveSettings(true);
+    ax.refresh();
+  }
   function pickAgent(id) {
     uaOpen = id === 'custom';
     if (uaOpen && !agentOk(ax.B.user_agent_custom)) { sync(); $('#uaCustomIn')?.focus(); return; }
@@ -1085,7 +1170,7 @@ function createPanels(ax) {
       return;
     }
     if (el.id === 'setFind') { filter(el.value); return; }
-    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn'].includes(el.id)) { el.classList.remove('bad'); return; }
+    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'dcTextIn', 'dcIdIn'].includes(el.id)) { el.classList.remove('bad'); return; }
     if (el.dataset.key && (el.type === 'color' || el.type === 'range')) applyLive(el);
     else if (el.dataset.key) ax.setA(el.dataset.key, readVal(el));
     else if (el.dataset.bkey) {
@@ -1121,6 +1206,7 @@ function createPanels(ax) {
     if (b.dataset.accent) { ax.setA('accent', b.dataset.accent); return; }
     if (b.dataset.engine) { pickEngine(b.dataset.engine); return; }
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
+    if (b.dataset.dcShow) { pickDiscordShow(b.dataset.dcShow); return; }
     if (b.dataset.ref) { pickReferer(b.dataset.ref); return; }
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
@@ -1129,6 +1215,8 @@ function createPanels(ax) {
       case 'close': close(); break;
       case 'search-custom': applyCustomSearch(); break;
       case 'ua-custom': applyCustomAgent(); break;
+      case 'dc-text': applyDiscordText(); break;
+      case 'dc-id': applyDiscordId(); break;
       case 'ref-custom': applyCustomReferer(); break;
       case 'ns-add': addSleepSite(); break;
       case 'px-bypass-add': addBypassSite(); break;
@@ -1643,6 +1731,8 @@ function createPanels(ax) {
       if (e.target.id === 'bugText' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) sendBug();
       if (e.target.id === 'uaCustomIn' && e.key === 'Enter') applyCustomAgent();
       if (e.target.id === 'refCustomIn' && e.key === 'Enter') applyCustomReferer();
+      if (e.target.id === 'dcTextIn' && e.key === 'Enter') applyDiscordText();
+      if (e.target.id === 'dcIdIn' && e.key === 'Enter') applyDiscordId();
       if (e.target.id === 'nsIn' && e.key === 'Enter') addSleepSite();
       if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
@@ -1985,5 +2075,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

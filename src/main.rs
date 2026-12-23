@@ -21,6 +21,7 @@ mod adblock;
 mod agent;
 mod ai_panel;
 mod app;
+mod discord;
 mod downloads;
 mod events;
 mod instance;
