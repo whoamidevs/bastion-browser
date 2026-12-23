@@ -24,7 +24,7 @@ use tao::event_loop::EventLoopProxy;
 use crate::events::UserEvent;
 
 /// Приложение Bastion в Discord (<https://discord.com/developers/applications>): его имя
-/// и значок видны в статусе. Это не секрет. В настройках можно вписать своё.
+/// и значок видны в статусе. Это не секрет.
 const APP_ID: &str = "1585419784215072933";
 
 /// Discord принимает 5 обновлений статуса за 20 секунд, лишние теряет.
@@ -88,38 +88,19 @@ impl Activity {
     }
 }
 
-/// Чего хотят настройки: статус и приложение, от имени которого он.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Wanted {
-    pub app_id: String,
-    pub activity: Activity,
-}
-
 /// Что сейчас со статусом — для настроек.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum State {
     #[default]
     Off,
-    /// Не задан ID приложения.
-    NoId,
     /// Discord не запущен или не отвечает.
     Waiting,
-    /// Discord не знает такого ID приложения.
+    /// Discord не знает приложения с нашим ID ([`APP_ID`]).
     BadId,
     Connected {
         user: String,
     },
-}
-
-/// ID приложения: свой из настроек или встроенный.
-pub fn app_id(own: &str) -> Option<&str> {
-    [own, APP_ID].into_iter().find(|id| !id.is_empty())
-}
-
-/// ID приложения Discord — число из 17–20 цифр.
-pub fn valid_id(id: &str) -> bool {
-    (17..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Строка для статуса: без переносов и лишних пробелов, обрезана до [`MAX_LINE`].
@@ -186,13 +167,13 @@ pub fn site(url: &str) -> Option<String> {
 /// Поток статуса. Запускается, когда статус впервые включили.
 #[derive(Default)]
 pub struct Presence {
-    worker: Option<Sender<Option<Wanted>>>,
-    wanted: Option<Wanted>,
+    worker: Option<Sender<Option<Activity>>>,
+    wanted: Option<Activity>,
 }
 
 impl Presence {
     /// Показать `wanted` или убрать статус. То же самое второй раз не отправляет.
-    pub fn set(&mut self, wanted: Option<Wanted>, events: &EventLoopProxy<UserEvent>) {
+    pub fn set(&mut self, wanted: Option<Activity>, events: &EventLoopProxy<UserEvent>) {
         if self.wanted == wanted {
             return;
         }
@@ -203,7 +184,7 @@ impl Presence {
             let spawned = thread::Builder::new()
                 .name("discord".into())
                 .spawn(move || {
-                    run(&rx, &connect, |state| {
+                    run(&rx, &|| connect(APP_ID), |state| {
                         let _ = events.send_event(UserEvent::Discord(state));
                     });
                 });
@@ -235,11 +216,11 @@ impl From<io::Error> for Fail {
 /// Держит статус в Discord, пока жив отправитель: сам находит запущенный Discord,
 /// переподключается, не шлёт чаще [`SEND_EVERY`].
 fn run(
-    rx: &Receiver<Option<Wanted>>,
-    connect: &dyn Fn(&str) -> Result<Client, Fail>,
+    rx: &Receiver<Option<Activity>>,
+    connect: &dyn Fn() -> Result<Client, Fail>,
     mut report: impl FnMut(State),
 ) {
-    let mut wanted: Option<Wanted> = None;
+    let mut wanted: Option<Activity> = None;
     let mut client: Option<Client> = None;
     let mut shown: Option<Activity> = None;
     // Когда можно подключаться и когда — отправлять.
@@ -259,7 +240,7 @@ fn run(
             Some(w) => {
                 let wait = if client.is_none() {
                     retry_at.saturating_duration_since(Instant::now())
-                } else if shown.as_ref() != Some(&w.activity) {
+                } else if shown.as_ref() != Some(w) {
                     send_at.saturating_duration_since(Instant::now())
                 } else {
                     POLL
@@ -269,15 +250,13 @@ fn run(
         };
         match message {
             Ok(new) => {
-                let same_app =
-                    matches!((&wanted, &new), (Some(a), Some(b)) if a.app_id == b.app_id);
-                if !same_app {
+                if wanted.is_none() || new.is_none() {
                     // Канал закрыт — Discord убирает статус.
                     client = None;
                     shown = None;
                     retry_at = Instant::now();
                 }
-                let settled = wanted.as_ref().map(|w| &w.activity) == shown.as_ref();
+                let settled = wanted == shown;
                 if client.is_some() && settled {
                     send_at = send_at.max(Instant::now() + SETTLE);
                 }
@@ -292,18 +271,16 @@ fn run(
         }
         let Some(want) = &wanted else { continue };
         let result = match &mut client {
-            None => connect(&want.app_id).map(|new| {
+            None => connect().map(|new| {
                 tell(State::Connected {
                     user: new.user.clone(),
                 });
                 client = Some(new);
             }),
-            Some(client) if shown.as_ref() != Some(&want.activity) => {
-                client.show(&want.activity).map(|()| {
-                    shown = Some(want.activity.clone());
-                    send_at = Instant::now() + SEND_EVERY;
-                })
-            }
+            Some(client) if shown.as_ref() != Some(want) => client.show(want).map(|()| {
+                shown = Some(want.clone());
+                send_at = Instant::now() + SEND_EVERY;
+            }),
             Some(client) => client.poll(),
         };
         if let Err(fail) = result {
@@ -624,17 +601,6 @@ mod tests {
     }
 
     #[test]
-    fn ids() {
-        assert!(valid_id("1234567890123456789"));
-        for bad in ["", "123", "12345678901234567a", "123456789012345678901"] {
-            assert!(!valid_id(bad), "{bad}");
-        }
-        assert_eq!(app_id("1234567890123456789"), Some("1234567890123456789"));
-        assert!(valid_id(APP_ID));
-        assert_eq!(app_id(""), Some(APP_ID));
-    }
-
-    #[test]
     fn frames_arrive_in_pieces() {
         let whole = [frame(1, &json!({"a": 1})), frame(3, &json!({}))].concat();
         let mut buf = Vec::new();
@@ -744,14 +710,11 @@ mod tests {
             }
         }
 
-        fn want(details: &str) -> Option<Wanted> {
-            Some(Wanted {
-                app_id: "42".into(),
-                activity: Activity {
-                    details: details.into(),
-                    state: None,
-                    start: Some(7),
-                },
+        fn want(details: &str) -> Option<Activity> {
+            Some(Activity {
+                details: details.into(),
+                state: None,
+                start: Some(7),
             })
         }
 
@@ -762,7 +725,7 @@ mod tests {
             let (tx, rx) = mpsc::channel();
             let (states, seen) = mpsc::channel();
             let worker = thread::spawn(move || {
-                let connect = |id: &str| Client::start(pipe.lock().unwrap().take().unwrap(), id);
+                let connect = || Client::start(pipe.lock().unwrap().take().unwrap(), "42");
                 run(&rx, &connect, |s| states.send(s).unwrap());
             });
             tx.send(want("первый")).unwrap();
