@@ -9,10 +9,13 @@ Add-Type 'using System; using System.Runtime.InteropServices; public static clas
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }'
 
 # Не прошло одно — остальное всё равно проверяем: один прогон показывает всё сразу.
+# Прошедшее — одним примечанием (`Passed`): GitHub показывает не больше десяти на шаг.
 $script:failed = 0
+$script:passed = @()
 function Need($ok, $what) {
-  if ($ok) { Write-Host "::notice::OK: $what" } else { $script:failed++; Write-Host "::error::Не прошло: $what" }
+  if ($ok) { $script:passed += $what; Write-Host "OK: $what" } else { $script:failed++; Write-Host "::error::Не прошло: $what" }
 }
+function Passed { Write-Host "::notice::Прошло $($script:passed.Count): $($script:passed -join '; ')" }
 function Rect($app) {
   $app.Refresh()
   $r = [W+R]::new()
