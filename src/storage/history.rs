@@ -307,6 +307,25 @@ impl History {
             .collect()
     }
 
+    /// Недавно посещённые страницы, свежие сверху; выдача поисковиков не в счёт.
+    pub fn recent(&self, limit: usize) -> Vec<Suggestion> {
+        let mut found: Vec<&Entry> = self
+            .entries
+            .iter()
+            .filter(|e| !is_search_page(&e.url))
+            .collect();
+        found.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.url.cmp(&b.url)));
+        found
+            .into_iter()
+            .take(limit)
+            .map(|e| Suggestion {
+                title: e.title.clone(),
+                url: e.url.clone(),
+                kind: "history",
+            })
+            .collect()
+    }
+
     /// Прошлые поисковые запросы, которые начинаются с набранного (или одно из
     /// их слов): набрали «пр» — «привет», который искали вчера. `custom` — свой
     /// адрес поиска из настроек. Частые и свежие выше, сам набранный текст не входит.
@@ -601,6 +620,19 @@ mod tests {
         let past = h.page("", 10, 3);
         assert!(past.items.is_empty() && !past.more && past.found == 4);
         assert_eq!(h.len(), 4);
+    }
+
+    #[test]
+    fn recent_skips_search_pages() {
+        let h = with(&[
+            ("https://a.example/", "A", 100),
+            ("https://duckduckgo.com/?q=rust", "rust", 400),
+            ("https://c.example/", "C", 300),
+            ("https://b.example/", "B", 200),
+        ]);
+        let got: Vec<String> = h.recent(2).into_iter().map(|s| s.url).collect();
+        assert_eq!(got, ["https://c.example/", "https://b.example/"]);
+        assert!(h.recent(9).iter().all(|s| s.kind == "history"));
     }
 
     #[test]

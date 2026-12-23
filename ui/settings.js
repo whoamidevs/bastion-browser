@@ -159,7 +159,7 @@ function createPanels(ax) {
   ];
   const KEYS = [
     ['Ctrl T', 'Новая вкладка'], ['Ctrl W', 'Закрыть вкладку'], ['Ctrl Shift T', 'Вернуть закрытую'],
-    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'],
+    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'], ['Ctrl Shift A', 'Быстрый поиск: вкладки, закладки, история и настройки'],
     ['Ctrl K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
     ['Ctrl D', 'Закладка'], ['Ctrl H', 'История'], ['Ctrl J', 'Загрузки'], ['Ctrl F', 'Найти на странице'], ['F5', 'Обновить'], ['Alt ← →', 'Назад, вперёд'], ['Ctrl ,', 'Настройки'],
     ['Ctrl Shift R', 'Обновить без кэша'], ['Ctrl + −', 'Масштаб'], ['Ctrl 0', 'Обычный масштаб'], ['Ctrl M', 'Выключить звук вкладки'],
@@ -178,6 +178,11 @@ function createPanels(ax) {
   function helperPanel(box, opt) {
     if (!built) build();
     return helper.mount(box, opt);
+  }
+  // Быстрый поиск (ui/quick.js): подходящие строки листа, с пустым запросом — главные разделы.
+  function quick(q, limit) {
+    if (!built) build();
+    return helper.quick(q, limit);
   }
   // Перенос из браузеров: какой идёт сейчас и чем закончился каждый.
   let importState = { busy: '', res: {} };
@@ -348,6 +353,10 @@ function createPanels(ax) {
           <div class="srow" id="seCustomRow" data-kw="свой адрес поиска шаблон %s"><span class="inline"><input type="text" id="seCustomIn" placeholder="https://example.com/search?q=%s" spellcheck="false"><button class="btn primary" data-act="search-custom">Применить</button></span></div>
           ${row('Двойной поиск', 'Запрос уходит в <span class="se-name">DuckDuckGo</span> и сразу в AI Mode — и из адресной строки, и из поиска на странице', toggle('data-bkey', 'double_search'))}
           ${row('Подсказки поисковой системы', 'Набрали «пр» — под строкой «привет», «прогноз погоды»… Для этого набранное уходит в <span class="se-name">DuckDuckGo</span> ещё до Enter. Адреса сайтов не отправляются. Свои прошлые запросы из истории подсказываются и без этого', toggle('data-bkey', 'search_suggest'), 'data-kw="подсказки автодополнение предложения запросы дополнение популярные"')}
+        </div>
+        <h4>Быстрый поиск</h4><div class="card">
+          ${row('Быстрый поиск по всему', 'Ctrl+Shift+A — вкладки, закладки, история и настройки в одном окошке поверх страницы', toggle('data-key', 'quickSearch'))}
+          ${row('История в быстром поиске', 'Выключите — в окошке не будет ни истории, ни недавно открытых страниц', toggle('data-key', 'quickHistory'), 'data-show="quickSearch=true"')}
         </div>
         <h4>Панель ИИ</h4><div class="card">
           ${row('Ширина панели', 'Или потяните за край панели', `${range('min="280" max="900" step="10" data-key="aiWidth"')}<output data-out="aiWidth"></output>`)}
@@ -2075,5 +2084,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, helperPanel, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

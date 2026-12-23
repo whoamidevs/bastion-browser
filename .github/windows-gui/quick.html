@@ -1,0 +1,5 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Страница под окошком</title>
+<style>body{margin:0;height:100vh;background:#ff00ff}</style>
+<script>addEventListener('keydown', (e) => fetch('/key?' + encodeURIComponent(e.key)));</script>
