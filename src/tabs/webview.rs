@@ -289,6 +289,8 @@ fn tab_builder<'a>(
         .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT, false)
         // Что играет и кнопки для островка — только главный фрейм (см. `media`).
         .with_initialization_script_for_main_only(super::media::PAGE_SCRIPT, true)
+        // Белый фон странице, которая своего не задала, — только главный фрейм.
+        .with_initialization_script_for_main_only(super::page_canvas::PAGE_SCRIPT, true)
         // Скрытие рекламы — во всех фреймах (Windows; на Linux скрипт пустой).
         .with_initialization_script_for_main_only(crate::adblock::PAGE_SCRIPT, false)
         .with_navigation_handler(move |url| {
