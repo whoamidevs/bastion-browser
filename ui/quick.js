@@ -62,7 +62,7 @@ function createQuick(ax) {
     for (const t of open.slice(0, LIMIT.tab)) seen.add(bare(t.url));
     const pages = remote.items.filter((it) => !q || fits(it));
     if (q) take('bookmark', pages.filter((it) => it.kind === 'bookmark').filter(fresh));
-    take(q ? 'history' : 'recent', pages.filter((it) => it.kind === 'history').filter(fresh));
+    if (ax.history()) take(q ? 'history' : 'recent', pages.filter((it) => it.kind === 'history').filter(fresh));
     take('setting', ax.settings(q, LIMIT.setting));
     if (q) out.push({ kind: 'web', url: '', title: q, go: ax.looksLikeUrl(q) });
     items = out;
