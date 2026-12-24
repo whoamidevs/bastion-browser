@@ -1,11 +1,11 @@
 //! История посещений: подсказки в адресной строке и плитки новой вкладки.
 
-use std::{cell::RefCell, collections::HashMap};
+use std::{borrow::Cow, cell::RefCell, collections::HashMap};
 
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Paths, now_secs, read_json, write_json, write_json_compact};
+use super::{Paths, now_secs, read_json, saver::Saver, write_json, write_json_compact};
 use crate::ipc::{Site, Suggestion};
 
 const FILE: &str = "history.json";
@@ -38,6 +38,10 @@ pub struct History {
     /// Прошлые поисковые запросы для подсказок (и свой адрес поиска, по которому
     /// их искали): разбирать каждый адрес истории на каждую букву — дорого.
     queries: RefCell<Option<(String, Vec<Query>)>>,
+    /// Строки для поиска: собираются с первой буквой, живут до новой страницы.
+    lowered: RefCell<Option<Lowered>>,
+    /// Запись по таймеру — в фоне.
+    saver: Saver,
 }
 
 /// Поисковый запрос из истории: все его страницы результатов вместе.
@@ -61,7 +65,7 @@ impl History {
     /// Убирает сайт с плиток новой вкладки или возвращает его («Вернуть»).
     /// `url` — адрес плитки; важен только домен. Возвращает, изменилось ли что-то.
     pub fn set_hidden(&mut self, url: &str, hidden: bool) -> bool {
-        let Some(host) = host_of(url) else {
+        let Some(host) = host_of(url).map(Cow::into_owned) else {
             return false;
         };
         let at = self.hidden.iter().position(|h| *h == host);
@@ -86,27 +90,29 @@ impl History {
         write_json(&paths.root.join(HIDDEN_FILE), &self.hidden)
     }
 
-    /// Сохраняет новые посещения (по таймеру).
+    /// Сохраняет новые посещения (по таймеру) в фоне: файл до мегабайта.
     pub fn save_if_dirty(&mut self, paths: &Paths) -> anyhow::Result<()> {
-        if self.dirty {
-            self.write(paths)?;
+        if self.saver.take_failed() || self.dirty {
+            // Без отступов: файл переписывается по таймеру, руками его не правят.
+            let bytes = serde_json::to_vec(&self.entries)?;
+            self.saver.save(paths.root.join(FILE), bytes);
+            self.dirty = false;
+            self.titles_dirty = false;
         }
         Ok(())
     }
 
-    /// Сохраняет всё, включая обновлённые заголовки (при выходе).
+    /// Сохраняет всё, включая обновлённые заголовки (при выходе и после «Очистить
+    /// историю»): к возвращению данные уже на диске.
     pub fn save_all(&mut self, paths: &Paths) -> anyhow::Result<()> {
-        if self.dirty || self.titles_dirty {
-            self.write(paths)?;
+        self.saver.wait();
+        if self.saver.take_failed() || self.dirty || self.titles_dirty {
+            // Не выйдет и сейчас — останется несохранённым до следующего раза.
+            self.dirty = true;
+            write_json_compact(&paths.root.join(FILE), &self.entries)?;
+            self.dirty = false;
+            self.titles_dirty = false;
         }
-        Ok(())
-    }
-
-    fn write(&mut self, paths: &Paths) -> anyhow::Result<()> {
-        // Без отступов: файл до мегабайта переписывается по таймеру, руками его не правят.
-        write_json_compact(&paths.root.join(FILE), &self.entries)?;
-        self.dirty = false;
-        self.titles_dirty = false;
         Ok(())
     }
 
@@ -114,6 +120,22 @@ impl History {
         self.dirty = true;
         self.top_cache.get_mut().take();
         self.queries.get_mut().take();
+        self.lowered.get_mut().take();
+    }
+
+    /// Записи, где все слова есть в адресе или заголовке. Без слов — все.
+    fn matching(&self, words: &[String]) -> Vec<&Entry> {
+        if words.is_empty() {
+            return self.entries.iter().collect();
+        }
+        let mut cache = self.lowered.borrow_mut();
+        let low = cache.get_or_insert_with(|| Lowered::new(&self.entries));
+        self.entries
+            .iter()
+            .zip(low.iter())
+            .filter(|(_, hay)| words.iter().all(|w| hay.contains(w.as_str())))
+            .map(|(e, _)| e)
+            .collect()
     }
 
     /// Учитывает посещение. Записываются только http(s).
@@ -184,6 +206,7 @@ impl History {
         {
             e.title = title.to_string();
             self.titles_dirty = true;
+            self.lowered.get_mut().take();
         }
     }
 
@@ -195,12 +218,7 @@ impl History {
     /// Страница истории (`bastion://history`): свежие посещения сверху. С запросом —
     /// только записи, где все его слова есть в адресе или заголовке, по всей истории.
     pub fn page(&self, query: &str, offset: usize, limit: usize) -> Page<'_> {
-        let words = words(query);
-        let mut found: Vec<&Entry> = self
-            .entries
-            .iter()
-            .filter(|e| words.is_empty() || matches(e, &words))
-            .collect();
+        let mut found = self.matching(&words(query));
         // При равном времени — по адресу: иначе соседние страницы списка могли бы
         // повторить или пропустить запись.
         found.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.url.cmp(&b.url)));
@@ -240,13 +258,8 @@ impl History {
     /// `limit = 0` — без ограничения.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn visited(&self, query: &str, start: u64, end: u64, limit: usize) -> Vec<&Entry> {
-        let words = words(query);
-        let mut found: Vec<&Entry> = self
-            .entries
-            .iter()
-            .filter(|e| e.last >= start && e.last < end)
-            .filter(|e| words.is_empty() || matches(e, &words))
-            .collect();
+        let mut found = self.matching(&words(query));
+        found.retain(|e| e.last >= start && e.last < end);
         found.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.url.cmp(&b.url)));
         if limit > 0 {
             found.truncate(limit);
@@ -277,23 +290,18 @@ impl History {
             return Vec::new();
         }
         let now = now_secs();
+        let inner = format!(".{}", words[0]);
         let mut hits: Vec<(f64, &Entry)> = self
-            .entries
-            .iter()
+            .matching(&words)
+            .into_iter()
             .filter(|e| !is_search_page(&e.url))
-            .filter_map(|e| {
-                if !matches(e, &words) {
-                    return None;
-                }
+            .map(|e| {
                 let host_hit = host_of(&e.url)
-                    .map(|h| {
-                        h.starts_with(words[0].as_str()) || h.contains(&format!(".{}", words[0]))
-                    })
-                    .unwrap_or(false);
+                    .is_some_and(|h| h.starts_with(words[0].as_str()) || h.contains(&inner));
                 let age_days = now.saturating_sub(e.last) as f64 / 86_400.0;
                 let score = f64::from(e.visits).ln_1p() * 2.0 + if host_hit { 4.0 } else { 0.0 }
                     - age_days.min(90.0) / 30.0;
-                Some((score, e))
+                (score, e)
             })
             .collect();
         hits.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -476,22 +484,79 @@ fn words(query: &str) -> Vec<String> {
     query.split_whitespace().map(str::to_lowercase).collect()
 }
 
-/// Все слова есть в адресе или заголовке.
-fn matches(e: &Entry, words: &[String]) -> bool {
-    let hay = format!("{} {}", e.url.to_lowercase(), e.title.to_lowercase());
-    words.iter().all(|w| hay.contains(w.as_str()))
+/// Адреса и заголовки в нижнем регистре, запись за записью. Поиск перебирает всю
+/// историю на каждую набранную букву, и переводить её каждый раз заново — дорого.
+#[derive(Debug, Default)]
+struct Lowered {
+    text: String,
+    /// Где в `text` кончается каждая запись.
+    ends: Vec<usize>,
 }
 
-fn host_of(url: &str) -> Option<String> {
-    Url::parse(url).ok()?.host_str().map(str::to_lowercase)
+impl Lowered {
+    fn new(entries: &[Entry]) -> Self {
+        let mut low = Self::default();
+        for e in entries {
+            low.text.push_str(&e.url.to_lowercase());
+            low.text.push(' ');
+            low.text.push_str(&e.title.to_lowercase());
+            low.ends.push(low.text.len());
+        }
+        low
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &str> {
+        let mut from = 0;
+        self.ends.iter().map(move |&end| {
+            let entry = &self.text[from..end];
+            from = end;
+            entry
+        })
+    }
+}
+
+/// Домен адреса. Обычный адрес из истории движок уже привёл к одному виду, и домен
+/// в нём виден без разбора; всё остальное разбираем.
+fn host_of(url: &str) -> Option<Cow<'_, str>> {
+    if let Some(host) = plain_host(url) {
+        return Some(Cow::Borrowed(host));
+    }
+    let host = Url::parse(url).ok()?.host_str()?.to_lowercase();
+    Some(Cow::Owned(host))
+}
+
+/// Домен из строчных латинских букв, цифр, точек и дефисов: `https://домен/…`.
+/// `None` — порт, логин, IP, `xn--` и прочее, что решает `Url`.
+fn plain_host(url: &str) -> Option<&str> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host = &rest[..rest.find('/')?];
+    let plain = !host.is_empty()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+        && !host.contains("xn--")
+        // Последняя часть с цифры — это IP-адрес, его пишут по-разному.
+        && host
+            .rsplit('.')
+            .next()
+            .is_some_and(|last| last.starts_with(|c: char| c.is_ascii_lowercase()));
+    plain.then_some(host)
 }
 
 /// Страницы результатов поиска не засоряют подсказки и плитки.
 fn is_search_page(url: &str) -> bool {
-    url.starts_with("https://duckduckgo.com/?")
-        || url.starts_with("https://www.google.com/search")
+    if url.starts_with("https://www.google.com/search")
         || url.starts_with("https://google.com/search")
-        || crate::tabs::omnibox::search_query(url, "").is_some()
+    {
+        return true;
+    }
+    // Запрос всегда в параметрах, а домен поисковика виден без разбора адреса.
+    url.contains('?')
+        && plain_host(url).is_none_or(crate::tabs::omnibox::is_search_host)
+        && (url.starts_with("https://duckduckgo.com/?")
+            || crate::tabs::omnibox::search_query(url, "").is_some())
 }
 
 #[cfg(test)]
@@ -517,6 +582,71 @@ mod tests {
         // Плитка github.com ведёт на страницу, которую открывали дважды.
         let top = h.top_sites(5);
         assert_eq!(top[0].url, "https://github.com/tauri-apps/wry");
+    }
+
+    /// Короткий путь (`plain_host`, `is_search_host`) отвечает то же, что полный разбор.
+    #[test]
+    fn shortcuts_agree_with_full_parsing() {
+        for url in [
+            "https://github.com/a?q=1",
+            "https://GitHub.com/a?q=1",
+            "https://user:pw@site.ru/?q=1",
+            "https://user@google.com:443/search?q=1",
+            "http://localhost:8080/search?q=1",
+            "http://127.0.0.1/?q=1",
+            "http://0x7f.1/",
+            "https://почта.рф/a",
+            "https://xn--80a1acny.xn--p1ai/a",
+            "https://yandex.ru/search/?text=a",
+            "https://www.yandex.com.tr/search/?text=a",
+            "https://yandex.ru/images/search?text=a",
+            "https://ya.ru/search/?text=a",
+            "https://ya.ru/search/",
+            "https://www.bing.com/search?q=a",
+            "https://html.duckduckgo.com/html/?q=a",
+            "https://duckduckgo.com/?ia=web",
+            "https://duckduckgo.com/about",
+            "https://www.google.com/search?udm=50&q=a",
+            "https://www.google.co.uk/search?q=a#x?y",
+            "https://www.google.com/maps?q=a",
+            "https://search.brave.com/search?q=a",
+            "https://www.startpage.com/sp/search?query=a",
+            "https://www.ecosia.org/search?q=a",
+            "https://notgoogle.com/search?q=a",
+            "https://site.example",
+            "https://site.example?q=1",
+            "не адрес",
+        ] {
+            let full = Url::parse(url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_lowercase));
+            assert_eq!(host_of(url).map(Cow::into_owned), full, "{url}");
+            let search = url.starts_with("https://duckduckgo.com/?")
+                || url.starts_with("https://www.google.com/search")
+                || url.starts_with("https://google.com/search")
+                || crate::tabs::omnibox::search_query(url, "").is_some();
+            assert_eq!(is_search_page(url), search, "{url}");
+        }
+    }
+
+    #[test]
+    fn search_sees_fresh_titles_and_pages() {
+        let mut h = History::default();
+        h.record("https://a.example/", "Привет, МИР");
+        h.record("https://b.example/", "ΟΔΟΣ");
+        let count = |h: &History, q: &str| h.page(q, 0, 10).found;
+        assert_eq!(count(&h, "мир"), 1);
+        assert_eq!(count(&h, "ΟΔΟΣ b.ex"), 1);
+        // Слова из соседних записей не складываются.
+        assert_eq!(count(&h, "мир b.example"), 0);
+        h.retitle("https://a.example/", "Другое");
+        assert_eq!(count(&h, "мир"), 0);
+        assert_eq!(count(&h, "другое"), 1);
+        h.record("https://c.example/", "Другое");
+        assert_eq!(count(&h, "другое"), 2);
+        h.remove("https://a.example/");
+        assert_eq!(count(&h, "другое"), 1);
+        assert_eq!(count(&h, ""), 2);
     }
 
     #[test]

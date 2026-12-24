@@ -7,6 +7,7 @@ pub mod import;
 pub mod passwords;
 pub mod permissions;
 pub mod pinned;
+pub mod saver;
 pub mod session;
 pub mod zoom;
 
