@@ -46,6 +46,10 @@ try {
   $ask = Press $app 'Перенести'; Need ($ask -eq $n + 1) "Bastion сначала переспрашивает (кнопок: $ask)"
   Start-Sleep 10
   [void](Shot $r "$Out\3-done.png")
+  $texts = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle).FindAll('Descendants',
+    [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text))
+  $done = "$($texts | ForEach-Object { $_.Current.Name } | Where-Object { $_ -like 'Готово: из Firefox*' } | Select-Object -First 1)"
+  Need ($done -like '*3002 из 3002, сайтов: 601.*') "перенесено всё ($done)"
   & $exe 'http://news.localhost:8000/check'
   Start-Sleep 6
   $line = "$(Get-Content $log | Where-Object { $_ -like '/check *' } | Select-Object -Last 1)"

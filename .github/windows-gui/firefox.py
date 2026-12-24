@@ -26,8 +26,9 @@ def profile(root):
         ("", "old", "expired", host, 1000, 0, 0, 1),
         ("^userContextId=1", "box", "container", host, later, 0, 0, 1),
     ]
-    # Как у настоящего профиля: тысячи cookie сотен сайтов.
-    rows += [("", f"c{i}", "v", f".site{i // 5}.example.com", later, 1, i % 2, 0) for i in range(3000)]
+    # Как у настоящего профиля: тысячи cookie сотен сайтов. Домены разные: движок держит
+    # не больше 180 cookie на домен вместе с поддоменами.
+    rows += [("", f"c{i}", "v", f".site{i // 5}-example.com", later, 1, i % 2, 0) for i in range(3000)]
     db = sqlite3.connect(os.path.join(path, "cookies.sqlite"))
     db.execute("CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT, name TEXT, "
                "value TEXT, host TEXT, path TEXT DEFAULT '/', expiry INTEGER, "
