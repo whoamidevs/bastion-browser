@@ -23,7 +23,8 @@ use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// Корень профиля: `%LOCALAPPDATA%\Bastion\data` на Windows.
+    /// Корень профиля: `%LOCALAPPDATA%\Bastion\data` на Windows,
+    /// у пакета из Microsoft Store — папка данных пакета.
     pub root: PathBuf,
 }
 
@@ -32,10 +33,13 @@ impl Paths {
     pub fn resolve() -> Result<Self> {
         let root = match std::env::var_os("BASTION_PROFILE").filter(|v| !v.is_empty()) {
             Some(dir) => PathBuf::from(dir),
-            None => ProjectDirs::from("", "", "Bastion")
-                .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
-                .data_local_dir()
-                .to_path_buf(),
+            None => match crate::system::store_profile() {
+                Some(dir) => dir,
+                None => ProjectDirs::from("", "", "Bastion")
+                    .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
+                    .data_local_dir()
+                    .to_path_buf(),
+            },
         };
         Self::open(root)
     }

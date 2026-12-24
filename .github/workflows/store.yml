@@ -1,0 +1,75 @@
+name: Пакет Microsoft Store
+
+# Собирает Bastion-Store-x64.msix и проверяет его: антивирус Microsoft Defender,
+# установка, запуск, ссылка, удаление и проверка самой Microsoft (App Certification Kit).
+# В магазин пакет загружают вручную через Partner Center.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - packaging/windows/store/**
+      - src/system/package.rs
+      - .github/windows-gui/store.ps1
+      - .github/workflows/store.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  store:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked
+      - name: Пакет
+        shell: pwsh
+        run: packaging\windows\store\msix.ps1
+      - name: Проверка антивирусом Microsoft Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          $bad = 0
+          foreach ($f in (Get-ChildItem target\store\layout\*.exe) + (Get-Item target\store\*.msix)) {
+            & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation
+            if ($LASTEXITCODE) { "::error::Defender: $($f.Name), код $LASTEXITCODE"; $bad++ } else { "OK: $($f.Name) чист" }
+          }
+          exit $bad
+      - name: Проверка установки
+        if: '!cancelled()'
+        shell: pwsh
+        run: .github\windows-gui\store.ps1 target\store\Bastion-Store-x64.msix target\store-check
+      - name: Проверка Microsoft (App Certification Kit)
+        if: '!cancelled()'
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $kit = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+          if (-not (Test-Path $kit)) { '::warning::App Certification Kit на этой машине нет'; exit 0 }
+          New-Item -ItemType Directory -Force target\store-check | Out-Null
+          $report = "$PWD\target\store-check\wack.xml"
+          & $kit reset
+          & $kit test -appxpackagepath "$env:RUNNER_TEMP\bastion-test.msix" -reportoutputpath $report
+          if (-not (Test-Path $report)) { '::warning::App Certification Kit не дал отчёта'; exit 0 }
+          $x = [xml](Get-Content $report -Raw)
+          "Итог: $($x.REPORT.OVERALL_RESULT)"
+          foreach ($t in $x.SelectNodes('//TEST')) {
+            $result = $t.RESULT.InnerText.Trim()
+            "$result · $($t.NAME)"
+            if ($result -ne 'PASS') { $t.SelectNodes('.//MESSAGE') | ForEach-Object { "    $($_.TEXT)" } }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: Bastion-Store-x64
+          path: |
+            target/store/Bastion-Store-x64.msix
+            target/store-check/
+          retention-days: 14

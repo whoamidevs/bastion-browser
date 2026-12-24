@@ -136,6 +136,8 @@ function createWarp(ax) {
     ['register', 'Зарегистрировать бесплатный аккаунт', 'Регистрирую бесплатный аккаунт WARP'],
     ['restart', 'Перезапустить Bastion', 'Перезапускаю Bastion — вкладки останутся'],
   ];
+  // В пакете Microsoft Store клиент WARP уже лежит внутри: скачивать нечего.
+  const steps = () => (ax.system().store ? STEPS.slice(1) : STEPS);
   // Когда начался текущий шаг: по таймеру у шага видно, что работа идёт, а не зависла.
   let stepKey = '';
   let stepAt = 0;
@@ -149,8 +151,8 @@ function createWarp(ax) {
   function stepsHtml(now) {
     // Отменяют — шаг тот же, что был: список замирает, пока поток установки уходит.
     const active = now === 'cancel' ? stepKey : now;
-    const at = STEPS.findIndex(([k]) => k === active);
-    return `<ol class="netc-steps${now === 'cancel' ? ' stop' : ''}">${STEPS.map(([k, label], i) => {
+    const at = steps().findIndex(([k]) => k === active);
+    return `<ol class="netc-steps${now === 'cancel' ? ' stop' : ''}">${steps().map(([k, label], i) => {
       const cls = i < at ? 'done' : i === at ? 'now' : '';
       const mark = i < at ? icon('check') : '';
       const extra = i === at && now !== 'cancel' ? `<em data-t>${clock(performance.now() - stepAt)}</em>`
@@ -179,7 +181,7 @@ function createWarp(ax) {
     const [title, sub] = warpHead(s) || HEAD[s] || HEAD.off;
     const busy = s === 'installing' || s === 'restarting';
     const subText = now === 'cancel' ? 'Останавливаю установку…'
-      : busy ? (STEPS.find(([k]) => k === now) || STEPS[0])[2]
+      : busy ? (steps().find(([k]) => k === now) || steps()[0])[2]
       : s === 'up' ? `Вкладки и панель ИИ идут через ${via()}`
       : s === 'connecting' && custom() ? `Через ${via()}`
       : sub;
@@ -193,7 +195,7 @@ function createWarp(ax) {
       ${setup ? (V.supported ? `
         ${s === 'absent' ? `<div class="netc-list">
           <span>${icon('globe')}Сайты видят адрес Cloudflare, а не ваш</span>
-          <span>${icon('download')}Один раз скачается клиент WARP — 5 МБ</span>
+          ${ax.system().store ? '' : `<span>${icon('download')}Один раз скачается клиент WARP — 5 МБ</span>`}
           <span>${icon('reload')}Bastion перезапустится, вкладки останутся</span>
         </div>` : ''}
         <button class="btn primary netc-go" data-net="setup">${s === 'failed' ? 'Попробовать ещё раз' : 'Включить WARP'}</button>
