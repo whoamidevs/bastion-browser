@@ -1,0 +1,64 @@
+name: Выпуск
+
+# Публикует выпуск на GitHub. Запускается только вручную: Actions → Выпуск → Run workflow.
+# Номер берётся из Cargo.toml, описание — из раздела этой версии в CHANGELOG.md.
+# Имена файлов менять нельзя: Bastion-windows-x64.exe и SHA256SUMS.txt ищет
+# обновление внутри браузера (src/update.rs).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: version
+        name: Номер версии
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Выпуск делается только из main"; exit 1; }
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          grep -q "^## $version — " CHANGELOG.md || { echo "В CHANGELOG.md нет раздела $version"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$version" >/dev/null 2>&1; then
+            echo "Выпуск v$version уже есть: поднимите версию в Cargo.toml"; exit 1
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/windows-installer.yml
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Публикация
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n Bastion-Setup-x64 -D files
+          cd files
+          sha256sum Bastion-Setup-x64.exe Bastion-windows-x64.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          {
+            awk -v head="## ${TAG#v} — " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' ../CHANGELOG.md
+            echo
+            echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. \`Bastion-windows-x64.exe\` нужен обновлению внутри браузера."
+            echo
+            echo "Установщик пока без цифровой подписи, поэтому SmartScreen может предупредить о неизвестном издателе. Сборку проверил Microsoft Defender, сверить файл можно по \`SHA256SUMS.txt\`."
+          } > ../notes.md
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Bastion ${TAG#v}" --notes-file ../notes.md --latest \
+            Bastion-Setup-x64.exe Bastion-windows-x64.exe SHA256SUMS.txt
