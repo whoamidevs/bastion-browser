@@ -13,7 +13,9 @@
 
 [Возможности](#возможности) · [Сборка](#сборка) · [Планы](#планы) · [Конфиденциальность](PRIVACY.md) · [Лицензия](#лицензия)
 
-<img src="assets/screenshots/newtab.png" width="860" alt="Новая вкладка Bastion">
+<a href="assets/video/bastion-review.mp4"><img src="assets/video/bastion-review.webp" width="860" alt="Видеообзор Bastion: поиск с подсказками, блокировка рекламы, видео в островке, две страницы рядом, спящие вкладки, темы и раскладки"></a>
+
+[Смотреть обзор со звуком](assets/video/bastion-review.mp4) (36 секунд)
 
 </div>
 
