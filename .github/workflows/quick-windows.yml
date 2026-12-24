@@ -1,13 +1,17 @@
-name: Быстрый поиск на Windows
+name: Быстрый поиск и входы из Firefox на Windows
 
 # Настоящий Bastion на Windows: окошко быстрого поиска (Ctrl+Shift+A) видно поверх
-# страницы, а после Esc страница на месте. Снимки экрана — в артефакте.
+# страницы, а после Esc страница на месте; входы из пробного профиля Firefox доходят
+# до сайта. Снимки экрана — в артефакте.
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - ui/quick.*
       - src/tabs/zoom.rs
+      - src/tabs/cookies.rs
+      - src/app/cookies.rs
+      - src/storage/import/**
       - src/ui/hotkeys.rs
       - .github/windows-gui/**
       - .github/workflows/quick-windows.yml
@@ -26,6 +30,10 @@ jobs:
       - name: Окошко поверх страницы
         shell: pwsh
         run: .github/windows-gui/quick.ps1 "$env:RUNNER_TEMP\quick"
+      - name: Входы из Firefox
+        if: always()
+        shell: pwsh
+        run: .github/windows-gui/firefox.ps1 "$env:RUNNER_TEMP\firefox"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -33,4 +41,6 @@ jobs:
           path: |
             ${{ runner.temp }}/quick/*.png
             ${{ runner.temp }}/quick/*.log
+            ${{ runner.temp }}/firefox/*.png
+            ${{ runner.temp }}/firefox/*.log
           retention-days: 14

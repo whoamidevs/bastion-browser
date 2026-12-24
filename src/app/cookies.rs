@@ -1,6 +1,7 @@
-//! «Настройки → Данные → Cookie сайта»: скопировать вход на сайт и вставить его.
+//! «Настройки → Данные → Cookie»: скопировать вход на сайт и вставить его, забрать
+//! все входы из Firefox.
 //!
-//! Только по щелчку человека в настройках и только один сайт за раз: сайтам команда
+//! Только по щелчку человека в настройках: сайтам команда
 //! недоступна (у вкладок нет IPC). Настройки не открываются в окне инкогнито, поэтому
 //! речь всегда о cookie обычных вкладок.
 
@@ -9,6 +10,7 @@ use wry::WebView;
 use crate::{
     events::UserEvent,
     ipc::ToUi,
+    storage::import::{self, Browser},
     system::clipboard,
     tabs::{
         WinId,
@@ -25,12 +27,26 @@ enum Job {
         wanted: Vec<Cookie>,
         left: usize,
     },
+    /// После переноса из Firefox: то же, но про все сайты сразу.
+    Moved {
+        from: Browser,
+        wanted: Vec<Cookie>,
+    },
+}
+
+/// Входы, прочитанные из другого браузера (`UserEvent::CookiesFrom`).
+#[derive(Debug)]
+pub struct Read {
+    pub win: WinId,
+    from: Browser,
+    found: Result<Vec<Cookie>, String>,
 }
 
 /// Ответ движка (`UserEvent::Cookies`).
 #[derive(Debug)]
 pub struct Answer {
     pub win: WinId,
+    /// Пусто — нужны cookie всех сайтов.
     site: String,
     job: Job,
     found: anyhow::Result<Vec<Cookie>>,
@@ -116,11 +132,43 @@ impl super::App {
         }
     }
 
+    /// Базу Firefox читаем в фоне, чтобы окно не подвисало.
+    pub(super) fn cookies_from(&self, from: Browser) {
+        let (win, paths, events) = (self.cur, self.paths.clone(), self.events.clone());
+        std::thread::spawn(move || {
+            let found = import::cookies(from, &paths).map_err(|e| format!("{e:#}"));
+            let _ = events.send_event(UserEvent::CookiesFrom(Read { win, from, found }));
+        });
+    }
+
+    pub(super) fn on_cookies_from(&mut self, read: Read) {
+        let from = read.from;
+        let wanted = match read.found {
+            Ok(wanted) if wanted.is_empty() => {
+                self.cookies_say(&format!("В {} нет сохранённых входов", from.from()));
+                return;
+            }
+            Ok(wanted) => wanted,
+            Err(err) => {
+                self.cookies_say(&format!("Не получилось: {err}"));
+                return;
+            }
+        };
+        let written = self
+            .cookie_host()
+            .and_then(|host| cookies::write(host, &wanted));
+        match written {
+            Ok(()) => self.cookies_read(String::new(), Job::Moved { from, wanted }),
+            Err(err) => self.cookies_failed(&err),
+        }
+    }
+
     pub(super) fn on_cookies(&mut self, answer: Answer) {
         let Answer {
             site, job, found, ..
         } = answer;
         let found = match found {
+            Ok(found) if site.is_empty() => found,
             Ok(found) => cookies::of_site(found, &site),
             Err(err) => {
                 self.cookies_failed(&err);
@@ -146,6 +194,19 @@ impl super::App {
                     )
                 } else {
                     "Не удалось скопировать cookie".to_owned()
+                });
+            }
+            Job::Moved { from, wanted } => {
+                let stored = cookies::stored(&wanted, &found);
+                self.cookies_say(&if stored == 0 {
+                    format!("Bastion не смог перенести входы из {}", from.from())
+                } else {
+                    format!(
+                        "Готово: из {} перенесены cookie: {stored} из {}, сайтов: {}. Обновите открытые страницы",
+                        from.from(),
+                        wanted.len(),
+                        cookies::sites(&wanted),
+                    )
                 });
             }
             Job::Check { wanted, left } => {

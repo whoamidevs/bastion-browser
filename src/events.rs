@@ -33,6 +33,8 @@ pub enum UserEvent {
     Warp(crate::net::WarpEvent),
     /// Движок ответил, какие cookie лежат в профиле (`app::cookies`).
     Cookies(crate::app::cookies::Answer),
+    /// Входы на сайты прочитаны из Firefox (выполняется в фоновом потоке).
+    CookiesFrom(crate::app::cookies::Read),
     TabTitle(TabId, String),
     /// Страница вкладки получила фокус (по ней щёлкнули): вторая половина разделённого
     /// вида становится активной (`tabs::split::watch`).
