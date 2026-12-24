@@ -146,7 +146,7 @@ function createPanels(ax) {
     { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
-    { id: 'proxy', icon: 'net', title: 'WARP и прокси', desc: 'Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
+    { id: 'proxy', icon: 'net', title: 'Tor, WARP и прокси', desc: 'Вкладки и панель ИИ — через сеть Tor, Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
     { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
     { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
@@ -253,10 +253,6 @@ function createPanels(ax) {
 
   // ---------- лист настроек ----------
   function build() {
-    if (ax.system().tor) {
-      Object.assign(SECTIONS.find((s) => s.id === 'proxy'), { title: 'Tor', desc: 'Как Bastion Tor подключается к сети Tor.' });
-      Object.assign(SECTIONS.find((s) => s.id === 'extensions'), { desc: 'В Bastion Tor их нет: расширение могло бы пустить трафик мимо Tor.' });
-    }
     const S = {
       look: `
         ${preview()}
@@ -374,7 +370,7 @@ function createPanels(ax) {
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Расширения есть в обычном Bastion.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него. Выключите Tor, и они вернутся.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
             <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
@@ -394,17 +390,21 @@ function createPanels(ax) {
             </details>
           </div>
         </div>`,
-      proxy: ax.system().tor ? `
+      proxy: `
         <div class="card">
-          ${row('Состояние', '<span id="torStatus" role="status"></span>', '<button class="btn" data-act="tor-circuit" id="torCircuit">Новая цепочка</button>', 'data-kw="tor тор цепочка новый адрес ip сменить личность"')}
-          <div class="srow col" data-kw="tor тор мосты snowflake obfs4 webtunnel блокировка обход провайдер"><span class="sl"><b>Как подключаться</b><small id="torNote"></small></span>
+          <label class="srow" data-kw="включить выключить tor тор анонимность скрыть ip адрес луковая сеть"><span class="sl"><b>Tor</b><small id="torStatus" role="status"></small></span><input type="checkbox" class="tg" id="torSwitch"></label>
+          <div class="srow col" id="torChainRow" data-kw="tor тор цепочка узлы страна ip адрес сменить личность"><span class="sl"><b>Цепочка</b><small>По этим узлам сейчас идут страницы. Сайт видит адрес последнего</small></span>
+            <div id="torChain"></div><button class="btn" data-act="tor-circuit" id="torCircuit">Новая цепочка</button></div>
+          ${row('После обрыва цепочки ждать меня', 'Если цепочка прервалась, все соединения отключаются сразу. Включите, чтобы браузер оставался без сети, пока вы сами не подключите новую цепочку. Иначе новая строится сама', toggle('data-bkey', 'tor_stop'), 'data-kw="tor тор обрыв разрыв kill switch отключить автоматически цепочка"')}
+          <div class="srow col" data-kw="tor тор мосты snowflake obfs4 webtunnel блокировка обход провайдер"><span class="sl"><b>Как подключаться к Tor</b><small id="torNote"></small></span>
             <span class="seg" id="torSeg"><button data-tor="auto">Авто</button><button data-tor="direct">Напрямую</button><button data-tor="snowflake">Snowflake</button><button data-tor="obfs4">obfs4</button><button data-tor="custom">Свои мосты</button></span></div>
           <div class="srow col" id="torBridgesRow" data-kw="свои мосты tor bridge webtunnel obfs4 GetBridgesBot"><label class="sl" for="torBridges"><b>Свои мосты</b><small>По одному в строке: webtunnel, obfs4 или snowflake. Выдаёт бот @GetBridgesBot в Telegram: напишите ему /webtunnel</small></label>
             <textarea id="torBridges" rows="4" maxlength="20000" spellcheck="false" placeholder="webtunnel [2001:db8::1]:443 … url=https://…"></textarea>
             <button class="btn primary" data-act="tor-apply">Применить</button></div>
         </div>
-        <div class="note">${icon('net')}<span>В Bastion Tor всё идёт через Tor, и выключить его нельзя: пока он не подключён, страницы ждут. Расширений, WebRTC и доступа к местоположению здесь нет: они могли бы выдать ваш настоящий адрес. От слежки по отпечатку браузера, как Tor Browser, Bastion Tor не защищает.</span></div>` : `
-        <div class="card">
+        <div class="note">${icon('net')}<span>Пока включён Tor, всё идёт только через него: не подключился — страницы ждут. Расширения, WebRTC, доступ к местоположению и домашняя сеть на это время отключаются: они могли бы выдать ваш настоящий адрес. Cookie и входы общие с обычным режимом, поэтому сайт, где вы вошли, узнает вас и через Tor. От слежки по отпечатку браузера, как Tor Browser, Bastion не защищает.</span></div>
+        <h4 class="px-part">WARP и свой прокси</h4>
+        <div class="card px-part">
           <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>Через что</b><small id="pxNote"></small></span>
             <span class="seg" id="pxSeg"><button data-px="warp">WARP от Cloudflare</button><button data-px="custom">Свой прокси</button></span></div>
           <label class="srow" data-kw="включить выключить warp варп прокси proxy vpn впн cloudflare щит"><span class="sl"><b id="pxSwitchName">Включить WARP</b><small id="pxStatus" role="status"></small></span><input type="checkbox" class="tg" id="pxSwitch"></label>
@@ -418,12 +418,12 @@ function createPanels(ax) {
             <span class="inline"><input type="text" id="pxIn" placeholder="socks5://127.0.0.1:18080" spellcheck="false" maxlength="512"><button class="btn primary" data-act="px-apply">Применить</button></span></div>
           ${row('IPv6 через WARP', 'Включите, если нужен сайт, доступный только по IPv6.', toggle('data-bkey', 'warp_ipv6'), 'id="warpV6Row" data-kw="ipv6 warp варп"')}
         </div>
-        <h4>Сайты напрямую</h4><div class="card">
+        <h4 class="px-part">Сайты напрямую</h4><div class="card px-part">
           ${row('Не пускать через прокси', 'Эти сайты и их поддомены пойдут напрямую — полезно для российских сайтов, которые не работают через VPN. Сайт увидит ваш IP, а DNS спросит системный резолвер.', '', 'data-kw="исключения blacklist whitelist напрямую без прокси vpn russian сайты домены"')}
           <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">Добавить</button></span></div>
           <div class="ns-list" id="pxBypassList"></div>
         </div>
-        <div class="note">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Bastion — он произойдёт сам.</span></div>`,
+        <div class="note px-part">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Bastion — он произойдёт сам.</span></div>`,
       memory: `
         <div class="card">
           ${row('Диспетчер задач', 'Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё', '<button class="btn" data-act="tasks">Открыть · Shift+Esc</button>', 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
@@ -507,14 +507,14 @@ function createPanels(ax) {
           <div class="msgs" id="msgList" hidden></div>
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
-        <div class="about" data-kw="о программе версия лицензия license mit"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</b><small id="verNote"></small></span><button class="btn" data-act="license" title="Bastion — открытая программа под лицензией MIT">Лицензия</button></div>`,
+        <div class="about" data-kw="о программе версия лицензия license mit"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Bastion</b><small id="verNote"></small></span><button class="btn" data-act="license" title="Bastion — открытая программа под лицензией MIT">Лицензия</button></div>`,
       helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
       <nav class="snav">
-        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</small></span></div>
+        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>Bastion</small></span></div>
         <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="Найти настройку" spellcheck="false"></label>
         ${SECTIONS.map((s) => `<button class="snav-b" data-sec="${s.id}">${icon(s.icon)}<span>${s.title}</span></button>`).join('')}
         <span class="grow"></span>
@@ -1224,6 +1224,7 @@ function createPanels(ax) {
   function onInput(e) {
     const el = e.target;
     if (el.id === 'wpFile') return;
+    if (el.id === 'torSwitch') { ax.send({ cmd: 'tor', on: el.checked }); return; }
     if (el.id === 'pxSwitch') {
       if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
       // Выключили WARP здесь — значит, совсем: щит, оставленный щитом же, прячется.
@@ -1628,15 +1629,26 @@ function createPanels(ax) {
   // «Свои мосты» выбраны, но ещё не вписаны: показываем поле, сохраняем вместе с ними.
   let torPick = null;
   function syncTor(box) {
-    const seg = $('#torSeg', box);
+    const on = !!ax.system().tor;
     const mode = torPick || ax.B.tor_mode || 'auto';
-    $$('[data-tor]', seg).forEach((b) => b.classList.toggle('on', b.dataset.tor === mode));
+    $$('[data-tor]', $('#torSeg', box)).forEach((b) => b.classList.toggle('on', b.dataset.tor === mode));
     $('#torNote', box).textContent = TOR_NOTE[mode] || '';
     $('#torBridgesRow', box).hidden = mode !== 'custom';
     const input = $('#torBridges', box);
     if (document.activeElement !== input && !torPick) input.value = ax.B.tor_bridges || '';
-    $('#torCircuit', box).disabled = PX.state !== 'up';
-    $('#torStatus', box).textContent = PX.state === 'up' ? 'Tor подключён'
+    // Прокси и WARP в режиме Tor не действуют.
+    $$('.px-part', box).forEach((el) => { el.hidden = on; });
+    const control = $('#torSwitch', box);
+    control.checked = on;
+    control.disabled = !on && !ax.system().tor_ready;
+    $('#torChainRow', box).hidden = !on;
+    const ready = PX.state === 'up' || PX.state === 'broken';
+    $('#torCircuit', box).disabled = !ready;
+    $('#torCircuit', box).textContent = PX.state === 'broken' ? 'Подключить новую цепочку' : 'Новая цепочка';
+    if (on) $('#torChain', box).innerHTML = torChainHtml(PX);
+    $('#torStatus', box).textContent = !on ? (ax.system().tor_ready ? 'Выключен. Включите — и сайты не увидят ваш адрес, а провайдер не увидит, что вы открываете. Bastion перезапустится' : 'Не установлен: скачайте установщик Bastion и запустите его, он добавит Tor')
+      : PX.state === 'up' ? 'Включён и подключён'
+      : PX.state === 'broken' ? 'Цепочка прервалась: браузер отключён от сети'
       : PX.state === 'down' ? `Не подключается: ${PX.error || 'пробую снова'}` : `Подключаюсь: ${PX.percent || 0}%`;
   }
   function pickTor(mode) {
@@ -1662,7 +1674,7 @@ function createPanels(ax) {
   }
 
   function syncProxy(box) {
-    if ($('#torSeg', box)) { syncTor(box); return; }
+    if ($('#torSeg', box)) syncTor(box);
     const seg = $('#pxSeg', box);
     if (!seg) return;
     const picked = pickedMode();
@@ -1704,7 +1716,7 @@ function createPanels(ax) {
   let extensions = null;
   let extensionRequest = null;
   function syncExtensions(refresh = false) {
-    // В Bastion Tor расширений нет.
+    // В режиме Tor движок запущен без расширений.
     const platform = ax.system().tor ? 'tor' : ax.system().platform;
     $('#extWindows', sheet).hidden = platform !== 'windows';
     $('#extUnavailable', sheet).hidden = !platform || platform === 'windows';
@@ -2019,7 +2031,7 @@ function createPanels(ax) {
       <div class="onb-card">
         <section class="step" data-step="hello">
           <div class="onb-logo">${logoSvg(112, 'onb', true)}</div>
-          <h1>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</h1>
+          <h1>Bastion</h1>
           <p class="lead">Лёгкий браузер. Минимум памяти, никакого лишнего шума<br>и ИИ на расстоянии одного сочетания клавиш.</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="next">Начать ${icon('arrowR')}</button></div>
         </section>

@@ -124,12 +124,7 @@ fn next(last: &LastRun, current: Version, me: &Path, homes: &[PathBuf]) -> Next 
 /// страницы релиза и пакет на Linux. Браузер, сохраняя файл второй раз,
 /// добавляет к имени « (1)».
 fn expected_name(exe: &Path) -> bool {
-    const NAMES: &[&str] = &[
-        "bastion",
-        "bastion-windows-x64",
-        "bastion-browser",
-        "bastion-tor",
-    ];
+    const NAMES: &[&str] = &["bastion", "bastion-windows-x64", "bastion-browser"];
     let suffix = if cfg!(windows) { ".exe" } else { "" };
     let Some(name) = exe.file_name().and_then(|n| n.to_str()) else {
         return false;

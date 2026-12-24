@@ -8,22 +8,15 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/bastion.ico");
-    println!("cargo:rerun-if-changed=assets/bastion-tor.ico");
     println!("cargo:rerun-if-env-changed=BASTION_BETA_BUILD");
     let beta = beta_build();
     filter_lists();
     #[cfg(windows)]
     {
         let mut res = winresource::WindowsResource::new();
-        // Bastion Tor: своё имя и значок, чтобы не путать его с Bastion на панели задач.
-        let (icon, name) = if std::env::var_os("CARGO_FEATURE_TOR").is_some() {
-            ("assets/bastion-tor.ico", "Bastion Tor")
-        } else {
-            ("assets/bastion.ico", "Bastion")
-        };
-        res.set_icon(icon)
-            .set("FileDescription", name)
-            .set("ProductName", name)
+        res.set_icon("assets/bastion.ico")
+            .set("FileDescription", "Bastion")
+            .set("ProductName", "Bastion")
             .set("CompanyName", "Bastion")
             .set("LegalCopyright", "MIT License, see LICENSE");
         if let Some(n) = beta {

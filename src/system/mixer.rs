@@ -25,7 +25,7 @@ use windows::Win32::System::Com::{
 };
 use windows::core::{HSTRING, Interface, PWSTR};
 
-const NAME: &str = crate::edition::NAME;
+const NAME: &str = "Bastion";
 /// Через сколько после начала звука подписывать сеансы (мс от предыдущего раза).
 const PASSES: [u64; 3] = [0, 1_500, 4_000];
 

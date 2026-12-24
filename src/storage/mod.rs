@@ -32,7 +32,7 @@ impl Paths {
     pub fn resolve() -> Result<Self> {
         let root = match std::env::var_os("BASTION_PROFILE").filter(|v| !v.is_empty()) {
             Some(dir) => PathBuf::from(dir),
-            None => ProjectDirs::from("", "", crate::edition::NAME)
+            None => ProjectDirs::from("", "", "Bastion")
                 .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
                 .data_local_dir()
                 .to_path_buf(),

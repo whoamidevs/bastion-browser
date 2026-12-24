@@ -1,5 +1,4 @@
-"""Рисует логотип Bastion во всех размерах: bastion.ico (Windows) и PNG для Linux,
-а для Bastion Tor — bastion-tor.ico: та же башня на фиолетовой плитке.
+"""Рисует логотип Bastion во всех размерах: bastion.ico (Windows) и PNG для Linux.
 
 Только стандартная библиотека: фигуры заданы как SDF (signed distance field),
 сглаживание — суперсэмплингом. Запуск: python assets/make_icons.py
@@ -16,8 +15,6 @@ HERE = Path(__file__).resolve().parent
 TILE = (0x0F, 0x0F, 0x13)
 MARK = (0xF4, 0xF5, 0xFA)
 DOT = (0x8B, 0x9C, 0xFF)
-TILE_TOR = (0x5B, 0x2A, 0x86)
-DOT_TOR = (0xE4, 0xC6, 0xFF)
 
 # Геометрия в долях стороны.
 TOWER = [(76 / 256, 183 / 256), (76 / 256, 79 / 256), (108 / 256, 79 / 256), (108 / 256, 107 / 256),
@@ -41,17 +38,17 @@ def sd_segment(x, y, a, b):
     return math.hypot(px - bx * t, py - by * t)
 
 
-def color_at(x, y, tile, dot):
+def color_at(x, y):
     if sd_round_rect(x, y, 0.5, CORNER) > 0:
         return None
     if math.hypot(x - DOT_C[0], y - DOT_C[1]) < DOT_R:
-        return dot
+        return DOT
     if min(sd_segment(x, y, a, b) for a, b in zip(TOWER, TOWER[1:])) < STROKE / 2:
         return MARK
-    return tile
+    return TILE
 
 
-def render(size, ss=4, tile=TILE, dot=DOT):
+def render(size, ss=4):
     rows = []
     for j in range(size):
         row = bytearray()
@@ -59,7 +56,7 @@ def render(size, ss=4, tile=TILE, dot=DOT):
             r = g = b = hits = 0
             for sj in range(ss):
                 for si in range(ss):
-                    c = color_at((i + (si + 0.5) / ss) / size, (j + (sj + 0.5) / ss) / size, tile, dot)
+                    c = color_at((i + (si + 0.5) / ss) / size, (j + (sj + 0.5) / ss) / size)
                     if c:
                         r, g, b, hits = r + c[0], g + c[1], b + c[2], hits + 1
             if hits:
@@ -102,15 +99,12 @@ def main():
         return cache[size]
 
     (HERE / "bastion.ico").write_bytes(ico([(s, get(s)) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)]))
-    sizes = (16, 20, 24, 32, 40, 48, 64, 128, 256)
-    tor = [(s, png(s, render(s, 6 if s <= 32 else 4, TILE_TOR, DOT_TOR))) for s in sizes]
-    (HERE / "bastion-tor.ico").write_bytes(ico(tor))
     linux = HERE / "linux"
     linux.mkdir(exist_ok=True)
     for size in (16, 24, 32, 48, 64, 128, 256, 512):
         (linux / f"bastion-{size}.png").write_bytes(get(size))
     (HERE / "logo-512.png").write_bytes(get(512))
-    print("bastion.ico, bastion-tor.ico, logo-512.png и assets/linux/*.png готовы")
+    print("bastion.ico, logo-512.png и assets/linux/*.png готовы")
 
 
 if __name__ == "__main__":

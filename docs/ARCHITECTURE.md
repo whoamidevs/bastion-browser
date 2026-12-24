@@ -16,8 +16,8 @@ src/
   ai_panel/        панель AI Mode
   web_apps.rs      мини-приложения рядом со страницей: список, живые страницы и их сон
                    (открыть и спрятать — app/web_apps.rs)
-  edition.rs       Bastion или Bastion Tor (cargo --features tor), их имена и файлы
-  net/             прокси вкладок: свой SOCKS5-релей, WARP (usque), Tor (tor.rs) и кнопка на панели
+  net/             прокси вкладок: свой SOCKS5-релей, WARP (usque), Tor (tor.rs,
+                   цепочка — tor_control.rs) и кнопка на панели
   storage/         профиль, сессия, история, закладки, разрешения ссылок, импорт из браузеров
   settings/        настройки
   system/          установка и регистрация в Windows

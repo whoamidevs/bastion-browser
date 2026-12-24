@@ -23,7 +23,6 @@ mod ai_panel;
 mod app;
 mod discord;
 mod downloads;
-mod edition;
 mod events;
 mod instance;
 mod ipc;
@@ -76,7 +75,7 @@ fn run() -> Result<()> {
     }
     if command == Some("--install") {
         let path = system::install()?;
-        println!("{} установлен: {}", edition::NAME, path.display());
+        println!("Bastion установлен: {}", path.display());
         return Ok(());
     }
     if command == Some("--check-import") {
@@ -261,7 +260,7 @@ fn absolute_file(arg: String) -> String {
 /// Пишет фатальную ошибку в stderr и в файл рядом с профилем,
 /// потому что в release-сборке на Windows консоли нет.
 fn report_fatal(err: &anyhow::Error) {
-    let text = format!("{} не смог запуститься: {err:#}", edition::NAME);
+    let text = format!("Bastion не смог запуститься: {err:#}");
     eprintln!("{text}");
     if let Ok(paths) = storage::Paths::resolve() {
         use std::io::Write;

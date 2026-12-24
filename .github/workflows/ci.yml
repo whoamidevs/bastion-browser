@@ -13,11 +13,6 @@ env:
 jobs:
   windows:
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Bastion и Bastion Tor (src/edition.rs).
-        features: ["", "--features tor"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -25,16 +20,11 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked ${{ matrix.features }} -- -D warnings
-      - run: cargo test --locked ${{ matrix.features }}
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
 
   linux:
     runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        # Bastion и Bastion Tor (src/edition.rs).
-        features: ["", "--features tor"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Зависимости
@@ -45,8 +35,8 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy --all-targets --locked ${{ matrix.features }} -- -D warnings
-      - run: cargo test --locked ${{ matrix.features }}
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
       - name: Расширение WebKitGTK — правила локальной сети
         run: |
           cc -DBASTION_WEBEXT_TEST -Wall -Wno-unused-function -Werror=implicit-function-declaration src/tabs/webext.c \

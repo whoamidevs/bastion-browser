@@ -1,5 +1,5 @@
-# Скачивает Tor Expert Bundle от Tor Project для Bastion Tor и раскладывает его
-# в target\tor-bundle (tor\, docs\, data\) — оттуда его берёт bastion.iss.
+# Скачивает Tor Expert Bundle от Tor Project и раскладывает его
+# в target\tor-bundle (tor\, docs\) — оттуда его берёт bastion.iss.
 # Версия и SHA-256 закреплены в bundle.json: другой файл в сборку не попадёт.
 # Как обновить версию — docs/TOR.md.
 $ErrorActionPreference = 'Stop'
@@ -28,4 +28,6 @@ if ($LASTEXITCODE) { throw 'архив не распаковался' }
 foreach ($need in 'tor\tor.exe', 'tor\pluggable_transports\lyrebird.exe', 'tor\pluggable_transports\pt_config.json') {
   if (-not (Test-Path "$out\$need")) { throw "в архиве нет $need" }
 }
+# База стран: по ней Bastion показывает, где стоят узлы цепочки.
+Move-Item "$out\data\geoip", "$out\data\geoip6" "$out\tor"
 "Готово: Tor $($pin.version) в $out"

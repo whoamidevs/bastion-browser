@@ -46,7 +46,10 @@ pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhic
 
 const REPO: &str = "https://github.com/whoamidevs/bastion-browser";
 #[cfg_attr(not(windows), allow(dead_code))]
-const ASSET: &str = crate::edition::UPDATE_ASSET;
+const ASSET: &str = "Bastion-windows-x64.exe";
+/// Установщик: вместе с браузером он обновляет Tor, который лежит рядом.
+#[cfg_attr(not(windows), allow(dead_code))]
+const SETUP: &str = "Bastion-Setup-x64.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
@@ -182,7 +185,7 @@ impl How {
 
     /// Бета-версии есть только для Windows и Arch (пакет `bastion-browser-bin`).
     fn has_beta(self) -> bool {
-        !crate::edition::TOR && matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
+        matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
     }
 
     /// `beta` — предлагаем бета-версию: на Arch её ставит install.sh --beta <ключ>.
@@ -290,6 +293,9 @@ pub struct Downloaded {
     /// SHA256 из `SHA256SUMS.txt`: перед запуском сверяем ещё раз.
     #[cfg_attr(not(windows), allow(dead_code))]
     sha256: String,
+    /// Скачан установщик, а не сам браузер.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    setup: bool,
 }
 
 /// Что видит интерфейс: кнопка «Обновить», её панель и строка в настройках.
@@ -552,7 +558,7 @@ impl Updater {
     /// `true` — новая версия запущена, этому процессу пора выйти.
     pub fn on_downloaded(&mut self, result: Result<Downloaded, String>) -> bool {
         let installed = result.and_then(|new| {
-            install_and_launch(&new.part, &new.sha256).map_err(|e| format!("{e:#}"))
+            install_and_launch(&new.part, &new.sha256, new.setup).map_err(|e| format!("{e:#}"))
         });
         match installed {
             Ok(()) => {
@@ -777,6 +783,10 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         .parent()
         .ok_or_else(|| anyhow!("не найдена папка Bastion"))?;
     let part = dir.join(format!("bastion-{version}.download"));
+    // Установленный Bastion обновляет установщик. Бета и копия, запущенная из другой
+    // папки, меняют только свой файл.
+    let setup = !version.is_beta() && crate::system::is_installed();
+    let asset = if setup { SETUP } else { ASSET };
     let base = format!("{}/releases/download/{}", base_url(), version.tag());
     // Бета — с сервера беты, по ключу этой копии.
     let token = if version.is_beta() {
@@ -817,7 +827,7 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         }
     };
     let expected =
-        checksum_for(&sums, ASSET).ok_or_else(|| anyhow!("в {SUMS} нет строки для {ASSET}"))?;
+        checksum_for(&sums, asset).ok_or_else(|| anyhow!("в {SUMS} нет строки для {asset}"))?;
 
     // Сразу видно, можно ли писать в папку (например, Bastion лежит в Program Files).
     fs::File::create(&part).with_context(|| {
@@ -856,9 +866,10 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         return Ok(Downloaded {
             part,
             sha256: expected,
+            setup,
         });
     }
-    let url = format!("{base}/{ASSET}");
+    let url = format!("{base}/{asset}");
     let checked = (|| {
         use std::io::{Read, Write};
 
@@ -898,6 +909,7 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
     Ok(Downloaded {
         part,
         sha256: expected,
+        setup,
     })
 }
 
@@ -1015,10 +1027,10 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Ставит новый exe на место текущего и запускает его. При ошибке всё возвращается как было.
 #[cfg(windows)]
-fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
+fn install_and_launch(part: &Path, sha256: &str, setup: bool) -> Result<()> {
     use std::fs;
 
-    if crate::edition::TOR {
+    if setup {
         return run_installer(part, sha256);
     }
 
@@ -1062,8 +1074,8 @@ fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
     Ok(())
 }
 
-/// Bastion Tor обновляется своим установщиком: вместе с браузером меняется и сам Tor.
-/// Тот ждёт, пока Bastion Tor закроется, ставит файлы и запускает его снова
+/// Обновление установщиком: вместе с браузером меняется и Tor рядом с ним.
+/// Тот ждёт, пока Bastion закроется, ставит файлы и запускает его снова
 /// (`/RELAUNCH=1`, packaging/windows/bastion.iss).
 #[cfg(windows)]
 fn run_installer(part: &Path, sha256: &str) -> Result<()> {
@@ -1108,7 +1120,7 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(not(windows))]
-fn install_and_launch(_part: &Path, _sha256: &str) -> Result<()> {
+fn install_and_launch(_part: &Path, _sha256: &str, _setup: bool) -> Result<()> {
     bail!("на этой системе Bastion обновляется пакетным менеджером")
 }
 
@@ -1277,8 +1289,6 @@ mod tests {
         assert_eq!(beta_version(""), None);
     }
 
-    // У Bastion Tor бета-версий нет.
-    #[cfg(not(feature = "tor"))]
     #[test]
     fn beta_only_where_builds_exist() {
         assert!(How::InPlace.has_beta() && How::Aur.has_beta() && How::Pacman.has_beta());
@@ -1293,8 +1303,6 @@ mod tests {
         assert_eq!(How::InPlace.command(false, true), "");
     }
 
-    // У Bastion Tor бета-версий нет.
-    #[cfg(not(feature = "tor"))]
     #[test]
     fn switching_channel_drops_stale_answer() {
         let mut up = Updater::new();
@@ -1317,8 +1325,6 @@ mod tests {
         assert!(!apt.beta);
     }
 
-    // У Bastion Tor бета-версий нет.
-    #[cfg(not(feature = "tor"))]
     #[test]
     fn approval_unblocks_arch_after_rollback_was_offered() {
         for how in [How::Aur, How::Pacman] {
@@ -1335,8 +1341,6 @@ mod tests {
 
     /// Windows: откат не удался (нет связи), а заявку тем временем одобрили — откат
     /// снят, и найденную бету предлагают, а не выбрасывают.
-    // У Bastion Tor бета-версий нет.
-    #[cfg(not(feature = "tor"))]
     #[test]
     fn approval_cancels_a_failed_rollback_on_windows() {
         let mut up = Updater::new();

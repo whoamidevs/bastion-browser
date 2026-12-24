@@ -94,7 +94,7 @@ pub fn fetch(range: Range) -> Result<Vec<Section>> {
 
 #[cfg(windows)]
 fn get(url: &str) -> Result<String> {
-    if crate::edition::TOR {
+    if crate::net::tor_on() {
         return get_curl(url);
     }
     let response = super::winhttp::Response::get(url, true, None, 30)

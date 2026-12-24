@@ -1,6 +1,9 @@
-//! Tor для Bastion Tor (см. [`crate::edition`]): Bastion сам запускает `tor` из своей
-//! папки и держит его, пока открыт.
+//! Режим Tor: всё, что открывает Bastion, идёт только через сеть Tor. Bastion сам
+//! запускает `tor` из своей папки и держит его, пока открыт.
 //!
+//! - Режим включается на весь запуск ([`super::tor_on`]): движку нужны другие аргументы,
+//!   поэтому Bastion один раз перезапускается, как и при первом включении WARP.
+//! - Какие узлы в цепочке и цела ли она — [`super::tor_control`].
 //! - `tor` и `lyrebird` (мосты) — из Tor Expert Bundle от Tor Project. Их кладёт
 //!   установщик в папку `tor` рядом с exe (packaging/tor); на Linux берём системный `tor`.
 //! - Порт SOCKS5 на 127.0.0.1 выбирает сам Tor, а мы читаем его из вывода. Пока Tor не
@@ -30,6 +33,8 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+
+use super::tor_control::{self, Change};
 
 const TOR: &str = if cfg!(windows) { "tor.exe" } else { "tor" };
 /// Больше мостов Tor ни к чему, а строка моста длиннее не бывает.
@@ -145,7 +150,7 @@ fn is_bridge(line: &str) -> bool {
 }
 
 /// Папка с `tor`, `lyrebird` и `pt_config.json`; `None` — установка повреждена.
-fn home() -> Option<PathBuf> {
+pub fn home() -> Option<PathBuf> {
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("BASTION_TOR_DIR") {
         return Some(PathBuf::from(dir));
@@ -226,16 +231,31 @@ fn ways(mode: Mode, saved: Option<Way>) -> Vec<Way> {
     }
 }
 
+/// Где база стран: рядом с `tor` (установщик) или там, куда её кладёт Linux.
+fn geoip(home: &Path) -> Option<&'static str> {
+    if home.join("geoip").is_file() {
+        return Some("");
+    }
+    Path::new("/usr/share/tor/geoip")
+        .is_file()
+        .then_some("/usr/share/tor/")
+}
+
 /// Настройки `tor` на одну попытку.
-fn torrc(data: &str, plugins: &[String], bridges: &[String]) -> String {
+fn torrc(data: &str, geoip: Option<&str>, plugins: &[String], bridges: &[String]) -> String {
     let mut out = format!(
-        "SocksPort 127.0.0.1:auto\n\
+        "SocksPort 127.0.0.1:auto KeepAliveIsolateSOCKSAuth\n\
+         ControlPort 127.0.0.1:auto\n\
+         CookieAuthentication 1\n\
          DataDirectory {data}\n\
          ClientOnly 1\n\
          AvoidDiskWrites 1\n\
          DormantCanceledByStartup 1\n\
          Log notice stdout\n"
     );
+    if let Some(dir) = geoip {
+        out.push_str(&format!("GeoIPFile {dir}geoip\nGeoIPv6File {dir}geoip6\n"));
+    }
     if !bridges.is_empty() {
         out.push_str("UseBridges 1\n");
         for line in plugins {
@@ -272,6 +292,7 @@ fn relative(from: &Path, to: &Path) -> PathBuf {
 #[derive(Debug, PartialEq, Eq)]
 enum Said {
     Socks(SocketAddr),
+    Control(SocketAddr),
     Percent(u8),
     Problem(String),
 }
@@ -286,6 +307,9 @@ fn read_line(line: &str) -> Option<Said> {
     if let Some(addr) = text.strip_prefix("Opened Socks listener connection (ready) on ") {
         return addr.trim().parse().ok().map(Said::Socks);
     }
+    if let Some(addr) = text.strip_prefix("Opened Control listener connection (ready) on ") {
+        return addr.trim().parse().ok().map(Said::Control);
+    }
     matches!(level, "warn" | "err").then(|| Said::Problem(text.to_string()))
 }
 
@@ -296,7 +320,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn note(text: &str) {
+pub(super) fn note(text: &str) {
     eprintln!("tor: {text}");
     let mut recent = lock(&RECENT);
     if recent.len() == 300 {
@@ -309,8 +333,7 @@ fn note(text: &str) {
 pub fn log_text() -> String {
     let lines: Vec<String> = lock(&RECENT).iter().cloned().collect();
     format!(
-        "{} {} · {} {}\n{}",
-        crate::edition::NAME,
+        "Bastion {} · {} {}\n{}",
         crate::update::current_string(),
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -325,6 +348,15 @@ pub fn circuit() -> Option<String> {
     Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Новость для кнопки: ход подключения или цепочка.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Status(Status),
+    Chain(Change),
+}
+
+type Notify = Box<dyn Fn(Event) + Send>;
+
 /// Запущенный Tor. Умирает вместе с этим объектом.
 pub struct Sidecar {
     stop: Arc<AtomicBool>,
@@ -337,7 +369,7 @@ impl Sidecar {
         root: &Path,
         mode: Mode,
         bridges: Vec<String>,
-        notify: impl Fn(Status) + Send + 'static,
+        notify: impl Fn(Event) + Send + 'static,
     ) -> std::io::Result<Self> {
         Self::start_in(home(), root, mode, bridges, notify)
     }
@@ -347,7 +379,7 @@ impl Sidecar {
         root: &Path,
         mode: Mode,
         bridges: Vec<String>,
-        notify: impl Fn(Status) + Send + 'static,
+        notify: impl Fn(Event) + Send + 'static,
     ) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let child = Arc::new(Mutex::new(None));
@@ -358,7 +390,7 @@ impl Sidecar {
             bridges,
             stop: Arc::clone(&stop),
             child: Arc::clone(&child),
-            notify: Box::new(notify),
+            notify: Arc::new(Mutex::new(Box::new(notify))),
         };
         let worker = thread::Builder::new()
             .name("bastion-tor".into())
@@ -396,7 +428,7 @@ struct Run {
     bridges: Vec<String>,
     stop: Arc<AtomicBool>,
     child: Arc<Mutex<Option<Child>>>,
-    notify: Box<dyn Fn(Status) + Send>,
+    notify: Arc<Mutex<Notify>>,
 }
 
 impl Run {
@@ -406,7 +438,7 @@ impl Run {
 
     fn say(&self, status: Status) {
         if !self.stopped() {
-            (self.notify)(status);
+            lock(&self.notify)(Event::Status(status));
         }
     }
 
@@ -421,7 +453,7 @@ impl Run {
         let Some(home) = self.home.clone() else {
             note("нет папки tor рядом с программой");
             self.say(Status::Down {
-                error: "Не найден сам Tor. Переустановите Bastion Tor.".into(),
+                error: "Не найден сам Tor. Скачайте установщик Bastion и запустите его: он добавит Tor.".into(),
             });
             return;
         };
@@ -501,7 +533,8 @@ impl Run {
             .map_err(|err| format!("Tor не запустился: {err}"))?;
         super::warp::tie_to_bastion(&child);
         let written = child.stdin.take().map(|mut stdin| {
-            stdin.write_all(torrc(&data.to_string_lossy(), plugins, bridges).as_bytes())
+            stdin
+                .write_all(torrc(&data.to_string_lossy(), geoip(home), plugins, bridges).as_bytes())
         });
         let stdout = child.stdout.take();
         *lock(&self.child) = Some(child);
@@ -537,13 +570,35 @@ impl Run {
         result
     }
 
+    /// Следит за цепочкой, пока жив этот `tor`: с ним закроется и порт управления.
+    fn watch(&self, addr: SocketAddr) {
+        let (data, notify) = (self.dir.join("data"), Arc::clone(&self.notify));
+        let spawned = thread::Builder::new()
+            .name("bastion-tor-chain".into())
+            .spawn(move || {
+                let tell = |change| lock(&notify)(Event::Chain(change));
+                if let Err(err) = tor_control::watch(addr, &data, &tell) {
+                    note(&format!("цепочку больше не видно: {err}"));
+                }
+            });
+        if let Err(err) = spawned {
+            note(&format!("цепочку не показать: {err}"));
+        }
+    }
+
     fn follow(&self, way: Way, rx: &mpsc::Receiver<Said>, saved: &Path) -> Result<(), String> {
         let (mut socks, mut percent, mut up) = (None, 0u8, false);
         let mut problem = None;
+        let mut control = None;
         let mut moved = Instant::now();
         loop {
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(Said::Socks(addr)) => socks = Some(addr),
+                Ok(Said::Control(addr)) if control.is_none() => {
+                    control = Some(addr);
+                    self.watch(addr);
+                }
+                Ok(Said::Control(_)) => {}
                 Ok(Said::Percent(now)) if now > percent => {
                     percent = now;
                     moved = Instant::now();
@@ -608,6 +663,10 @@ mod tests {
             Some(Said::Socks("127.0.0.1:34865".parse().unwrap()))
         );
         assert_eq!(
+            line("[notice] Opened Control listener connection (ready) on 127.0.0.1:41"),
+            Some(Said::Control("127.0.0.1:41".parse().unwrap()))
+        );
+        assert_eq!(
             line("[warn] Problem bootstrapping."),
             Some(Said::Problem("Problem bootstrapping.".into()))
         );
@@ -655,19 +714,19 @@ mod tests {
         let plugins = config.plugins();
         assert_eq!(plugins.len(), 1);
         assert!(plugins[0].contains("exec pluggable_transports") && !plugins[0].contains('$'));
-        let rc = torrc("data", &plugins, &config.builtin(Way::Obfs4));
+        let rc = torrc("data", None, &plugins, &config.builtin(Way::Obfs4));
         assert!(rc.contains("UseBridges 1\n") && rc.contains(&format!("\nBridge {OBFS4}\n")));
-        assert!(!torrc("data", &plugins, &[]).contains("Bridge"));
+        assert!(!torrc("data", None, &plugins, &[]).contains("Bridge"));
     }
 
     #[test]
     fn data_dir_is_relative_to_tor() {
         assert_eq!(
             relative(
-                Path::new("/u/Имя/Programs/Bastion Tor/tor"),
-                Path::new("/u/Имя/Bastion Tor/data/tor/data"),
+                Path::new("/u/Имя/Programs/Bastion/tor"),
+                Path::new("/u/Имя/Bastion/data/tor/data"),
             ),
-            Path::new("../../../Bastion Tor/data/tor/data")
+            Path::new("../../../Bastion/data/tor/data")
         );
     }
 
@@ -699,7 +758,9 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let root = dir.path().join("profile");
         let sidecar = Sidecar::start_in(Some(home.clone()), &root, Mode::Auto, vec![], move |s| {
-            let _ = tx.send(s);
+            if let Event::Status(s) = s {
+                let _ = tx.send(s);
+            }
         })
         .unwrap();
         let seen: Vec<Status> =
@@ -749,7 +810,7 @@ mod tests {
             .stdin
             .take()
             .unwrap()
-            .write_all(torrc("data dir", &[plugin], &[OBFS4.into()]).as_bytes())
+            .write_all(torrc("data dir", Some(""), &[plugin], &[OBFS4.into()]).as_bytes())
             .unwrap();
         let out = child.wait_with_output().unwrap();
         let text = String::from_utf8_lossy(&out.stdout);

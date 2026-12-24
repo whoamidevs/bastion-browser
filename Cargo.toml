@@ -8,10 +8,6 @@ readme = "README.md"
 license = "MIT"
 publish = false
 
-[features]
-# Bastion Tor — отдельный браузер, где всё идёт только через Tor (src/edition.rs).
-tor = []
-
 [dependencies]
 # Блокировка рекламы (src/adblock): движок фильтров Brave — правила EasyList и
 # RuAdList, сетевые и косметические. Без встроенного списка публичных суффиксов

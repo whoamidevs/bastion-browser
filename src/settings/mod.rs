@@ -81,7 +81,11 @@ pub struct Settings {
     pub proxy_bypass: Vec<String>,
     /// IPv6 внутри туннеля WARP. Выключен: WARP у многих теряет IPv6, и сайты висят.
     pub warp_ipv6: bool,
-    /// Bastion Tor: как подключаться к сети Tor и свои мосты, по одному в строке.
+    /// Режим Tor: вкладки и сам Bastion ходят только через сеть Tor.
+    pub tor: bool,
+    /// Цепочка Tor прервалась — ждать человека, а не строить новую сразу.
+    pub tor_stop: bool,
+    /// Как подключаться к сети Tor и свои мосты, по одному в строке.
     #[serde(deserialize_with = "identity::lenient")]
     pub tor_mode: crate::net::tor::Mode,
     pub tor_bridges: String,
@@ -192,15 +196,16 @@ impl Default for Settings {
             appearance: Map::new(),
             search_engine: Engine::DuckDuckGo,
             search_custom: String::new(),
-            // Bastion Tor сам не шлёт набранное никому, кроме выбранной поисковой системы.
-            double_search: !crate::edition::TOR,
-            search_suggest: !crate::edition::TOR,
-            helper_ai: !crate::edition::TOR,
+            double_search: true,
+            search_suggest: true,
+            helper_ai: true,
             proxy_on: false,
             proxy_mode: crate::net::Mode::Warp,
             proxy_custom: String::new(),
             proxy_bypass: Vec::new(),
             warp_ipv6: false,
+            tor: false,
+            tor_stop: false,
             tor_mode: crate::net::tor::Mode::Auto,
             tor_bridges: String::new(),
             ai_proxy: String::new(),
@@ -263,7 +268,9 @@ impl Settings {
             custom: self.proxy_custom.clone(),
             ipv6: self.warp_ipv6,
             bypass: self.proxy_bypass.clone(),
+            tor_on: self.tor,
             tor: self.tor_mode,
+            tor_stop: self.tor_stop,
             tor_bridges: self.tor_bridges.clone(),
         }
     }
@@ -294,6 +301,9 @@ impl Settings {
         }
         if let Some(mode) = incoming.tor_mode {
             self.tor_mode = mode;
+        }
+        if let Some(on) = incoming.tor_stop {
+            self.tor_stop = on;
         }
         // Мосты приложение уже проверило.
         if let Some(bridges) = incoming.tor_bridges {

@@ -10,6 +10,6 @@
 | Движок фильтров [adblock](https://github.com/brave/adblock-rust) от Brave | зависимость Cargo | MPL-2.0 |
 | [ByeDPI](https://github.com/hufrea/byedpi) | скачивается при включении WARP | MIT, [текст](byedpi.txt) |
 | [usque](https://github.com/Diniboy1123/usque) | скачивается при включении WARP | MIT |
-| [Tor](https://www.torproject.org/), [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) и другие части Tor Expert Bundle | только в Bastion Tor, папка `tor` | BSD-3-Clause и другие, тексты — в `LICENSES\tor` рядом с программой |
+| [Tor](https://www.torproject.org/), [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) и другие части Tor Expert Bundle | папка `tor` рядом с программой (Windows) | BSD-3-Clause и другие, тексты — в `LICENSES\tor` рядом с программой |
 
 Остальные библиотеки Rust перечислены в [`Cargo.toml`](../Cargo.toml) и [`Cargo.lock`](../Cargo.lock), лицензия каждой указана на её странице на [crates.io](https://crates.io).

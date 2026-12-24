@@ -45,8 +45,8 @@ impl Response {
     pub fn get(url: &str, follow: bool, token: Option<&str>, seconds: u32) -> Result<Self> {
         // WinHTTP не умеет SOCKS5 и пошёл бы мимо Tor: вызывающие берут curl.
         ensure!(
-            !crate::edition::TOR,
-            "в Bastion Tor — только curl через Tor"
+            !crate::net::tor_on(),
+            "в режиме Tor — только curl через Tor"
         );
         let deadline = Instant::now() + Duration::from_secs(u64::from(seconds));
         let url = url::Url::parse(url)?;
@@ -196,13 +196,6 @@ mod tests {
     fn reads_location_and_follows_asset_redirect_without_curl() -> Result<()> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let base = format!("http://{}", listener.local_addr()?);
-        if crate::edition::TOR {
-            // Bastion Tor: отказ ещё до соединения.
-            assert!(Response::get(&base, false, None, 5).is_err());
-            listener.set_nonblocking(true)?;
-            assert!(listener.accept().is_err());
-            return Ok(());
-        }
         let server = thread::spawn(move || -> Result<()> {
             for (path, response) in [
                 (

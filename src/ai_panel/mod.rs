@@ -165,7 +165,7 @@ impl AiPanel {
                 let builder = {
                     use wry::WebViewBuilderExtWindows;
                     builder
-                        .with_browser_extensions_enabled(true)
+                        .with_browser_extensions_enabled(!crate::net::tor_on())
                         .with_profile_name(PROFILE)
                 };
                 let builder = downloads::attach(builder, events, false);

@@ -1,8 +1,8 @@
 name: Установщик Windows
 
-# Собирает Bastion-Setup-x64.exe и Bastion-Tor-Setup-x64.exe, проверяет их антивирусом
-# Microsoft Defender, затем проверяет установку, запуск и удаление, а Bastion Tor —
-# ещё и с настоящей сетью Tor.
+# Собирает Bastion-Setup-x64.exe вместе с Tor, проверяет его антивирусом Microsoft Defender,
+# затем проверяет установку, запуск и удаление, обновление прошлой версии и режим Tor
+# с настоящей сетью Tor.
 # Ничего не публикует: файлы лежат в артефактах запуска. Выпуск делает release.yml.
 on:
   workflow_dispatch:
@@ -44,6 +44,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Tor от Tor Project
+        shell: pwsh
+        run: packaging\tor\fetch.ps1
       - run: cargo build --release --locked
       - name: Установщик
         shell: pwsh
@@ -100,48 +103,24 @@ jobs:
           path: target/installer/
           retention-days: 14
 
-  tor:
-    runs-on: windows-latest
-    env:
-      RUSTFLAGS: -C target-feature=+crt-static
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Tor от Tor Project
-        shell: pwsh
-        run: packaging\tor\fetch.ps1
-      - run: cargo build --release --locked --features tor
-      - name: Установщик
-        shell: pwsh
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
-          & $iscc /DTor packaging\windows\bastion.iss
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash target\installer\*.exe | Format-List
-      - name: Проверка антивирусом Microsoft Defender
-        shell: pwsh
-        run: packaging\windows\scan.ps1 target\installer\Bastion-Tor-Setup-x64.exe
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: Bastion-Tor-Setup-x64
-          path: target/installer/
-          retention-days: 14
-
   tor-check:
-    needs: [installer, tor]
+    needs: installer
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: Bastion-*Setup-x64
+          name: Bastion-Setup-x64
           path: files
-          merge-multiple: true
-      - name: Установка, сеть Tor, утечки, обновление, удаление
+      # Прошлый выпуск: новый установщик должен обновить именно его.
+      - name: Прошлый выпуск
         shell: pwsh
-        run: .github\windows-gui\tor.ps1 (Resolve-Path files\Bastion-Tor-Setup-x64.exe) (Resolve-Path files\Bastion-Setup-x64.exe) "$env:RUNNER_TEMP\tor"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo $env:GITHUB_REPOSITORY --pattern Bastion-Setup-x64.exe --dir old
+      - name: Обновление, сеть Tor, цепочка, утечки, удаление
+        shell: pwsh
+        run: .github\windows-gui\tor.ps1 (Resolve-Path files\Bastion-Setup-x64.exe) (Resolve-Path old\Bastion-Setup-x64.exe) "$env:RUNNER_TEMP\tor"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

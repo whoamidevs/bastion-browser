@@ -987,10 +987,10 @@ impl App {
             | UiCmd::FirefoxAddonInstall { .. }
             | UiCmd::ExtensionInstallConfirm { .. }
             | UiCmd::ExtensionToggle { .. }
-                if crate::edition::TOR =>
+                if crate::net::tor_on() =>
             {
                 self.send(&ToUi::Toast {
-                    text: "В Bastion Tor нет расширений: они могли бы пустить трафик мимо Tor",
+                    text: "Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него",
                 });
             }
             #[cfg(windows)]
@@ -1020,6 +1020,7 @@ impl App {
                 self.net.cancel_setup();
                 self.push_proxy();
             }
+            UiCmd::Tor { on } => self.switch_tor(on),
             UiCmd::TorCircuit => self.new_tor_circuit(),
             UiCmd::WarpLog => self.send(&ToUi::WarpLog {
                 text: self.net.warp_log(),
@@ -2672,7 +2673,14 @@ impl App {
                     self.reload_shown();
                 }
             }
-            After::Lost if crate::edition::TOR => self.send(&ToUi::Toast {
+            After::ChainBroken { halted } => self.send(&ToUi::Toast {
+                text: if halted {
+                    "Цепочка Tor прервалась: браузер отключён от сети. Нажмите на щит, чтобы подключить новую"
+                } else {
+                    "Цепочка Tor прервалась: соединения отключены, строю новую. Обновите страницу"
+                },
+            }),
+            After::Lost if crate::net::tor_on() => self.send(&ToUi::Toast {
                 text: "Tor отключился — подключаю снова, страницы подождут",
             }),
             After::Lost => self.send(&ToUi::Toast {
@@ -2680,6 +2688,29 @@ impl App {
             }),
         }
         self.push_proxy();
+    }
+
+    /// Режим Tor включают на весь запуск: движок стартует с другими аргументами.
+    fn switch_tor(&mut self, on: bool) {
+        if on == self.settings.tor || self.restart {
+            return;
+        }
+        if on && crate::net::tor::home().is_none() {
+            self.send(&ToUi::Toast {
+                text: "Tor не установлен: скачайте установщик Bastion и запустите его, он добавит Tor",
+            });
+            return;
+        }
+        self.settings.tor = on;
+        self.persist_settings();
+        self.send(&ToUi::Toast {
+            text: if on {
+                "Включаю Tor: Bastion перезапустится, вкладки останутся"
+            } else {
+                "Выключаю Tor: Bastion перезапустится, вкладки останутся"
+            },
+        });
+        self.restart_soon();
     }
 
     /// «Новая цепочка» в окошке Tor.
@@ -3717,9 +3748,9 @@ fn build_window(
 ) -> Result<Window> {
     // Заголовок видят панель задач и Alt+Tab: окно инкогнито — и там.
     let title = if private {
-        format!("{} — инкогнито", crate::edition::NAME)
+        "Bastion — инкогнито"
     } else {
-        crate::edition::NAME.to_owned()
+        "Bastion"
     };
     let builder = WindowBuilder::new()
         .with_title(title)
@@ -3806,7 +3837,7 @@ fn build_ui(
             .with_default_context_menus(cfg!(debug_assertions))
             // Параметры окружения обязаны совпадать у всех его webview: расширения
             // в нём разрешены, но в профиль интерфейса их никто не ставит.
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!crate::net::tor_on())
             .with_profile_name(ui::PROFILE)
     };
     let builder = tab_webview::styled(builder, look);

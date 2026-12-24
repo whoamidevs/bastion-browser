@@ -254,11 +254,13 @@ pub struct SettingsIn {
     pub proxy_bypass: Option<Vec<String>>,
     #[serde(default)]
     pub warp_ipv6: Option<bool>,
-    /// Bastion Tor: как подключаться и свои мосты (проверяет приложение).
+    /// Tor: как подключаться и свои мосты (проверяет приложение).
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub tor_mode: Option<crate::net::tor::Mode>,
     #[serde(default)]
     pub tor_bridges: Option<String>,
+    #[serde(default)]
+    pub tor_stop: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -526,7 +528,11 @@ pub enum UiCmd {
     ProxySetupCancel,
     /// Окошко кнопки: «Скопировать журнал WARP».
     WarpLog,
-    /// Bastion Tor: новая цепочка — сайты увидят другой адрес.
+    /// Включить или выключить режим Tor: Bastion перезапустится.
+    Tor {
+        on: bool,
+    },
+    /// Новая цепочка Tor — сайты увидят другой адрес.
     TorCircuit,
     /// Лист закрытых настроек плавно ушёл: можно показывать страницу под ним.
     SettingsLeft,

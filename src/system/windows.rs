@@ -10,16 +10,11 @@ use anyhow::{Context, Result, anyhow};
 use windows_registry::CURRENT_USER;
 
 use super::{install_path, same_file};
-use crate::edition::TOR;
 
-const APP: &str = crate::edition::NAME;
-const URL_PROGID: &str = if TOR { "BastionTorURL" } else { "BastionURL" };
-const HTML_PROGID: &str = if TOR { "BastionTorHTML" } else { "BastionHTML" };
-const CLIENT_KEY: &str = if TOR {
-    r"Software\Clients\StartMenuInternet\Bastion Tor"
-} else {
-    r"Software\Clients\StartMenuInternet\Bastion"
-};
+const APP: &str = "Bastion";
+const URL_PROGID: &str = "BastionURL";
+const HTML_PROGID: &str = "BastionHTML";
+const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\Bastion";
 
 /// Копирует себя в `%LOCALAPPDATA%\Programs\Bastion`, создаёт ярлык и регистрирует браузер.
 pub fn install() -> Result<PathBuf> {
@@ -130,7 +125,7 @@ fn start_menu_link() -> Option<PathBuf> {
     Some(
         base.data_dir()
             .join(r"Microsoft\Windows\Start Menu\Programs")
-            .join(format!("{APP}.lnk")),
+            .join("Bastion.lnk"),
     )
 }
 
@@ -224,10 +219,7 @@ pub fn open_default_apps() -> Result<()> {
 /// знает только Windows 11 (сборка 22000 и новее); Windows 10 — общий список.
 fn default_apps_uri(build: Option<u32>) -> String {
     if build.is_some_and(|b| b >= 22_000) {
-        format!(
-            "ms-settings:defaultapps?registeredAppUser={}",
-            APP.replace(' ', "%20")
-        )
+        format!("ms-settings:defaultapps?registeredAppUser={APP}")
     } else {
         "ms-settings:defaultapps".into()
     }
@@ -278,13 +270,14 @@ mod tests {
 
     #[test]
     fn default_apps_page_by_build() {
-        let page = if crate::edition::TOR {
-            "ms-settings:defaultapps?registeredAppUser=Bastion%20Tor"
-        } else {
+        assert_eq!(
+            default_apps_uri(Some(26_300)),
             "ms-settings:defaultapps?registeredAppUser=Bastion"
-        };
-        assert_eq!(default_apps_uri(Some(26_300)), page);
-        assert_eq!(default_apps_uri(Some(22_000)), page);
+        );
+        assert_eq!(
+            default_apps_uri(Some(22_000)),
+            "ms-settings:defaultapps?registeredAppUser=Bastion"
+        );
         assert_eq!(default_apps_uri(Some(19_045)), "ms-settings:defaultapps");
         assert_eq!(default_apps_uri(None), "ms-settings:defaultapps");
     }

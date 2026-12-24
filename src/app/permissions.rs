@@ -61,8 +61,8 @@ impl App {
             });
             return Some(granted);
         }
-        // Место Windows узнаёт сама, мимо Tor: в Bastion Tor его не получает никто.
-        if crate::edition::TOR && request.kinds.contains(&Perm::Geolocation) {
+        // Место Windows узнаёт сама, мимо Tor: в режиме Tor его не получает никто.
+        if crate::net::tor_on() && request.kinds.contains(&Perm::Geolocation) {
             return Some(false);
         }
         let mut all_allowed = true;

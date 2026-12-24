@@ -30,7 +30,7 @@ pub struct Look {
 /// тоже общий — релей `net` (на Linux его ставит `net::apply_to` на окружение).
 pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
     let builder = builder.with_background_color(look.background);
-    let builder = if crate::edition::TOR {
+    let builder = if crate::net::tor_on() {
         builder.with_initialization_script_for_main_only(crate::net::NO_WEBRTC, false)
     } else {
         builder
@@ -196,7 +196,10 @@ pub fn build_tab(
 
     let builder = WebViewBuilder::new_with_web_context(context);
     #[cfg(windows)]
-    let builder = wry::WebViewBuilderExtWindows::with_browser_extensions_enabled(builder, true);
+    let builder = wry::WebViewBuilderExtWindows::with_browser_extensions_enabled(
+        builder,
+        !crate::net::tor_on(),
+    );
     let builder = if spec.private {
         incognito_tab(builder)?
     } else {
@@ -442,7 +445,10 @@ impl Incognito {
             .with_incognito(true)
             .with_visible(false);
         #[cfg(windows)]
-        let builder = wry::WebViewBuilderExtWindows::with_browser_extensions_enabled(builder, true);
+        let builder = wry::WebViewBuilderExtWindows::with_browser_extensions_enabled(
+            builder,
+            !crate::net::tor_on(),
+        );
         // Linux: окружение — его, а с ним и то, что wry ставит на окружение: папку
         // расширения веб-процесса (Referer) и загрузки (они в списке — инкогнито).
         let builder = super::identity::with_extension(builder);
