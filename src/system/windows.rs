@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context, Result, anyhow};
 use windows_registry::CURRENT_USER;
 
-use super::{install_path, same_file};
+use super::{install_path, package, same_file};
 
 const APP: &str = "Bastion";
 const URL_PROGID: &str = "BastionURL";
@@ -18,6 +18,7 @@ const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\Bastion";
 
 /// Копирует себя в `%LOCALAPPDATA%\Programs\Bastion`, создаёт ярлык и регистрирует браузер.
 pub fn install() -> Result<PathBuf> {
+    not_in_store()?;
     let current = std::env::current_exe().context("не найден путь к bastion.exe")?;
     let target = install_path().ok_or_else(|| anyhow!("не найдена папка LOCALAPPDATA"))?;
     if !same_file(&current, &target) {
@@ -35,6 +36,16 @@ pub fn install() -> Result<PathBuf> {
     strip_web_mark(&target);
     reregister(&target)?;
     Ok(target)
+}
+
+/// Записи пакета в реестр Windows держит отдельно, другие программы их не видят.
+fn not_in_store() -> Result<()> {
+    if package::active() {
+        return Err(anyhow!(
+            "Bastion из Microsoft Store ставит и удаляет сам магазин"
+        ));
+    }
+    Ok(())
 }
 
 /// Снимает с файла метку «скачано из интернета» (поток `Zone.Identifier`, Mark of the
@@ -181,6 +192,7 @@ fn write_link(exe: &Path, link: &Path) -> Result<()> {
 
 /// Убирает регистрацию и ярлык (`bastion.exe --uninstall`). Профиль не трогает.
 pub fn uninstall() -> Result<()> {
+    not_in_store()?;
     let _ = CURRENT_USER.remove_tree(CLIENT_KEY);
     let _ = CURRENT_USER.remove_tree(format!(r"Software\Classes\{URL_PROGID}"));
     let _ = CURRENT_USER.remove_tree(format!(r"Software\Classes\{HTML_PROGID}"));
@@ -198,6 +210,12 @@ pub fn uninstall() -> Result<()> {
 /// расходятся, и какой из них сейчас в силе, знает только сама Windows.
 pub fn is_default_browser() -> bool {
     const ASSOCSTR_PROGID: u32 = 20;
+    const ASSOCSTR_APPID: u32 = 21;
+    // ProgID пакету придумывает Windows, поэтому сравниваем имя приложения.
+    if let Some(app) = package::app_id() {
+        return crate::tabs::external::assoc_query("https", ASSOCSTR_APPID)
+            .is_some_and(|id| id.eq_ignore_ascii_case(&app));
+    }
     crate::tabs::external::assoc_query("https", ASSOCSTR_PROGID)
         .is_some_and(|id| id.eq_ignore_ascii_case(URL_PROGID))
 }
@@ -207,7 +225,7 @@ pub fn is_default_browser() -> bool {
 /// в Windows 11 26H2 не принимает `ms-settings:` с `?…` и открывает «Документы».
 /// Может ждать, пока запустятся «Параметры», — звать не из потока окна.
 pub fn open_default_apps() -> Result<()> {
-    let uri = default_apps_uri(windows_build());
+    let uri = default_apps_uri(windows_build(), package::app_id().as_deref());
     if crate::tabs::external::shell_open(&uri) {
         Ok(())
     } else {
@@ -215,13 +233,20 @@ pub fn open_default_apps() -> Result<()> {
     }
 }
 
-/// Страницу одного приложения (`registeredAppUser` — имя из `RegisteredApplications`)
+/// Страницу одного приложения (`registeredAppUser` — имя из `RegisteredApplications`,
+/// `registeredAUMID` — имя приложения из пакета Store)
 /// знает только Windows 11 (сборка 22000 и новее); Windows 10 — общий список.
-fn default_apps_uri(build: Option<u32>) -> String {
-    if build.is_some_and(|b| b >= 22_000) {
-        format!("ms-settings:defaultapps?registeredAppUser={APP}")
-    } else {
-        "ms-settings:defaultapps".into()
+fn default_apps_uri(build: Option<u32>, store_app: Option<&str>) -> String {
+    if build.is_none_or(|b| b < 22_000) {
+        return "ms-settings:defaultapps".into();
+    }
+    match store_app {
+        // `!` между семейством и приложением — часть адреса.
+        Some(id) => format!(
+            "ms-settings:defaultapps?registeredAUMID={}",
+            id.replace('!', "%21")
+        ),
+        None => format!("ms-settings:defaultapps?registeredAppUser={APP}"),
     }
 }
 
@@ -271,14 +296,17 @@ mod tests {
     #[test]
     fn default_apps_page_by_build() {
         assert_eq!(
-            default_apps_uri(Some(26_300)),
+            default_apps_uri(Some(26_300), None),
             "ms-settings:defaultapps?registeredAppUser=Bastion"
         );
         assert_eq!(
-            default_apps_uri(Some(22_000)),
+            default_apps_uri(Some(22_000), None),
             "ms-settings:defaultapps?registeredAppUser=Bastion"
         );
-        assert_eq!(default_apps_uri(Some(19_045)), "ms-settings:defaultapps");
-        assert_eq!(default_apps_uri(None), "ms-settings:defaultapps");
+        assert_eq!(
+            default_apps_uri(Some(19_045), None),
+            "ms-settings:defaultapps"
+        );
+        assert_eq!(default_apps_uri(None, None), "ms-settings:defaultapps");
     }
 }

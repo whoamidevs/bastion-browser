@@ -465,7 +465,7 @@ function createPanels(ax) {
         </div>
         <div class="card">
           <div class="srow" id="updRow"><span class="sl"><b>Обновления</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">Что нового</button><button class="btn" data-act="update" id="updSet">Проверить</button></span></div>
-          ${row('Проверять автоматически', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
+          ${row('Проверять автоматически', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="updAutoRow"')}
           ${row('Бета-версии', 'Исправления и новинки сразу, не дожидаясь выхода версии. Возможны ошибки. Выключите — со следующей версии вернётесь на обычные', toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
           <div class="srow" id="betaApplyRow" hidden data-kw="бета тест beta ранние сборки заявка закрытая"><span class="sl"><b>Бета-тест</b><small id="betaNote"></small></span><span class="sc"><button class="btn" data-act="beta-open" id="betaOpen">Подать заявку</button></span></div>
           <div class="bug-box beta-box" id="betaBox" hidden>
@@ -619,6 +619,9 @@ function createPanels(ax) {
     const b = $('#updSet');
     const checking = u?.phase === 'checking';
     b.disabled = checking;
+    // Из Microsoft Store: обновляет сам магазин, проверять нечего.
+    b.hidden = !!sys.store;
+    $('#updAutoRow').hidden = !!sys.store;
     b.classList.toggle('primary', !!u?.latest);
     // Бета-версии есть для Windows и Arch; на остальных системах переключатель не нужен.
     // Бета — по заявке: переключатель только у одобренных, остальным — заявка.
@@ -642,6 +645,7 @@ function createPanels(ax) {
     b.textContent = checking ? 'Проверяю…' : 'Проверить';
     const current = u?.current || sys.version || '';
     $('#updNote').textContent = checking ? 'Спрашиваю у GitHub…'
+      : sys.store ? `Установлена версия ${current}, обновляет Microsoft Store`
       : u?.checked === 'ok' ? `У вас последняя версия — ${current}`
       : u?.checked === 'failed' ? `Не удалось проверить: ${u.check_error}`
       : `Установлена версия ${current}`;
@@ -1998,7 +2002,7 @@ function createPanels(ax) {
           <h2>Что Bastion отправляет</h2>
           <p class="lead">Ваши страницы, история и закладки остаются на компьютере, своего сервера у Bastion нет. Сам он обращается в сеть только за этим — и всё можно выключить.</p>
           <div class="card onb-cardw">
-            ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
+            ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="onbUpdRow"')}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
             ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
           </div>
@@ -2061,6 +2065,7 @@ function createPanels(ax) {
     const sys = ax.system();
     const win = sys.platform === 'windows';
     $('#onbInstRow').hidden = !sys.can_install;
+    $('#onbUpdRow').hidden = !!sys.store;
     $('#onbInst').textContent = sys.installed ? 'Готово: Bastion в профиле и в меню «Пуск»' : 'Скопирует Bastion в профиль и добавит в меню «Пуск»';
     const btn = $('#onbInstBtn');
     btn.classList.remove('busy');

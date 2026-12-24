@@ -155,6 +155,8 @@ pub enum How {
     Pacman,
     /// Пакет `bastion-browser-bin` из AUR (или собранный по его PKGBUILD через makepkg).
     Aur,
+    /// Пакет из Microsoft Store: обновляет магазин, сами даже не проверяем.
+    Store,
     /// Только вручную: страница релиза (архив на Linux, другие системы).
     Manual,
 }
@@ -168,11 +170,16 @@ impl How {
                 "pacman" => return Self::Pacman,
                 "aur" => return Self::Aur,
                 "manual" => return Self::Manual,
+                "store" => return Self::Store,
                 _ => {}
             }
         }
         #[cfg(windows)]
-        let how = Self::InPlace;
+        let how = if crate::system::in_store() {
+            Self::Store
+        } else {
+            Self::InPlace
+        };
         #[cfg(target_os = "linux")]
         let how = linux_how();
         #[cfg(not(any(windows, target_os = "linux")))]
@@ -204,7 +211,7 @@ impl How {
             Self::Aur => {
                 "curl -fsSL https://raw.githubusercontent.com/whoamidevs/bastion-browser/main/install.sh | sh"
             }
-            Self::InPlace | Self::Manual => "",
+            Self::InPlace | Self::Store | Self::Manual => "",
         }
         .into()
     }
@@ -431,6 +438,9 @@ impl Updater {
     }
 
     pub fn check(&mut self, events: &EventLoopProxy<UserEvent>, manual: bool) -> bool {
+        if self.how == How::Store {
+            return false;
+        }
         if self.phase == Phase::Checking {
             // Фоновая проверка уже идёт — её итог и покажем.
             self.manual |= manual;
