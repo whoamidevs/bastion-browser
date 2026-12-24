@@ -212,6 +212,7 @@ pub struct App {
     bookmarks: Bookmarks,
     downloads: Downloads,
     session_dirty: bool,
+    session_writer: crate::storage::session::Writer,
     importing: bool,
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
@@ -443,6 +444,7 @@ impl App {
             bookmarks,
             downloads,
             session_dirty: false,
+            session_writer: Default::default(),
             importing: false,
             force_dark,
             updater,
@@ -2055,6 +2057,9 @@ impl App {
             return;
         };
         tab.loading = started;
+        if let Some(waking) = &mut tab.waking {
+            waking.may_ask();
+        }
         let prev = tab.url.clone();
         let blank = url == "about:blank";
         if (omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url)) && !blank {
@@ -3416,7 +3421,7 @@ impl App {
                 spaces: saved_spaces,
             });
         }
-        match session.save(&self.paths) {
+        match self.session_writer.save(&session, &self.paths) {
             Ok(()) => self.session_dirty = false,
             Err(err) => eprintln!("сессия не сохранена: {err:#}"),
         }
@@ -3428,6 +3433,7 @@ impl App {
             return;
         }
         self.save_session();
+        self.session_writer.finish(&self.paths);
         let _ = self.history.save_all(&self.paths);
         let _ = self.downloads.save_if_dirty(&self.paths);
         self.zoom.save_if_dirty(&self.paths);
