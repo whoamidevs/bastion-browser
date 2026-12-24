@@ -204,6 +204,7 @@ impl App {
         let tab = match event {
             UserEvent::Ui(win, _) => return self.known(*win),
             UserEvent::Cookies(answer) => return self.known(answer.win),
+            UserEvent::CookiesFrom(read) => return self.known(read.win),
             UserEvent::TabTitle(id, _)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)

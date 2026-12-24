@@ -498,6 +498,7 @@ input,textarea,select{font:inherit;color:inherit}
 .srow{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:62px;padding:12px 0}
 .srow.col{flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:14px 0 16px}
 .card .srow+.srow{border-top:1px solid var(--line)}
+.card #ckFrom .srow{border-top:1px solid var(--line)}
 .sl{display:flex;flex-direction:column;gap:3px;min-width:0}
 .sl b{font-weight:500;font-size:calc(var(--fs) + 1.5px);color:var(--t1)}
 .sl small,.ln small{color:var(--t3);font-size:12px;line-height:1.4}

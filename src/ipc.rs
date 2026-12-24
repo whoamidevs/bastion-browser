@@ -476,6 +476,10 @@ pub enum UiCmd {
     CookiesPaste {
         site: String,
     },
+    /// Все входы на сайты (cookie) из Firefox или Zen — в профиль вкладок.
+    CookiesFrom {
+        browser: crate::storage::import::Browser,
+    },
     #[cfg(windows)]
     ExtensionsList,
     #[cfg(windows)]
@@ -1976,6 +1980,12 @@ mod tests {
             cmd,
             Ok(UiCmd::Import {
                 browser: crate::storage::import::Browser::OperaGx
+            })
+        ));
+        assert!(matches!(
+            parse(r#"{"cmd":"cookies_from","browser":"firefox"}"#),
+            Ok(UiCmd::CookiesFrom {
+                browser: crate::storage::import::Browser::Firefox
             })
         ));
         assert!(parse(r#"{"cmd":"import","browser":"netscape"}"#).is_err());

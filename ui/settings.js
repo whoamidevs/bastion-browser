@@ -440,9 +440,10 @@ function createPanels(ax) {
           ${row('Cookie сайта', 'Скопировать вход на сайт и вставить его в Bastion на другом компьютере, не вводя пароль', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
           <div id="ckBox" hidden>
             <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button></span><span class="chips" id="ckSites"></span></div>
-            <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
-            <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
           </div>
+          <div id="ckFrom"></div>
+          <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
+          <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
         </div>
         <h4>Подмена для сайтов</h4><div class="card">
           <div class="srow col" data-kw="user agent юзер агент useragent ua браузер подмена маскировка мобильная версия"><span class="sl"><b>User-Agent</b><small id="uaNote"></small></span>${pickChips(AGENTS, 'data-ua', 'User-Agent')}<code class="ua-str" id="uaStr"></code></div>
@@ -451,7 +452,7 @@ function createPanels(ax) {
           <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">Применить</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Bastion предложит сохранить пароль.</span></div>`,
+        <div class="note">${icon('lock')}<span>Входы на сайты переносятся только из Firefox и Zen, кнопкой в разделе Cookie выше: остальные браузеры шифруют их так, что прочитать их может только сам браузер. Там войдите на нужные сайты один раз — Bastion предложит сохранить пароль.</span></div>`,
       system: `
         <h4>Запуск</h4><div class="card">
           ${row('Восстанавливать вкладки', 'Открывать вкладки, которые были при закрытии. Выключите — Bastion начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Bastion и аварийного закрытия вкладки вернутся всегда', toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
@@ -585,6 +586,7 @@ function createPanels(ax) {
       syncUpdate(sys);
       $('#verNote').textContent = `Версия ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
+      syncCookiesFrom(sys.browsers || []);
       const pv = $('#pvw');
       if (pv) { pv.dataset.l = ax.A.layout; pv.dataset.bar = ax.A.barPos === 'bottom' ? 'bottom' : 'top'; }
       $('#cssCut').hidden = !ax.cssCut();
@@ -910,7 +912,36 @@ function createPanels(ax) {
     box.hidden = false;
     box.scrollIntoView({ block: 'nearest' });
   }
+  // Firefox и Zen хранят cookie без шифрования: только из них и можно забрать все входы.
+  const COOKIE_BROWSERS = ['firefox', 'zen'];
+  function syncCookiesFrom(list) {
+    const html = list.filter((b) => COOKIE_BROWSERS.includes(b.id)).map((b) => row(`Входы из ${esc(b.from)}`,
+      'Войти в Bastion на все сайты, где вы уже вошли там',
+      `<button class="btn" data-act="ck-from" data-browser="${esc(b.id)}">Перенести</button>`)).join('');
+    const box = $('#ckFrom', sheet);
+    if (box.dataset.key === html) return;
+    box.dataset.key = html;
+    box.innerHTML = html;
+  }
+  function askCookiesFrom(id) {
+    const b = browsers().find((x) => x.id === id);
+    if (!b) return;
+    askCookies(null);
+    cookieAsk = { what: 'from', browser: id };
+    $('#ckAskTitle', sheet).textContent = `Перенести все входы из ${b.from}?`;
+    $('#ckAskNote', sheet).textContent = `Если на сайт вы вошли и здесь, и там, останется вход из ${b.from}. Данные никуда не отправляются, в самом ${b.from} ничего не изменится. Некоторые сайты могут попросить войти заново.`;
+    $('#ckYes', sheet).textContent = 'Перенести';
+    const box = $('#ckAsk', sheet);
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
+  }
   function runCookies() {
+    if (cookieAsk?.what === 'from') {
+      ax.send({ cmd: 'cookies_from', browser: cookieAsk.browser });
+      askCookies(null);
+      cookiesDone({ text: 'Переносим…' });
+      return;
+    }
     if (cookieAsk) ax.send({ cmd: cookieAsk.what === 'copy' ? 'cookies_copy' : 'cookies_paste', site: cookieAsk.site });
     askCookies(null);
   }
@@ -1276,6 +1307,7 @@ function createPanels(ax) {
       case 'cookies': toggleCookies(); break;
       case 'ck-copy': askCookies('copy'); break;
       case 'ck-paste': askCookies('paste'); break;
+      case 'ck-from': askCookiesFrom(b.dataset.browser); break;
       case 'ck-yes': runCookies(); break;
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;

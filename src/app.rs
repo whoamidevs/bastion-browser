@@ -522,6 +522,7 @@ impl App {
             UserEvent::Proxy(health) => self.on_proxy_health(health),
             UserEvent::Warp(event) => self.on_warp(event),
             UserEvent::Cookies(answer) => self.on_cookies(answer),
+            UserEvent::CookiesFrom(read) => self.on_cookies_from(read),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
             UserEvent::Discord(state) => self.on_discord(state),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
@@ -974,6 +975,7 @@ impl App {
             UiCmd::PasswordCopy { text } => self.password_copy(text),
             UiCmd::CookiesCopy { site } => self.cookies_copy(&site),
             UiCmd::CookiesPaste { site } => self.cookies_paste(&site),
+            UiCmd::CookiesFrom { browser } => self.cookies_from(browser),
             #[cfg(windows)]
             UiCmd::ExtensionsList => self.run_extensions(extensions::Action::List),
             #[cfg(windows)]
