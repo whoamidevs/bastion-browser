@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, read_json, write_json};
+use super::{Paths, read_json, saver::Saver};
 use crate::tabs::{DOWNLOADS, HISTORY, SETTINGS, TASKS};
 
 const FILE: &str = "session.json";
@@ -104,6 +104,35 @@ pub struct Session {
     /// Группы вкладок всех окон.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<SavedGroup>,
+}
+
+/// Запись сессии на диск: в фоне и только когда в ней что-то поменялось.
+#[derive(Debug, Default)]
+pub struct Writer {
+    saver: Saver,
+    /// Что записано последним: переход по страницам и мигающий заголовок часто
+    /// возвращают сессию к тому же виду.
+    last: Vec<u8>,
+}
+
+impl Writer {
+    pub fn save(&mut self, session: &Session, paths: &Paths) -> anyhow::Result<()> {
+        let bytes = serde_json::to_vec_pretty(session)?;
+        if self.saver.take_failed() || bytes != self.last {
+            self.last.clone_from(&bytes);
+            self.saver.save(paths.root.join(FILE), bytes);
+        }
+        Ok(())
+    }
+
+    /// При выходе: сессия уже на диске. Не вышло в фоне — ещё одна попытка.
+    pub fn finish(&mut self, paths: &Paths) {
+        self.saver.wait();
+        if self.saver.take_failed() {
+            self.saver.save(paths.root.join(FILE), self.last.clone());
+            self.saver.wait();
+        }
+    }
 }
 
 /// Окно сессии.
@@ -232,8 +261,9 @@ impl Session {
         })
     }
 
+    #[cfg(test)]
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        write_json(&paths.root.join(FILE), self)
+        super::write_json(&paths.root.join(FILE), self)
     }
 
     /// Запуск без вкладок прошлого раза («Восстанавливать вкладки» выключено): первое
@@ -823,6 +853,30 @@ mod tests {
         assert_eq!(windows[0].0.active, 1);
         assert_eq!(urls(windows[1].1), ["https://b.example/"]);
         assert_eq!(session.tabs.len(), 3);
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn writer_skips_the_same_session_and_finishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths {
+            root: dir.path().to_path_buf(),
+        };
+        let file = dir.path().join(FILE);
+        let mut writer = Writer::default();
+        let mut session = Session::default();
+        writer.save(&session, &paths).unwrap();
+        writer.finish(&paths);
+        assert!(file.is_file());
+        // Та же сессия на диск не пишется, другая — пишется.
+        std::fs::remove_file(&file).unwrap();
+        writer.save(&session, &paths).unwrap();
+        writer.finish(&paths);
+        assert!(!file.exists());
+        session.active = 1;
+        writer.save(&session, &paths).unwrap();
+        writer.finish(&paths);
+        assert!(file.is_file());
     }
 
     #[test]
