@@ -39,10 +39,11 @@ try {
   Start-Sleep 15
   $r = Rect $app
   [void](Shot $r "$Out\1-settings.png")
-  $n = Press $app 'Перенести'; Need ($n -eq 2) "есть перенос закладок и перенос входов (кнопок: $n)"
+  # Кнопок закладок столько, сколько браузеров на машине; ещё одна — входы из Firefox.
+  $n = Press $app 'Перенести'; Need ($n -ge 2) "есть перенос закладок и перенос входов (кнопок: $n)"
   Start-Sleep 1
   [void](Shot $r "$Out\2-ask.png")
-  $n = Press $app 'Перенести'; Need ($n -eq 3) "Bastion сначала переспрашивает (кнопок: $n)"
+  $ask = Press $app 'Перенести'; Need ($ask -eq $n + 1) "Bastion сначала переспрашивает (кнопок: $ask)"
   Start-Sleep 10
   [void](Shot $r "$Out\3-done.png")
   & $exe 'http://news.localhost:8000/check'
