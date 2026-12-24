@@ -4,14 +4,14 @@
 //! («Просыпается…»), а страница появляется, когда в ней есть что показать
 //! (см. `tabs::waking`).
 
-use std::{thread, time::Instant};
+use std::{sync::Arc, thread, time::Duration};
 
 use super::App;
 use crate::{
     events::UserEvent,
     tabs::{
         TabId, script,
-        waking::{self, Event, LIMIT, STEP},
+        waking::{self, Event, LIMIT, Waking},
         webview as tab_webview,
     },
 };
@@ -23,7 +23,9 @@ impl App {
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
         };
-        tab.waking = Some(Instant::now());
+        let waking = Waking::begin();
+        let alive = Arc::downgrade(&waking.alive);
+        tab.waking = Some(waking);
         if let Some(webview) = &tab.webview {
             tab_webview::set_behind(webview, true);
             // Фокус — как у открытой страницы: адресная строка не остаётся
@@ -36,16 +38,21 @@ impl App {
         self.apply_layout();
         let events = self.events.clone();
         thread::spawn(move || {
-            let mut waited = STEP;
-            while waited <= LIMIT {
-                thread::sleep(STEP);
+            let mut waited = Duration::ZERO;
+            while waited < LIMIT {
+                let step = waking::step(waited);
+                thread::sleep(step);
+                waited += step;
+                // Вкладка уже проснулась, закрыта или усыплена.
+                if alive.strong_count() == 0 {
+                    return;
+                }
                 if events
                     .send_event(UserEvent::Waking(id, Event::Check))
                     .is_err()
                 {
                     return;
                 }
-                waited += STEP;
             }
         });
     }
@@ -69,19 +76,20 @@ impl App {
     }
 
     pub(super) fn on_waking(&mut self, id: TabId, event: Event) {
-        let Some(tab) = self.tabs.get(id).filter(|t| t.is_waking()) else {
+        let Some(tab) = self.tabs.get_mut(id).filter(|t| t.is_waking()) else {
+            return;
+        };
+        let (Some(waking), Some(webview)) = (&mut tab.waking, &tab.webview) else {
             return;
         };
         match event {
-            Event::Check if tab.waking.is_some_and(|at| at.elapsed() >= LIMIT) => {
-                self.end_waking(id);
-            }
+            Event::Check if waking.too_long() => self.end_waking(id),
             Event::Check => {
-                let Some(webview) = &tab.webview else {
+                if !waking.ask() {
                     return;
-                };
+                }
                 let events = self.events.clone();
-                // Каждые 250 мс: с жестом (`evaluate_script`) просыпающаяся страница
+                // Вопросы частые: с жестом (`evaluate_script`) просыпающаяся страница
                 // всё это время считалась бы «кликнутой» (см. `tabs::script`).
                 script::ask(webview, waking::PROBE, move |raw| {
                     let ready = waking::parse(&raw);
@@ -89,7 +97,7 @@ impl App {
                 });
             }
             Event::Probed(true) => self.end_waking(id),
-            Event::Probed(false) => {}
+            Event::Probed(false) => waking.may_ask(),
         }
     }
 }
