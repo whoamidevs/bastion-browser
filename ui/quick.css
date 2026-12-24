@@ -1,0 +1,32 @@
+/* Быстрый поиск по всему (ui/quick.js). Окошко лежит в вырезе страницы: само не сдвигается
+   и не просвечивает — под ним в вырезе фон интерфейса. Появляется только содержимое. */
+.qs{position:fixed;z-index:30;display:none;flex-direction:column;overflow:hidden;background:radial-gradient(90% 130px at 50% 0,color-mix(in oklab,var(--acc) 13%,transparent),transparent),var(--s1);color:var(--t1);border-radius:calc(var(--r) + 6px);box-shadow:var(--shadow)}
+.qs.on{display:flex}
+/* Рамка поверх содержимого: на светлой странице край окошка без неё теряется. */
+.qs::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--acc) 34%,var(--s3));pointer-events:none}
+.qs-top{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px 0 18px;flex:none;border-bottom:1px solid var(--line)}
+.qs-top .i{width:20px;height:20px;color:var(--acc)}
+.qs-in{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;font-size:calc(var(--fs) + 4.5px);color:var(--t1);caret-color:var(--acc);user-select:text}
+.qs-in::placeholder{color:var(--t3)}
+.qs kbd{display:inline-grid;place-items:center;min-width:20px;height:19px;padding:0 5px;border-radius:5px;background:var(--s2);color:var(--t2);font:inherit;font-size:calc(var(--fs) - 2px);line-height:1}
+.qs-list{position:relative;padding:4px 8px 8px;overflow-y:auto;max-height:var(--qs-max,440px);scroll-padding:8px}
+.qs-h{padding:10px 10px 4px;color:var(--t3);font-size:calc(var(--fs) - 1.5px);font-weight:600}
+.qs-row{position:relative;display:flex;align-items:center;gap:11px;height:36px;padding:0 10px;color:var(--t1);min-width:0;white-space:nowrap}
+.qs-hl{position:absolute;left:8px;right:8px;top:0;border-radius:calc(var(--r)*.8);background:color-mix(in oklab,var(--acc) 17%,var(--s2));transition:transform var(--d1) var(--e)}
+.qs-row .fav,.qs-ic{width:18px;height:18px;flex:none}
+.qs-ic{display:grid;place-items:center;color:var(--t2)}
+.qs-row.on .qs-ic{color:var(--acc)}
+.qs-t{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.qs-s{flex:1 1 0;min-width:60px;overflow:hidden;text-overflow:ellipsis;color:var(--t3);font-size:calc(var(--fs) - 1px)}
+.qs-row.on .qs-s{color:var(--t2)}
+.qs-tag{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;padding:2px 8px;border-radius:999px;background:var(--s2);color:var(--t2);font-size:calc(var(--fs) - 2px)}
+.qs-row.on .qs-tag{background:var(--s1)}
+.qs mark{background:none;color:inherit;font-weight:700;text-decoration:underline;text-decoration-color:var(--acc);text-decoration-thickness:2px;text-underline-offset:3px}
+.qs-foot{display:flex;gap:16px;padding:9px 18px;flex:none;border-top:1px solid var(--line);color:var(--t3);font-size:calc(var(--fs) - 1.5px)}
+.qs-foot span{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.qs.anim .qs-top,.qs.anim .qs-foot{animation:fade var(--d2) var(--e) both}
+.qs.anim .qs-h,.qs.anim .qs-row{animation:rise var(--d2) var(--e) both}
+.qs.anim .qs-list>:nth-child(n+5){animation-delay:calc(30ms*var(--k))}
+.qs.anim .qs-list>:nth-child(n+9){animation-delay:calc(60ms*var(--k))}
+.qs.anim .qs-list>:nth-child(n+13){animation-delay:calc(90ms*var(--k))}
+@media (max-width:560px){.qs-foot span:last-child{display:none}}
