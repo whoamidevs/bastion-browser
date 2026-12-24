@@ -85,23 +85,32 @@ impl Engine {
         }
     }
 
-    /// Страница результатов этой системы: домен и путь.
-    fn owns(self, host: &str, path: &str) -> bool {
+    /// Домен этой системы. Путь проверяет [`Engine::owns`].
+    fn on_host(self, host: &str) -> bool {
         let host = host.strip_prefix("www.").unwrap_or(host);
-        let search = path.trim_end_matches('/') == "/search";
         match self {
             Engine::DuckDuckGo => domain(host, "duckduckgo.com"),
-            Engine::Google => brand(host, "google") && search,
-            Engine::Yandex => (brand(host, "yandex") || host == "ya.ru") && search,
-            Engine::Bing => domain(host, "bing.com") && search,
-            Engine::Brave => host == "search.brave.com" && search,
-            Engine::Startpage => {
-                domain(host, "startpage.com")
-                    && (search || matches!(path, "/sp/search" | "/do/search" | "/do/dsearch"))
-            }
-            Engine::Ecosia => domain(host, "ecosia.org") && search,
+            Engine::Google => brand(host, "google"),
+            Engine::Yandex => brand(host, "yandex") || host == "ya.ru",
+            Engine::Bing => domain(host, "bing.com"),
+            Engine::Brave => host == "search.brave.com",
+            Engine::Startpage => domain(host, "startpage.com"),
+            Engine::Ecosia => domain(host, "ecosia.org"),
             Engine::Custom => false,
         }
+    }
+
+    /// Страница результатов этой системы: домен и путь.
+    fn owns(self, host: &str, path: &str) -> bool {
+        let search = path.trim_end_matches('/') == "/search";
+        self.on_host(host)
+            && match self {
+                Engine::DuckDuckGo => true,
+                Engine::Startpage => {
+                    search || matches!(path, "/sp/search" | "/do/search" | "/do/dsearch")
+                }
+                _ => search,
+            }
     }
 }
 
@@ -167,6 +176,11 @@ fn brand(host: &str, name: &str) -> bool {
 fn clean(q: &str) -> Option<String> {
     let q = q.trim();
     (!q.is_empty()).then(|| q.to_string())
+}
+
+/// Домен одной из поисковых систем. Быстрая проверка перед [`search_query`].
+pub fn is_search_host(host: &str) -> bool {
+    Engine::BUILT_IN.into_iter().any(|e| e.on_host(host))
 }
 
 /// Запрос со страницы результатов любой поддерживаемой системы или своего адреса
