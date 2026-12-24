@@ -91,6 +91,14 @@ for ($i = 0; $i -lt 10; $i++) {
 }
 Need (-not $leaks) "после обрыва мимо Tor ничего не пошло ($($leaks | Sort-Object -Unique))"
 [void](Shot $r "$Out\3-broken.png")
+# Tor перезапускается сам, и порт управления снова пускает Bastion: следующий обрыв он заметит.
+for ($i = 0; $i -lt 60; $i++) {
+  if (([regex]::Matches((Log), 'готово на 100%')).Count -ge 2) { break }
+  Start-Sleep 2
+}
+Start-Sleep 5
+$after = (Log) -split 'не подключился: Tor остановился'
+Need ($after.Count -eq 2 -and $after[-1] -match 'готово на 100%' -and $after[-1] -notmatch 'больше не видно') 'после обрыва Tor поднялся и цепочка под присмотром'
 Write-Host '--- журнал Tor'
 (Log) -split "`n" | Where-Object { $_ -match 'tor:' } | Select-Object -Last 40 | Write-Host
 Stop-Process -Id $app.Id -Force

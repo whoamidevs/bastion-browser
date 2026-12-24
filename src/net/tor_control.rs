@@ -210,12 +210,15 @@ impl Control {
     }
 }
 
+/// Пароль порта управления: новый при каждом запуске `tor`.
+pub const COOKIE: &str = "control_auth_cookie";
+
 /// Готовые цепочки вкладок: пароль → номер. Страницы идут по самой новой.
 type Known = HashMap<String, String>;
 
 /// Следит за цепочками, пока жив `tor`. Звать в своём потоке.
 pub fn watch(addr: SocketAddr, data: &Path, notify: &dyn Fn(Change)) -> std::io::Result<()> {
-    let file = data.join("control_auth_cookie");
+    let file = data.join(COOKIE);
     let mut cookie = std::fs::read(&file);
     for _ in 0..20 {
         if cookie.is_ok() {
@@ -310,7 +313,7 @@ mod tests {
     #[test]
     fn follows_a_chain_until_it_breaks() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("control_auth_cookie"), [0xab; 32]).unwrap();
+        std::fs::write(dir.path().join(COOKIE), [0xab; 32]).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let server = thread::spawn(move || {

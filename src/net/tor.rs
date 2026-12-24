@@ -518,6 +518,8 @@ impl Run {
     ) -> Result<(), String> {
         note(&format!("подключаюсь, путь: {}", way.key()));
         self.say(Status::Connecting { way, percent: 0 });
+        // `tor` открывает порт управления раньше, чем пишет новый пароль: со старым не пустит.
+        let _ = fs::remove_file(self.dir.join("data").join(tor_control::COOKIE));
         let data = relative(home, &self.dir.join("data"));
         let mut cmd = Command::new(home.join(TOR));
         cmd.current_dir(home)
@@ -571,8 +573,10 @@ impl Run {
     }
 
     /// Следит за цепочкой, пока жив этот `tor`: с ним закроется и порт управления.
-    fn watch(&self, addr: SocketAddr) {
+    /// Перестал видеть её раньше — ставит `blind`.
+    fn watch(&self, addr: SocketAddr, blind: &Arc<AtomicBool>) {
         let (data, notify) = (self.dir.join("data"), Arc::clone(&self.notify));
+        let lost = Arc::clone(blind);
         let spawned = thread::Builder::new()
             .name("bastion-tor-chain".into())
             .spawn(move || {
@@ -580,9 +584,11 @@ impl Run {
                 if let Err(err) = tor_control::watch(addr, &data, &tell) {
                     note(&format!("цепочку больше не видно: {err}"));
                 }
+                lost.store(true, Ordering::SeqCst);
             });
         if let Err(err) = spawned {
             note(&format!("цепочку не показать: {err}"));
+            blind.store(true, Ordering::SeqCst);
         }
     }
 
@@ -590,13 +596,14 @@ impl Run {
         let (mut socks, mut percent, mut up) = (None, 0u8, false);
         let mut problem = None;
         let mut control = None;
+        let blind = Arc::new(AtomicBool::new(false));
         let mut moved = Instant::now();
         loop {
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(Said::Socks(addr)) => socks = Some(addr),
                 Ok(Said::Control(addr)) if control.is_none() => {
                     control = Some(addr);
-                    self.watch(addr);
+                    self.watch(addr, &blind);
                 }
                 Ok(Said::Control(_)) => {}
                 Ok(Said::Percent(now)) if now > percent => {
@@ -624,6 +631,14 @@ impl Run {
             }
             if self.stopped() {
                 return Ok(());
+            }
+            // Обрыв остался бы незамеченным: такой `tor` закрываем и запускаем заново.
+            if blind.load(Ordering::SeqCst) {
+                return if up {
+                    Ok(())
+                } else {
+                    Err("Не видно цепочку Tor".into())
+                };
             }
             if !up
                 && percent == 100
@@ -787,6 +802,50 @@ mod tests {
         assert!(proc.exists());
         drop(sidecar);
         assert!(!proc.exists(), "tor остановлен вместе с Bastion");
+    }
+
+    /// Порт управления не пускает: обрыв не заметить, поэтому такой `tor` закрывается.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn tor_without_a_visible_chain_is_stopped() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (home, root) = (dir.path().join("home"), dir.path().join("profile"));
+        fs::create_dir_all(&home).unwrap();
+        // Пароль от прошлого запуска не должен дожить до нового.
+        let cookie = root.join("tor/data").join(tor_control::COOKIE);
+        fs::create_dir_all(cookie.parent().unwrap()).unwrap();
+        fs::write(&cookie, "old").unwrap();
+        // Порт, на котором никто не отвечает.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let tor = home.join("tor");
+        fs::write(
+            &tor,
+            format!(
+                "#!/bin/sh\ncat > /dev/null\ntest -e '{0}' && exit 1\nprintf new > '{0}'\n\
+                 echo '1 [notice] Opened Socks listener connection (ready) on 127.0.0.1:4242'\n\
+                 echo '1 [notice] Bootstrapped 100% (done): Done'\nsleep 1\n\
+                 echo '1 [notice] Opened Control listener connection (ready) on {closed}'\n\
+                 exec sleep 60\n",
+                cookie.display()
+            ),
+        )
+        .unwrap();
+        fs::set_permissions(&tor, fs::Permissions::from_mode(0o755)).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let _sidecar = Sidecar::start_in(Some(home), &root, Mode::Direct, vec![], move |s| {
+            if let Event::Status(s) = s {
+                let _ = tx.send(s);
+            }
+        })
+        .unwrap();
+        let next = || rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(matches!(next(), Status::Connecting { .. }));
+        assert!(matches!(next(), Status::Up { .. }));
+        assert!(matches!(next(), Status::Down { .. }));
     }
 
     /// Настоящий `tor` принимает наши настройки (без сети: `--verify-config`).
