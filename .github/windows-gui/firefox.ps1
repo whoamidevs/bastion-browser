@@ -60,6 +60,7 @@ try {
   Stop-Process -Id $app.Id, $web.Id -Force -ErrorAction SilentlyContinue
 }
 Passed
-Get-Content "$Out\profile\bastion.log" -Tail 20
+# В отладочной сборке журнал идёт в консоль, файла может не быть.
+Get-Content "$Out\profile\bastion.log" -Tail 20 -ErrorAction SilentlyContinue
 Remove-Item "$Out\profile" -Recurse -Force -ErrorAction SilentlyContinue
 if ($script:failed) { exit 1 }
