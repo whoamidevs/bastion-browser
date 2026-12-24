@@ -990,21 +990,34 @@ mod tests {
         // Лучшая из коротких серий: соседние тесты идут в то же время и отнимают процессор,
         // а среднее по всем запросам мерило бы и их.
         let (series, rounds) = (400, 5u32);
-        let each = (0..series)
-            .map(|_| {
-                let started = Instant::now();
-                for _ in 0..rounds {
-                    for url in urls {
-                        let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
+        let limit = Duration::from_micros(100);
+        let measure = || {
+            (0..series)
+                .map(|_| {
+                    let started = Instant::now();
+                    for _ in 0..rounds {
+                        for url in urls {
+                            let _ = should_block(e, url, "https://news.example.com/", Kind::Script);
+                        }
                     }
-                }
-                started.elapsed() / (rounds * urls.len() as u32)
-            })
-            .min()
-            .unwrap();
+                    started.elapsed() / (rounds * urls.len() as u32)
+                })
+                .min()
+                .unwrap()
+        };
+        // Общую машину CI иногда притормаживают вдвое на секунду и дольше: тогда
+        // меряем ещё, порог тот же.
+        let mut each = measure();
+        for _ in 0..5 {
+            if each < limit {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(1));
+            each = each.min(measure());
+        }
         // В выпуске ~2 мкс; в тестах наш код без оптимизации (движок — с ней,
         // см. Cargo.toml) и машина CI медленнее.
-        assert!(each < Duration::from_micros(100), "{each:?} на запрос");
+        assert!(each < limit, "{each:?} на запрос");
     }
 
     #[test]

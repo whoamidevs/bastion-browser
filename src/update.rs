@@ -46,7 +46,7 @@ pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhic
 
 const REPO: &str = "https://github.com/whoamidevs/bastion-browser";
 #[cfg_attr(not(windows), allow(dead_code))]
-const ASSET: &str = "Bastion-windows-x64.exe";
+const ASSET: &str = crate::edition::UPDATE_ASSET;
 #[cfg_attr(not(windows), allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
@@ -182,7 +182,7 @@ impl How {
 
     /// Бета-версии есть только для Windows и Arch (пакет `bastion-browser-bin`).
     fn has_beta(self) -> bool {
-        matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
+        !crate::edition::TOR && matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
     }
 
     /// `beta` — предлагаем бета-версию: на Arch её ставит install.sh --beta <ключ>.
@@ -655,6 +655,7 @@ pub(crate) fn curl() -> Command {
         // Только HTTPS, в том числе после перенаправлений на хранилище файлов.
         cmd.args(["--proto", "=https", "--proto-redir", "=https"]);
     }
+    crate::net::guard_curl(&mut cmd);
     cmd
 }
 
@@ -1017,6 +1018,10 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
     use std::fs;
 
+    if crate::edition::TOR {
+        return run_installer(part, sha256);
+    }
+
     let exe = std::env::current_exe().context("не найден путь к bastion.exe")?;
     let old = old_path(&exe);
     let _ = fs::remove_file(&old);
@@ -1054,6 +1059,28 @@ fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
         undo();
         return Err(err).context("не удалось запустить новую версию");
     }
+    Ok(())
+}
+
+/// Bastion Tor обновляется своим установщиком: вместе с браузером меняется и сам Tor.
+/// Тот ждёт, пока Bastion Tor закроется, ставит файлы и запускает его снова
+/// (`/RELAUNCH=1`, packaging/windows/bastion.iss).
+#[cfg(windows)]
+fn run_installer(part: &Path, sha256: &str) -> Result<()> {
+    // Не `.exe`: CreateProcess запускает файл с любым расширением, а уберёт его `cleanup`.
+    crate::system::strip_web_mark(part);
+    let mut file = open_locked(part).context("не удалось открыть установщик")?;
+    check(&mut file, sha256)?;
+    Command::new(part)
+        .args([
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/RELAUNCH=1",
+        ])
+        .spawn()
+        .context("не удалось запустить установщик")?;
+    drop(file);
     Ok(())
 }
 
@@ -1250,6 +1277,8 @@ mod tests {
         assert_eq!(beta_version(""), None);
     }
 
+    // У Bastion Tor бета-версий нет.
+    #[cfg(not(feature = "tor"))]
     #[test]
     fn beta_only_where_builds_exist() {
         assert!(How::InPlace.has_beta() && How::Aur.has_beta() && How::Pacman.has_beta());
@@ -1264,6 +1293,8 @@ mod tests {
         assert_eq!(How::InPlace.command(false, true), "");
     }
 
+    // У Bastion Tor бета-версий нет.
+    #[cfg(not(feature = "tor"))]
     #[test]
     fn switching_channel_drops_stale_answer() {
         let mut up = Updater::new();
@@ -1286,6 +1317,8 @@ mod tests {
         assert!(!apt.beta);
     }
 
+    // У Bastion Tor бета-версий нет.
+    #[cfg(not(feature = "tor"))]
     #[test]
     fn approval_unblocks_arch_after_rollback_was_offered() {
         for how in [How::Aur, How::Pacman] {
@@ -1302,6 +1335,8 @@ mod tests {
 
     /// Windows: откат не удался (нет связи), а заявку тем временем одобрили — откат
     /// снят, и найденную бету предлагают, а не выбрасывают.
+    // У Bastion Tor бета-версий нет.
+    #[cfg(not(feature = "tor"))]
     #[test]
     fn approval_cancels_a_failed_rollback_on_windows() {
         let mut up = Updater::new();
@@ -1360,13 +1395,13 @@ mod tests {
     fn finds_checksum() {
         let hash = "a".repeat(64);
         let sums = format!(
-            "{}  bastion_amd64.deb\n{hash}  Bastion-windows-x64.exe\n{}  Bastion-windows-x64.zip\n",
+            "{}  bastion_amd64.deb\n{hash}  {ASSET}\n{}  Bastion-windows-x64.zip\n",
             "b".repeat(64),
             "c".repeat(64)
         );
         assert_eq!(checksum_for(&sums, ASSET), Some(hash.clone()));
         assert_eq!(checksum_for(&format!("{hash} *{ASSET}"), ASSET), Some(hash));
-        assert_eq!(checksum_for("zzz  Bastion-windows-x64.exe", ASSET), None);
+        assert_eq!(checksum_for(&format!("zzz  {ASSET}"), ASSET), None);
         assert_eq!(checksum_for("", ASSET), None);
     }
 

@@ -36,6 +36,11 @@ pub enum Route {
     Direct,
     Socks5(Upstream),
     Http(Upstream),
+    /// SOCKS5 самого Tor (Bastion Tor): ответа ждём дольше — цепочка строится секунды,
+    /// а до сайта .onion бывает и полминуты.
+    Tor(Upstream),
+    /// Дороги ещё нет: держим соединение, пока не появится (Tor подключается).
+    Hold,
 }
 
 /// Прокси, через который идут соединения. Хост IPv6 — без квадратных скобок.
@@ -82,6 +87,14 @@ mod reply {
 
 /// Сколько ждать рукопожатия движка и ответа прокси.
 const HANDSHAKE: Duration = Duration::from_secs(15);
+/// То же через Tor: сам он сдаётся через две минуты.
+const HANDSHAKE_TOR: Duration = Duration::from_secs(125);
+/// Сколько держать соединение без дороги.
+const HOLD: Duration = if cfg!(test) {
+    Duration::from_secs(2)
+} else {
+    Duration::from_secs(180)
+};
 /// Сколько ждать соединения с последним из адресов.
 const CONNECT: Duration = Duration::from_secs(10);
 /// Попытка на каждый адрес, кроме последнего: битый IPv6 не держит страницу 10 секунд.
@@ -224,8 +237,8 @@ impl Relay {
             .spawn(move || {
                 let (route, _, epoch) = shared.snapshot();
                 let upstream = match &route {
-                    Route::Direct => return,
-                    Route::Socks5(up) | Route::Http(up) => up,
+                    Route::Direct | Route::Hold => return,
+                    Route::Socks5(up) | Route::Http(up) | Route::Tor(up) => up,
                 };
                 let health = if dial(upstream).is_ok() {
                     Health::Up
@@ -342,10 +355,20 @@ fn serve(shared: &Shared, mut client: TcpStream) {
         }
     };
     let id = shared.next.fetch_add(1, Ordering::SeqCst);
+    let held = std::time::Instant::now();
     // Маршрут сменился, пока соединялись, — пробуем уже по новому.
     for _ in 0..3 {
-        let (route, bypass, epoch) = shared.snapshot();
-        let route = if route != Route::Direct && bypassed(&target, &bypass) {
+        let (route, bypass, epoch) = loop {
+            let now = shared.snapshot();
+            if now.0 != Route::Hold || held.elapsed() > HOLD || shared.closed.load(Ordering::SeqCst)
+            {
+                break now;
+            }
+            thread::sleep(Duration::from_millis(100));
+        };
+        // Мимо Tor не ходит ничего, что бы ни стояло в списке.
+        let through_tor = matches!(route, Route::Tor(_) | Route::Hold);
+        let route = if !through_tor && route != Route::Direct && bypassed(&target, &bypass) {
             Route::Direct
         } else {
             route
@@ -487,6 +510,14 @@ fn open(route: &Route, target: &Target) -> Result<(TcpStream, Vec<u8>), Fail> {
             socks5_connect(&mut s, target, up.auth.as_ref())?;
             Ok((s, Vec::new()))
         }
+        Route::Tor(up) => {
+            let mut s = dial(up).map_err(|_| Fail::Proxy)?;
+            s.set_read_timeout(Some(HANDSHAKE_TOR))
+                .map_err(|_| Fail::Proxy)?;
+            socks5_connect(&mut s, target, up.auth.as_ref())?;
+            Ok((s, Vec::new()))
+        }
+        Route::Hold => Err(Fail::Proxy),
         Route::Http(up) => {
             let mut s = dial(up).map_err(|_| Fail::Proxy)?;
             let early = http_connect(&mut s, target)?;
@@ -880,6 +911,39 @@ mod tests {
         assert!(roundtrip(&mut s));
         // Прокси не должен был участвовать.
         assert!(asked.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn tor_carries_even_bypassed_sites() {
+        let echo = echo();
+        let (proxy, asked) = fake_socks(echo);
+        let relay = Relay::start(Route::Tor(upstream(proxy)), |_| {}).unwrap();
+        relay.set_bypass(vec!["localhost".into()]);
+        let (_s, code) = connect(relay.addr(), "localhost", echo.port());
+        assert_eq!(code, reply::OK);
+        assert_eq!(
+            asked.recv_timeout(Duration::from_secs(5)).unwrap(),
+            (3, "localhost".to_string(), echo.port())
+        );
+    }
+
+    #[test]
+    fn hold_waits_for_a_route_and_never_goes_direct() {
+        let echo = echo();
+        let relay = Relay::start(Route::Hold, |_| {}).unwrap();
+        // Дорога так и не появилась — отказ, а не прямое соединение.
+        let (_s, code) = connect(relay.addr(), "127.0.0.1", echo.port());
+        assert_eq!(code, reply::FAILURE);
+        // Появилась, пока соединение ждало, — оно идёт по ней.
+        let (proxy, asked) = fake_socks(echo);
+        let addr = relay.addr();
+        let waiting = thread::spawn(move || connect(addr, "example.com", 443));
+        thread::sleep(Duration::from_millis(400));
+        assert!(asked.try_recv().is_err());
+        relay.set_route(Route::Tor(upstream(proxy)));
+        let (mut s, code) = waiting.join().unwrap();
+        assert_eq!(code, reply::OK);
+        assert!(roundtrip(&mut s));
     }
 
     #[test]

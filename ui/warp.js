@@ -5,6 +5,8 @@
 // «Настройки → WARP и прокси» — тогда им же WARP и включают снова. В первый раз —
 // окошко с условиями Cloudflare и «Включить»: Bastion скачает usque, зарегистрирует
 // WARP и один раз перезапустится. Правый клик — то же окошко: что сейчас с прокси.
+// В Bastion Tor (kind 'tor') тот же щит показывает подключение к Tor: выключить его нельзя,
+// в окошке — ход подключения и «Новая цепочка».
 // Состояние приходит из Rust (proxy), обратно — команды proxy и proxy_setup.
 // «Скопировать журнал WARP» — команда warp_log, текст приходит в ответ (warp_log).
 
@@ -15,23 +17,29 @@ function createWarp(ax) {
   const TERMS = 'https://www.cloudflare.com/application/terms/';
   const PRIVACY = 'https://www.cloudflare.com/application/privacypolicy/';
 
-  let V = { ready: false, on: false, state: 'absent', step: null, error: null, kind: 'warp', addr: '', env: false, supported: true };
+  let V = { ready: false, on: false, state: 'absent', step: null, error: null, kind: 'warp', addr: '', env: false, supported: true, way: '', percent: 0 };
 
   const custom = () => V.kind === 'custom';
-  const via = () => (custom() ? V.addr.replace(/^[a-z0-9]+:\/\//i, '') : 'Cloudflare WARP');
+  const tor = () => V.kind === 'tor';
+  const WAY = { direct: 'напрямую', snowflake: 'через Snowflake', obfs4: 'через мосты obfs4', custom: 'через ваши мосты' };
+  const via = () => (tor() ? 'Tor' : custom() ? V.addr.replace(/^[a-z0-9]+:\/\//i, '') : 'Cloudflare WARP');
 
   // ---------- кнопка ----------
   function renderBtn() {
     track();
     const s = V.state;
     const on = V.ready && V.on && s !== 'restart';
-    btn.hidden = !custom() && !V.on && !ax.btnKept();
+    btn.hidden = !tor() && !custom() && !V.on && !ax.btnKept();
     if (btn.hidden && cardOpen()) close();
     btn.classList.toggle('on', on);
     btn.classList.toggle('down', on && s === 'down');
     btn.classList.toggle('wait', s === 'installing' || s === 'restarting' || s === 'restart' || (on && s === 'connecting'));
     btn.setAttribute('aria-pressed', String(on));
-    btn.title = ({
+    btn.title = tor() ? ({
+      up: 'Tor подключён: сайты не видят ваш адрес',
+      connecting: `Подключаюсь к Tor: ${V.percent}%`,
+      down: 'Tor не подключается — страницы подождут',
+    }[s] || 'Tor') : ({
       absent: 'Прокси WARP: сайты увидят адрес Cloudflare, а не ваш. Нажмите, чтобы включить',
       unset: 'Свой прокси не задан — нажмите, чтобы открыть настройки',
       failed: 'WARP не поставился — нажмите, чтобы попробовать ещё раз',
@@ -57,7 +65,7 @@ function createWarp(ax) {
   }
 
   btn.addEventListener('click', () => {
-    if (V.ready && V.state !== 'restart') {
+    if (!tor() && V.ready && V.state !== 'restart') {
       // Выключают щитом — щит остаётся, чтобы им же включить WARP снова.
       if (V.on && !custom()) ax.keepBtn(true);
       // Сразу видно нажатие; настоящее состояние Rust пришлёт следом.
@@ -171,7 +179,26 @@ function createWarp(ax) {
     }, 1000);
   }
 
+  // ---------- Tor ----------
+  function fillTor() {
+    const s = V.state;
+    const title = s === 'up' ? 'Tor подключён' : s === 'down' ? 'Tor не подключается' : 'Подключаюсь к Tor…';
+    const sub = s === 'up' ? `Все страницы идут через Tor (${WAY[V.way] || 'напрямую'}): сайты не видят ваш адрес`
+      : s === 'down' ? 'Пробую снова сам. Если Tor блокирует провайдер, впишите свои мосты в настройках'
+      : `Иду ${WAY[V.way] || 'напрямую'}. Страницы откроются, как только Tor подключится`;
+    card.classList.toggle('bad', s === 'down');
+    card.classList.remove('busy');
+    card.innerHTML = `<div class="trp-head"><span class="trp-ic">${icon('net')}</span>
+        <span class="trp-t"><b>${title}</b><small>${ax.esc(sub)}</small></span></div>
+      ${s === 'connecting' ? `<div class="netc-bar" role="progressbar" aria-label="Подключение к Tor" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${V.percent}"><i style="width:${V.percent}%"></i></div>` : ''}
+      ${s === 'down' && V.error ? `<p class="netc-err">${ax.esc(V.error)}</p>` : ''}
+      ${s === 'up' ? `<button class="btn primary netc-go" data-net="circuit">Новая цепочка</button>
+        <p class="netc-fine">Сайты увидят другой адрес. Cookie и входы останутся.</p>` : ''}
+      <div class="pm-foot"><button class="lnk" data-net="log">${icon('copy')}Скопировать журнал</button><button class="lnk" data-net="settings">Настройки Tor</button></div>`;
+  }
+
   function fillCard() {
+    if (tor()) { fillTor(); return; }
     const s = V.state;
     const now = curStep();
     if (now && now !== 'cancel' && now !== stepKey) { stepKey = now; stepAt = performance.now(); }
@@ -256,6 +283,7 @@ function createWarp(ax) {
     const link = e.target.closest('[data-url]');
     if (link) { close(); ax.send({ cmd: 'new_tab', input: link.dataset.url }); return; }
     if (e.target.closest('[data-net=settings]')) { close(); ax.openSettings('proxy'); return; }
+    if (e.target.closest('[data-net=circuit]')) { close(); ax.send({ cmd: 'tor_circuit' }); return; }
     // Журнал собирает Rust (строки WARP и DPI-релея, без личного) — придёт warp_log.
     if (e.target.closest('[data-net=log]')) { ax.send({ cmd: 'warp_log' }); return; }
     if (e.target.closest('[data-net=cancel]')) {
@@ -297,8 +325,9 @@ function createWarp(ax) {
     const was = V.state;
     V = {
       ready: !!m.ready, on: !!m.on, state: String(m.state || 'absent'), step: m.step || null,
-      error: m.error || null, kind: m.kind === 'custom' ? 'custom' : 'warp', addr: String(m.addr || ''), env: !!m.env,
+      error: m.error || null, kind: ['custom', 'tor'].includes(m.kind) ? m.kind : 'warp', addr: String(m.addr || ''), env: !!m.env,
       supported: m.supported !== false,
+      way: m.way || '', percent: Math.min(100, Math.max(0, Number(m.percent) || 0)),
     };
     renderBtn();
     if (cardOpen() && !card.dataset.closing) refresh();
@@ -308,7 +337,7 @@ function createWarp(ax) {
 
   function onLog(m) {
     ax.copyText(String(m.text || ''));
-    ax.toast('Журнал WARP скопирован');
+    ax.toast(tor() ? 'Журнал Tor скопирован' : 'Журнал WARP скопирован');
   }
 
   renderBtn();

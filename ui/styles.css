@@ -895,6 +895,8 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .netc-list span{display:flex;align-items:flex-start;gap:9px;line-height:1.35}
 .netc-list .i{width:15px;height:15px;flex:none;margin-top:1px;color:var(--t3)}
 .netc.bad .trp-ic{background:color-mix(in oklab,#e5484d 16%,transparent);color:#e5484d}
+.netc-bar{height:4px;margin:12px 8px 6px;border-radius:2px;background:var(--s3);overflow:hidden}
+.netc-bar i{display:block;height:100%;border-radius:2px;background:var(--acc);transition:width var(--d2)}
 .netc-text{margin:10px 8px 0;color:var(--t2);line-height:1.45}
 .netc-go{display:flex;justify-content:center;width:calc(100% - 16px);margin:12px 8px 0}
 .netc-fine{margin:8px 8px 2px;color:var(--t3);font-size:calc(var(--fs) - 1.5px);line-height:1.4}

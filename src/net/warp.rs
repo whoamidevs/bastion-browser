@@ -637,7 +637,7 @@ fn wait_child(
 }
 
 /// Без окна консоли (Windows) и с сигналом при смерти запустившего потока (Linux).
-fn hide_and_tie(cmd: &mut Command) {
+pub(super) fn hide_and_tie(cmd: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -1577,7 +1577,7 @@ fn command(root: &Path) -> Command {
 /// Windows: процесс попадает в задание, которое система закрывает вместе с Bastion
 /// (даже после вылета), — и `usque` уходит с ним.
 #[cfg(windows)]
-fn tie_to_bastion(child: &Child) {
+pub(super) fn tie_to_bastion(child: &Child) {
     use std::{os::windows::io::AsRawHandle, sync::OnceLock};
 
     use windows::Win32::{
@@ -1618,7 +1618,7 @@ fn tie_to_bastion(child: &Child) {
 }
 
 #[cfg(not(windows))]
-fn tie_to_bastion(_child: &Child) {}
+pub(super) fn tie_to_bastion(_child: &Child) {}
 
 // ---------- журнал ----------
 

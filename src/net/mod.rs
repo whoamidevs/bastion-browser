@@ -21,6 +21,7 @@ pub mod address;
 pub mod dpi;
 mod peer;
 pub mod relay;
+pub mod tor;
 pub mod warp;
 
 use std::{
@@ -30,6 +31,7 @@ use std::{
         Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -39,7 +41,7 @@ pub use relay::Health;
 use relay::{Relay, Route, Upstream};
 pub use warp::{Step, Tunnel};
 
-use crate::events::UserEvent;
+use crate::{edition, events::UserEvent};
 
 /// Адрес релея, с которым запущен движок; `None` — движок ходит напрямую.
 /// Задаётся один раз, до первого webview: у всех webview профиля он обязан
@@ -64,6 +66,19 @@ pub fn route_curl(cmd: &mut std::process::Command) {
     }
 }
 
+/// Bastion Tor: все запросы самого Bastion (подсказки, перевод, списки фильтров,
+/// обновления) — через Tor, как и вкладки. Звать там, где создаётся curl. До запуска
+/// релея сюда приходит только установка WebView2, без которого окна не будет вовсе.
+pub fn guard_curl(cmd: &mut std::process::Command) {
+    if edition::TOR {
+        route_curl(cmd);
+    }
+}
+
+/// Порт, который никто не слушает: соединение не откроется вовсе. Для Bastion Tor,
+/// когда релей не поднялся: движок без `--proxy-server` пошёл бы напрямую.
+const NOWHERE: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 9);
+
 /// Мимо прокси: сам компьютер и локальные сети (как в WARP), включая CGNAT
 /// (Tailscale). Chromium и GLib понимают одинаковую запись.
 const BYPASS: &[&str] = &[
@@ -81,10 +96,32 @@ const BYPASS: &[&str] = &[
     "fe80::/10",
 ];
 
+/// В Bastion Tor мимо идёт только сам компьютер: сайт не должен узнать о домашней сети,
+/// а имя вроде `router` — уйти в системный DNS.
+const BYPASS_TOR: &[&str] = &["localhost", "*.localhost", "127.0.0.0/8", "::1"];
+
+/// Что ещё нужно движку, чтобы ничего не ушло мимо Tor:
+/// - имена сайтов не разрешает сам, даже заранее: их спрашивает Tor;
+/// - WebRTC не шлёт UDP в обход прокси (а сам `RTCPeerConnection` убирает [`NO_WEBRTC`]);
+/// - QUIC — это UDP, Tor его не носит.
+const TOR_ARGS: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE localhost , EXCLUDE *.localhost , EXCLUDE 127.0.0.1\" \
+     --force-webrtc-ip-handling-policy=disable_non_proxied_udp \
+     --webrtc-ip-handling-policy=disable_non_proxied_udp --disable-quic";
+
+/// Bastion Tor: страницам не достаётся WebRTC — он узнаёт настоящий адрес компьютера.
+pub const NO_WEBRTC: &str = "for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', \
+     'RTCDataChannel', 'RTCIceTransport']) { try { delete window[k]; } catch {} }";
+
 /// Аргументы WebView2 для прокси движка: релей и обход локальной сети.
 /// `<local>` — имена без точки (`router`, `nas`).
 pub fn browser_args() -> Option<String> {
     let relay = engine_proxy()?;
+    if edition::TOR {
+        return Some(format!(
+            "--proxy-server=socks5://{relay} --proxy-bypass-list={} {TOR_ARGS}",
+            BYPASS_TOR.join(";")
+        ));
+    }
     Some(format!(
         "--proxy-server=socks5://{relay} --proxy-bypass-list=<local>;{}",
         BYPASS.join(";")
@@ -107,7 +144,10 @@ pub fn apply_to(webview: &wry::WebView) {
         return;
     };
     if let Some(manager) = context.website_data_manager() {
-        let mut settings = NetworkProxySettings::new(Some(uri.as_str()), BYPASS);
+        let mut settings = NetworkProxySettings::new(
+            Some(uri.as_str()),
+            if edition::TOR { BYPASS_TOR } else { BYPASS },
+        );
         manager.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut settings));
     }
 }
@@ -121,6 +161,11 @@ pub enum WarpEvent {
     Tunnel {
         run: u64,
         tunnel: Tunnel,
+    },
+    /// Bastion Tor: что с Tor запуска `run`.
+    Tor {
+        run: u64,
+        status: tor::Status,
     },
 }
 
@@ -145,6 +190,9 @@ pub struct Choice {
     pub ipv6: bool,
     /// Домены, которые идут напрямую, мимо прокси.
     pub bypass: Vec<String>,
+    /// Bastion Tor: как подключаться к Tor и свои мосты.
+    pub tor: tor::Mode,
+    pub tor_bridges: String,
 }
 
 /// Откуда прокси.
@@ -155,6 +203,8 @@ enum Source {
     Unset,
     /// Свой WARP.
     Warp,
+    /// Bastion Tor: только Tor, всегда включён.
+    Tor,
     /// Свой прокси: из настроек или из `BASTION_PROXY` (`env`, на этот запуск).
     Custom {
         addr: String,
@@ -166,7 +216,7 @@ enum Source {
 impl Source {
     /// Нужен ли движку релей.
     fn relayed(&self) -> bool {
-        matches!(self, Self::Warp | Self::Custom { .. })
+        matches!(self, Self::Warp | Self::Tor | Self::Custom { .. })
     }
 }
 
@@ -210,7 +260,18 @@ pub enum After {
     Restart,
     /// Туннель отвалился, хотя работал.
     Lost,
+    /// Tor подключился. `waited` — так долго, что открытые страницы успели сдаться.
+    TorUp {
+        waited: bool,
+    },
 }
+
+const STARTING_TOR: tor::Status = tor::Status::Connecting {
+    way: tor::Way::Direct,
+    percent: 0,
+};
+/// Столько движок ждёт ответа прокси; дольше — показывает ошибку вместо страницы.
+const PAGE_PATIENCE: Duration = Duration::from_secs(25);
 
 /// Прокси вкладок: откуда он, включён ли, релей движка и запущенный WARP.
 pub struct TabProxy {
@@ -230,6 +291,13 @@ pub struct TabProxy {
     restarting: bool,
     /// IPv6 внутри туннеля WARP.
     ipv6: bool,
+    tor: Option<tor::Sidecar>,
+    tor_choice: (tor::Mode, String),
+    tor_status: tor::Status,
+    /// Пароль SOCKS5 у Tor: новый — новая цепочка.
+    circuit: String,
+    /// С какого времени Tor подключается.
+    since: Instant,
 }
 
 /// Состояние для кнопки и её окошка.
@@ -245,7 +313,7 @@ pub struct View<'a> {
     pub step: Option<&'static str>,
     /// Что пошло не так при установке.
     pub error: Option<&'a str>,
-    /// `warp` или `custom`.
+    /// `warp`, `custom` или `tor`.
     pub kind: &'static str,
     /// Адрес своего прокси.
     pub addr: &'a str,
@@ -253,6 +321,9 @@ pub struct View<'a> {
     pub env: bool,
     /// Под эту систему есть WARP.
     pub supported: bool,
+    /// Bastion Tor: путь (`direct`, `snowflake`, `obfs4`, `custom`) и готовность в процентах.
+    pub way: Option<tor::Way>,
+    pub percent: u8,
 }
 
 fn send(events: &EventLoopProxy<UserEvent>, event: WarpEvent) {
@@ -269,6 +340,7 @@ impl TabProxy {
     ) -> Self {
         let env = std::env::var("BASTION_PROXY")
             .ok()
+            .filter(|_| !edition::TOR)
             .map(|raw| raw.trim().to_string())
             .filter(|raw| !raw.is_empty())
             .and_then(|raw| match address::parse(&raw) {
@@ -286,7 +358,7 @@ impl TabProxy {
             Some(env) => (env, true),
             None => {
                 let source = Self::source_for(root, choice);
-                let on = saved_on && source.relayed();
+                let on = edition::TOR || (saved_on && source.relayed());
                 (source, on)
             }
         };
@@ -296,7 +368,12 @@ impl TabProxy {
                 let events = events.lock().unwrap_or_else(PoisonError::into_inner);
                 let _ = events.send_event(UserEvent::Proxy(health));
             };
-            match Relay::start(Route::Direct, notify) {
+            let first = if edition::TOR {
+                Route::Hold
+            } else {
+                Route::Direct
+            };
+            match Relay::start(first, notify) {
                 Ok(relay) => {
                     relay.set_bypass(choice.bypass.clone());
                     Some(relay)
@@ -309,7 +386,10 @@ impl TabProxy {
         } else {
             None
         };
-        let _ = ENGINE.set(relay.as_ref().map(Relay::addr));
+        let _ = ENGINE.set(match &relay {
+            Some(relay) => Some(relay.addr()),
+            None => edition::TOR.then_some(NOWHERE),
+        });
         let mut proxy = Self {
             root: root.to_path_buf(),
             events: events.clone(),
@@ -323,12 +403,20 @@ impl TabProxy {
             cancel: Arc::new(AtomicBool::new(false)),
             restarting: false,
             ipv6: choice.ipv6,
+            tor: None,
+            tor_choice: (choice.tor, choice.tor_bridges.clone()),
+            tor_status: STARTING_TOR,
+            circuit: tor::circuit().unwrap_or_default(),
+            since: Instant::now(),
         };
         proxy.engage();
         proxy
     }
 
     fn source_for(root: &Path, choice: &Choice) -> Source {
+        if edition::TOR {
+            return Source::Tor;
+        }
         match choice.mode {
             Mode::Warp if warp::installed(root) => Source::Warp,
             Mode::Warp => Source::Absent,
@@ -345,6 +433,14 @@ impl TabProxy {
 
     /// Новый выбор в «Настройки → Прокси». `on` — включён ли прокси по настройкам.
     pub fn reconfigure(&mut self, choice: &Choice, on: bool) -> Reconf {
+        if matches!(self.source, Source::Tor) {
+            let tor = (choice.tor, choice.tor_bridges.clone());
+            if self.tor_choice != tor {
+                self.tor_choice = tor;
+                self.restart_tor();
+            }
+            return Reconf::Applied;
+        }
         if matches!(self.source, Source::Custom { env: true, .. }) {
             if let Some(relay) = &self.relay {
                 relay.set_bypass(choice.bypass.clone());
@@ -391,12 +487,17 @@ impl TabProxy {
     pub fn target(&self) -> &str {
         match &self.source {
             Source::Custom { addr, .. } => addr,
+            Source::Tor => "Tor",
             _ => "Cloudflare WARP",
         }
     }
 
     /// Нажатие кнопки.
     pub fn set_on(&mut self, on: bool) -> Toggle {
+        // В Bastion Tor выключать нечего: без Tor он не ходит никуда.
+        if matches!(self.source, Source::Tor) {
+            return Toggle::Same;
+        }
         if matches!(self.source, Source::Absent | Source::Unset) {
             return if on { Toggle::NeedsSetup } else { Toggle::Same };
         }
@@ -413,6 +514,12 @@ impl TabProxy {
 
     /// Ведёт релей туда, куда сейчас нужно, и держит WARP запущенным, только пока он нужен.
     fn engage(&mut self) {
+        if matches!(self.source, Source::Tor) {
+            if self.tor.is_none() {
+                self.restart_tor();
+            }
+            return;
+        }
         let Some(relay) = &self.relay else { return };
         let route = match (&self.source, self.on) {
             (Source::Custom { route, .. }, true) => route.clone(),
@@ -455,8 +562,84 @@ impl TabProxy {
         }
     }
 
+    /// Запускает Tor (заново — с нынешними настройками). Пока он не подключился,
+    /// соединения ждут.
+    fn restart_tor(&mut self) {
+        let Some(relay) = &self.relay else {
+            self.tor_status = tor::Status::Down {
+                error: "Не удалось открыть локальный порт. Перезапустите Bastion Tor.".into(),
+            };
+            return;
+        };
+        relay.set_route(Route::Hold);
+        // Прежний tor держит папку данных: сначала он уходит.
+        self.tor = None;
+        self.run += 1;
+        self.since = Instant::now();
+        self.tor_status = STARTING_TOR;
+        let (events, run) = (self.events.clone(), self.run);
+        let notify = move |status| send(&events, WarpEvent::Tor { run, status });
+        let bridges = tor::parse_bridges(&self.tor_choice.1).unwrap_or_default();
+        match tor::Sidecar::start(&self.root, self.tor_choice.0, bridges, notify) {
+            Ok(tor) => self.tor = Some(tor),
+            Err(err) => {
+                self.tor_status = tor::Status::Down {
+                    error: format!("Tor не запустился: {err}"),
+                };
+            }
+        }
+    }
+
+    fn tor_route(&self) -> Route {
+        match &self.tor_status {
+            tor::Status::Up { socks, .. } => Route::Tor(Upstream {
+                host: socks.ip().to_string(),
+                port: socks.port(),
+                auth: Some(("bastion".into(), self.circuit.clone())),
+            }),
+            _ => Route::Hold,
+        }
+    }
+
+    /// «Новая цепочка»: соединения рвутся, следующие Tor поведёт через другие узлы.
+    /// `false` — Tor ещё не подключён.
+    pub fn new_circuit(&mut self) -> bool {
+        let (Some(circuit), tor::Status::Up { .. }) = (tor::circuit(), &self.tor_status) else {
+            return false;
+        };
+        self.circuit = circuit;
+        if let Some(relay) = &self.relay {
+            relay.set_route(self.tor_route());
+        }
+        true
+    }
+
+    fn on_tor(&mut self, status: tor::Status) -> After {
+        let was_up = matches!(self.tor_status, tor::Status::Up { .. });
+        let up = matches!(status, tor::Status::Up { .. });
+        if was_up && !up {
+            self.since = Instant::now();
+        }
+        self.tor_status = status;
+        if let Some(relay) = &self.relay {
+            relay.set_route(self.tor_route());
+        }
+        if up {
+            After::TorUp {
+                waited: self.since.elapsed() > PAGE_PATIENCE,
+            }
+        } else if was_up {
+            After::Lost
+        } else {
+            After::Show
+        }
+    }
+
     /// «Скопировать журнал WARP»: сводка и строки WARP из журнала.
     pub fn warp_log(&self) -> String {
+        if edition::TOR {
+            return tor::log_text();
+        }
         warp::log_text(&self.root, self.ipv6, self.view().state)
     }
 
@@ -512,6 +695,12 @@ impl TabProxy {
 
     pub fn on_warp(&mut self, event: WarpEvent) -> After {
         match event {
+            WarpEvent::Tor { run, status } => {
+                if run != self.run {
+                    return After::Nothing;
+                }
+                self.on_tor(status)
+            }
             WarpEvent::Step(step) => {
                 if matches!(self.setup, Setup::Running(_)) {
                     self.setup = Setup::Running(step);
@@ -561,6 +750,11 @@ impl TabProxy {
         let health = self.relay.as_ref().map(Relay::health);
         let state = match (&self.source, &self.setup) {
             _ if self.restarting => "restarting",
+            (Source::Tor, _) => match &self.tor_status {
+                tor::Status::Up { .. } => "up",
+                tor::Status::Connecting { .. } => "connecting",
+                tor::Status::Down { .. } => "down",
+            },
             (Source::Unset, _) => "unset",
             (Source::Absent, Setup::Running(_) | Setup::Stopping) => "installing",
             (Source::Absent, Setup::Failed(_)) => "failed",
@@ -586,9 +780,16 @@ impl TabProxy {
             Setup::Failed(err) => (None, Some(err.as_str())),
             Setup::Idle => (None, None),
         };
+        let (way, percent, error) = match (&self.source, &self.tor_status) {
+            (Source::Tor, tor::Status::Connecting { way, percent }) => (Some(*way), *percent, None),
+            (Source::Tor, tor::Status::Up { way, .. }) => (Some(*way), 100, None),
+            (Source::Tor, tor::Status::Down { error }) => (None, 0, Some(error.as_str())),
+            _ => (None, 0, error),
+        };
         let (kind, addr, env) = match &self.source {
             Source::Custom { addr, env, .. } => ("custom", addr.as_str(), *env),
             Source::Unset => ("custom", "", false),
+            Source::Tor => ("tor", "", false),
             _ => ("warp", "", false),
         };
         View {
@@ -601,6 +802,8 @@ impl TabProxy {
             addr,
             env,
             supported: warp::supported() || self.is_custom(),
+            way,
+            percent,
         }
     }
 }

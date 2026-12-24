@@ -30,6 +30,11 @@ pub struct Look {
 /// тоже общий — релей `net` (на Linux его ставит `net::apply_to` на окружение).
 pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
     let builder = builder.with_background_color(look.background);
+    let builder = if crate::edition::TOR {
+        builder.with_initialization_script_for_main_only(crate::net::NO_WEBRTC, false)
+    } else {
+        builder
+    };
     #[cfg(windows)]
     let builder = {
         use wry::WebViewBuilderExtWindows;

@@ -253,6 +253,10 @@ function createPanels(ax) {
 
   // ---------- лист настроек ----------
   function build() {
+    if (ax.system().tor) {
+      Object.assign(SECTIONS.find((s) => s.id === 'proxy'), { title: 'Tor', desc: 'Как Bastion Tor подключается к сети Tor.' });
+      Object.assign(SECTIONS.find((s) => s.id === 'extensions'), { desc: 'В Bastion Tor их нет: расширение могло бы пустить трафик мимо Tor.' });
+    }
     const S = {
       look: `
         ${preview()}
@@ -370,7 +374,7 @@ function createPanels(ax) {
       passwords: ax.passwords.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Bastion для Windows.</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Расширения есть в обычном Bastion.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
             <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
@@ -390,7 +394,16 @@ function createPanels(ax) {
             </details>
           </div>
         </div>`,
-      proxy: `
+      proxy: ax.system().tor ? `
+        <div class="card">
+          ${row('Состояние', '<span id="torStatus" role="status"></span>', '<button class="btn" data-act="tor-circuit" id="torCircuit">Новая цепочка</button>', 'data-kw="tor тор цепочка новый адрес ip сменить личность"')}
+          <div class="srow col" data-kw="tor тор мосты snowflake obfs4 webtunnel блокировка обход провайдер"><span class="sl"><b>Как подключаться</b><small id="torNote"></small></span>
+            <span class="seg" id="torSeg"><button data-tor="auto">Авто</button><button data-tor="direct">Напрямую</button><button data-tor="snowflake">Snowflake</button><button data-tor="obfs4">obfs4</button><button data-tor="custom">Свои мосты</button></span></div>
+          <div class="srow col" id="torBridgesRow" data-kw="свои мосты tor bridge webtunnel obfs4 GetBridgesBot"><label class="sl" for="torBridges"><b>Свои мосты</b><small>По одному в строке: webtunnel, obfs4 или snowflake. Выдаёт бот @GetBridgesBot в Telegram: напишите ему /webtunnel</small></label>
+            <textarea id="torBridges" rows="4" maxlength="20000" spellcheck="false" placeholder="webtunnel [2001:db8::1]:443 … url=https://…"></textarea>
+            <button class="btn primary" data-act="tor-apply">Применить</button></div>
+        </div>
+        <div class="note">${icon('net')}<span>В Bastion Tor всё идёт через Tor, и выключить его нельзя: пока он не подключён, страницы ждут. Расширений, WebRTC и доступа к местоположению здесь нет: они могли бы выдать ваш настоящий адрес. От слежки по отпечатку браузера, как Tor Browser, Bastion Tor не защищает.</span></div>` : `
         <div class="card">
           <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>Через что</b><small id="pxNote"></small></span>
             <span class="seg" id="pxSeg"><button data-px="warp">WARP от Cloudflare</button><button data-px="custom">Свой прокси</button></span></div>
@@ -494,14 +507,14 @@ function createPanels(ax) {
           <div class="msgs" id="msgList" hidden></div>
         </div>
         <div class="note">${icon('monitor')}<span id="sysNote"></span></div>
-        <div class="about" data-kw="о программе версия лицензия license mit"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>Bastion</b><small id="verNote"></small></span><button class="btn" data-act="license" title="Bastion — открытая программа под лицензией MIT">Лицензия</button></div>`,
+        <div class="about" data-kw="о программе версия лицензия license mit"><span class="about-logo">${logoSvg(44, 'about')}</span><span class="about-t"><b>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</b><small id="verNote"></small></span><button class="btn" data-act="license" title="Bastion — открытая программа под лицензией MIT">Лицензия</button></div>`,
       helper: helper.sectionHtml(),
       keys: `<div class="card keys">${KEYS.map(([k, v]) => `<div class="krow"><span>${v}</span><span>${kbd(k)}</span></div>`).join('')}</div>`,
     };
 
     sheet.innerHTML = `<div class="sheet-card">
       <nav class="snav">
-        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>Bastion</small></span></div>
+        <div class="snav-head">${logoSvg(30, 'nav')}<span><b>Настройки</b><small>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</small></span></div>
         <label class="sfind">${icon('search')}<input id="setFind" type="text" placeholder="Найти настройку" spellcheck="false"></label>
         ${SECTIONS.map((s) => `<button class="snav-b" data-sec="${s.id}">${icon(s.icon)}<span>${s.title}</span></button>`).join('')}
         <span class="grow"></span>
@@ -1267,6 +1280,7 @@ function createPanels(ax) {
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
     if (b.dataset.px) { pickProxy(b.dataset.px); return; }
+    if (b.dataset.tor) { pickTor(b.dataset.tor); return; }
     switch (b.dataset.act) {
       case 'close': close(); break;
       case 'search-custom': applyCustomSearch(); break;
@@ -1280,6 +1294,8 @@ function createPanels(ax) {
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
       case 'px-bypass-add': addBypassSite(); break;
+      case 'tor-circuit': ax.send({ cmd: 'tor_circuit' }); break;
+      case 'tor-apply': applyBridges(); break;
       case 'warp-install': ax.send({ cmd: 'proxy_setup' }); break;
       case 'warp-cancel': ax.send({ cmd: 'proxy_setup_cancel' }); break;
       case 'warp-unkeep': ax.keepNetBtn(false); syncProxy(sheet); break;
@@ -1602,7 +1618,51 @@ function createPanels(ax) {
     PX = { ...PX, ...m };
     syncProxy(sheet);
   }
+  const TOR_NOTE = {
+    auto: 'Сначала напрямую, а если Tor заблокирован — через встроенные мосты Snowflake и obfs4',
+    direct: 'Без мостов. Быстрее всего, но провайдер видит, что вы пользуетесь Tor',
+    snowflake: 'Через браузеры добровольцев. Помогает, где Tor заблокирован',
+    obfs4: 'Через встроенные мосты Tor Project',
+    custom: 'Через мосты, которые вы получили сами. Помогает там, где встроенные заблокированы',
+  };
+  // «Свои мосты» выбраны, но ещё не вписаны: показываем поле, сохраняем вместе с ними.
+  let torPick = null;
+  function syncTor(box) {
+    const seg = $('#torSeg', box);
+    const mode = torPick || ax.B.tor_mode || 'auto';
+    $$('[data-tor]', seg).forEach((b) => b.classList.toggle('on', b.dataset.tor === mode));
+    $('#torNote', box).textContent = TOR_NOTE[mode] || '';
+    $('#torBridgesRow', box).hidden = mode !== 'custom';
+    const input = $('#torBridges', box);
+    if (document.activeElement !== input && !torPick) input.value = ax.B.tor_bridges || '';
+    $('#torCircuit', box).disabled = PX.state !== 'up';
+    $('#torStatus', box).textContent = PX.state === 'up' ? 'Tor подключён'
+      : PX.state === 'down' ? `Не подключается: ${PX.error || 'пробую снова'}` : `Подключаюсь: ${PX.percent || 0}%`;
+  }
+  function pickTor(mode) {
+    if (mode === 'custom' && !ax.B.tor_bridges) {
+      torPick = mode;
+      syncTor(sheet);
+      $('#torBridges', sheet).focus();
+      return;
+    }
+    torPick = null;
+    ax.B.tor_mode = mode;
+    syncTor(sheet);
+    ax.saveSettings(true);
+  }
+  function applyBridges() {
+    const text = $('#torBridges', sheet).value.trim();
+    if (!text) { ax.toast('Впишите хотя бы один мост'); return; }
+    torPick = null;
+    ax.B.tor_bridges = text;
+    ax.B.tor_mode = 'custom';
+    syncTor(sheet);
+    ax.saveSettings(true);
+  }
+
   function syncProxy(box) {
+    if ($('#torSeg', box)) { syncTor(box); return; }
     const seg = $('#pxSeg', box);
     if (!seg) return;
     const picked = pickedMode();
@@ -1644,7 +1704,8 @@ function createPanels(ax) {
   let extensions = null;
   let extensionRequest = null;
   function syncExtensions(refresh = false) {
-    const platform = ax.system().platform;
+    // В Bastion Tor расширений нет.
+    const platform = ax.system().tor ? 'tor' : ax.system().platform;
     $('#extWindows', sheet).hidden = platform !== 'windows';
     $('#extUnavailable', sheet).hidden = !platform || platform === 'windows';
     if (platform === 'windows' && (!extensions || refresh) && !extensionRequest) {
@@ -1958,7 +2019,7 @@ function createPanels(ax) {
       <div class="onb-card">
         <section class="step" data-step="hello">
           <div class="onb-logo">${logoSvg(112, 'onb', true)}</div>
-          <h1>Bastion</h1>
+          <h1>${ax.system().tor ? 'Bastion Tor' : 'Bastion'}</h1>
           <p class="lead">Лёгкий браузер. Минимум памяти, никакого лишнего шума<br>и ИИ на расстоянии одного сочетания клавиш.</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="next">Начать ${icon('arrowR')}</button></div>
         </section>

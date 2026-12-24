@@ -81,6 +81,10 @@ pub struct Settings {
     pub proxy_bypass: Vec<String>,
     /// IPv6 внутри туннеля WARP. Выключен: WARP у многих теряет IPv6, и сайты висят.
     pub warp_ipv6: bool,
+    /// Bastion Tor: как подключаться к сети Tor и свои мосты, по одному в строке.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub tor_mode: crate::net::tor::Mode,
+    pub tor_bridges: String,
     /// Прежний «прокси только для ИИ»: читается, чтобы перенести адрес в `proxy`,
     /// и больше не записывается.
     #[serde(skip_serializing)]
@@ -188,14 +192,17 @@ impl Default for Settings {
             appearance: Map::new(),
             search_engine: Engine::DuckDuckGo,
             search_custom: String::new(),
-            double_search: true,
-            search_suggest: true,
-            helper_ai: true,
+            // Bastion Tor сам не шлёт набранное никому, кроме выбранной поисковой системы.
+            double_search: !crate::edition::TOR,
+            search_suggest: !crate::edition::TOR,
+            helper_ai: !crate::edition::TOR,
             proxy_on: false,
             proxy_mode: crate::net::Mode::Warp,
             proxy_custom: String::new(),
             proxy_bypass: Vec::new(),
             warp_ipv6: false,
+            tor_mode: crate::net::tor::Mode::Auto,
+            tor_bridges: String::new(),
             ai_proxy: String::new(),
             moved_ai_proxy: false,
             ai_new_chat: true,
@@ -256,6 +263,8 @@ impl Settings {
             custom: self.proxy_custom.clone(),
             ipv6: self.warp_ipv6,
             bypass: self.proxy_bypass.clone(),
+            tor: self.tor_mode,
+            tor_bridges: self.tor_bridges.clone(),
         }
     }
 
@@ -282,6 +291,13 @@ impl Settings {
         }
         if let Some(list) = incoming.proxy_bypass {
             self.proxy_bypass = clean_bypass(&list);
+        }
+        if let Some(mode) = incoming.tor_mode {
+            self.tor_mode = mode;
+        }
+        // Мосты приложение уже проверило.
+        if let Some(bridges) = incoming.tor_bridges {
+            self.tor_bridges = bridges.trim().to_string();
         }
         if let Some(on) = incoming.warp_ipv6 {
             self.warp_ipv6 = on;

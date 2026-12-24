@@ -2,7 +2,8 @@ name: Выпуск
 
 # Публикует выпуск на GitHub. Запускается только вручную: Actions → Выпуск → Run workflow.
 # Номер берётся из Cargo.toml, описание — из раздела этой версии в CHANGELOG.md.
-# Имена файлов менять нельзя: Bastion-windows-x64.exe и SHA256SUMS.txt ищет
+# Имена файлов менять нельзя: Bastion-windows-x64.exe, Bastion-Tor-Setup-x64.exe
+# (он же ставит обновление Bastion Tor) и SHA256SUMS.txt ищет
 # обновление внутри браузера (src/update.rs).
 on:
   workflow_dispatch:
@@ -49,19 +50,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: Bastion-Setup-x64
+          pattern: Bastion-*Setup-x64
           path: files
+          merge-multiple: true
       - name: Публикация
         run: |
           cd files
-          sha256sum Bastion-Setup-x64.exe Bastion-windows-x64.exe > SHA256SUMS.txt
+          sha256sum Bastion-Setup-x64.exe Bastion-Tor-Setup-x64.exe Bastion-windows-x64.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
           {
             awk -v head="## ${TAG#v} — " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' ../CHANGELOG.md
             echo
             echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. \`Bastion-windows-x64.exe\` нужен обновлению внутри браузера."
             echo
+            echo "**Bastion Tor** — отдельный браузер, где весь трафик идёт через Tor: \`Bastion-Tor-Setup-x64.exe\`. Ставится рядом с Bastion."
+            echo
             echo "Установщик пока без цифровой подписи, поэтому SmartScreen может предупредить о неизвестном издателе. Сборку проверил Microsoft Defender, сверить файл можно по \`SHA256SUMS.txt\`."
           } > ../notes.md
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Bastion ${TAG#v}" --notes-file ../notes.md --latest \
-            Bastion-Setup-x64.exe Bastion-windows-x64.exe SHA256SUMS.txt
+            Bastion-Setup-x64.exe Bastion-Tor-Setup-x64.exe Bastion-windows-x64.exe SHA256SUMS.txt

@@ -37,7 +37,9 @@ use serde::Serialize;
 pub fn started(paths: &crate::storage::Paths) -> Option<crate::update::Version> {
     let before = handoff::record(paths);
     #[cfg(windows)]
-    refresh::spawn();
+    if !crate::edition::TOR {
+        refresh::spawn();
+    }
     before
 }
 
@@ -51,6 +53,8 @@ pub struct Status {
     pub browsers: Vec<crate::storage::import::Found>,
     /// Можно ли установить из самого приложения (на Linux — через пакетный менеджер).
     pub can_install: bool,
+    /// Отдельный Bastion Tor.
+    pub tor: bool,
     pub version: &'static str,
     /// Что увидят сайты с каждым пресетом User-Agent (`default` — строка движка).
     pub agents: Vec<(crate::tabs::identity::Agent, String)>,
@@ -62,7 +66,9 @@ pub fn status() -> Status {
         installed: is_installed(),
         default_browser: is_default_browser(),
         browsers: crate::storage::import::detect(),
-        can_install: cfg!(windows),
+        // Bastion Tor без папки `tor` не работает: его ставит только установщик.
+        can_install: cfg!(windows) && !crate::edition::TOR,
+        tor: crate::edition::TOR,
         version: crate::update::current_string(),
         agents: crate::tabs::identity::presets(),
     }
@@ -75,8 +81,8 @@ pub fn install_path() -> Option<PathBuf> {
     Some(
         base.data_local_dir()
             .join("Programs")
-            .join("Bastion")
-            .join("bastion.exe"),
+            .join(crate::edition::NAME)
+            .join(format!("{}.exe", crate::edition::EXE)),
     )
 }
 

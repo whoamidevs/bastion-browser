@@ -980,6 +980,19 @@ impl App {
             UiCmd::ExtensionOpen { id, anchor } => self.open_extension(id, anchor),
             #[cfg(windows)]
             UiCmd::ExtensionPopupClose => self.close_extension_popup(),
+            // Расширение может сменить прокси и увести трафик мимо Tor.
+            #[cfg(windows)]
+            UiCmd::ExtensionLoad { .. }
+            | UiCmd::ExtensionInstall { .. }
+            | UiCmd::FirefoxAddonInstall { .. }
+            | UiCmd::ExtensionInstallConfirm { .. }
+            | UiCmd::ExtensionToggle { .. }
+                if crate::edition::TOR =>
+            {
+                self.send(&ToUi::Toast {
+                    text: "В Bastion Tor нет расширений: они могли бы пустить трафик мимо Tor",
+                });
+            }
             #[cfg(windows)]
             UiCmd::ExtensionLoad { folder } => self.run_extensions(extensions::Action::Load(
                 folder.into(),
@@ -1007,6 +1020,7 @@ impl App {
                 self.net.cancel_setup();
                 self.push_proxy();
             }
+            UiCmd::TorCircuit => self.new_tor_circuit(),
             UiCmd::WarpLog => self.send(&ToUi::WarpLog {
                 text: self.net.warp_log(),
             }),
@@ -2481,6 +2495,13 @@ impl App {
             }
             _ => None,
         };
+        // Негодный мост: вписанное не сохраняем, прежние мосты остаются.
+        let rejected = rejected.or_else(|| {
+            let bad = crate::net::tor::parse_bridges(incoming.tor_bridges.as_deref()?).err()?;
+            incoming.tor_bridges = None;
+            incoming.tor_mode = None;
+            Some(format!("Это не похоже на мост Tor: {bad}"))
+        });
         let engine = incoming.search_engine;
         let (agent, referer) = (incoming.user_agent, incoming.referer);
         let sent_sites = incoming.no_sleep_sites.clone();
@@ -2646,11 +2667,42 @@ impl App {
                 self.persist_settings();
                 self.restart_soon();
             }
+            After::TorUp { waited } => {
+                if waited {
+                    self.reload_shown();
+                }
+            }
+            After::Lost if crate::edition::TOR => self.send(&ToUi::Toast {
+                text: "Tor отключился — подключаю снова, страницы подождут",
+            }),
             After::Lost => self.send(&ToUi::Toast {
                 text: "WARP отключился — страницы не откроются, пока он не подключится снова или пока его не выключат",
             }),
         }
         self.push_proxy();
+    }
+
+    /// «Новая цепочка» в окошке Tor.
+    fn new_tor_circuit(&mut self) {
+        let text = if self.net.new_circuit() {
+            "Новая цепочка Tor: обновите страницу, и сайт увидит другой адрес"
+        } else {
+            "Tor ещё не подключился"
+        };
+        self.send(&ToUi::Toast { text });
+    }
+
+    /// Tor подключался дольше, чем движок ждёт страницу: видимые вкладки открываем заново.
+    fn reload_shown(&self) {
+        for win in &self.wins {
+            for tab in self.tabs.visible(win.id) {
+                if let Some(webview) = &tab.webview
+                    && let Err(err) = webview.reload()
+                {
+                    eprintln!("tor: вкладка не обновилась: {err}");
+                }
+            }
+        }
     }
 
     /// Релей заметил, что прокси перестал или снова начал отвечать.
@@ -3665,9 +3717,9 @@ fn build_window(
 ) -> Result<Window> {
     // Заголовок видят панель задач и Alt+Tab: окно инкогнито — и там.
     let title = if private {
-        "Bastion — инкогнито"
+        format!("{} — инкогнито", crate::edition::NAME)
     } else {
-        "Bastion"
+        crate::edition::NAME.to_owned()
     };
     let builder = WindowBuilder::new()
         .with_title(title)

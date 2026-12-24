@@ -82,14 +82,14 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Как устроен код: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Как работают WARP и прокси: [docs/WARP.md](docs/WARP.md).
+Как устроен код: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Как работают WARP и прокси: [docs/WARP.md](docs/WARP.md). Как устроен и собирается Bastion Tor: [docs/TOR.md](docs/TOR.md).
 
 </details>
 
 ## Планы
 
 - [ ] Версия для macOS
-- [ ] Прокси через Tor
+- [x] Прокси через Tor: отдельный браузер [Bastion Tor](docs/TOR.md)
 - [ ] Расширения на всех системах и более полная их поддержка
 - [x] Готовый установщик для Windows
 - [ ] Готовые сборки для Linux
