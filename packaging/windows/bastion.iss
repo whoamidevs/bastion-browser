@@ -5,7 +5,10 @@
 ; (src/system/mod.rs, install_path), поэтому права администратора не нужны,
 ; а обновления на месте работают как обычно. Ярлык в меню «Пуск» и регистрацию
 ; браузера делает и убирает сам Bastion: --install и --uninstall.
+;
+; Рядом кладёт Tor (src/net/tor.rs): перед сборкой его скачивает packaging\tor\fetch.ps1.
 
+#define Bundle "..\..\target\tor-bundle"
 #define Exe "..\..\target\release\bastion.exe"
 #define Version GetVersionNumbersString(Exe)
 
@@ -51,6 +54,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 Source: "{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\..\LICENSES\*"; DestDir: "{app}\LICENSES"; Flags: ignoreversion
+Source: "{#Bundle}\tor\*"; DestDir: "{app}\tor"; Flags: ignoreversion recursesubdirs
+Source: "{#Bundle}\docs\*"; DestDir: "{app}\LICENSES\tor"; Flags: ignoreversion recursesubdirs
+
+[InstallDelete]
+; Файлы прошлой версии Tor, которых нет в новой. Данные Tor лежат в профиле.
+Type: filesandordirs; Name: "{app}\tor"
 
 [Icons]
 Name: "{userdesktop}\Bastion"; Filename: "{app}\bastion.exe"; Tasks: desktopicon
@@ -58,6 +67,8 @@ Name: "{userdesktop}\Bastion"; Filename: "{app}\bastion.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\bastion.exe"; Parameters: "--install"; Flags: runhidden
 Filename: "{app}\bastion.exe"; Description: "{cm:LaunchProgram,Bastion}"; Flags: nowait postinstall skipifsilent
+; Обновление из самого браузера (run_installer в src/update.rs).
+Filename: "{app}\bastion.exe"; Parameters: "--updated"; Flags: nowait; Check: Relaunch
 
 [UninstallRun]
 Filename: "{app}\bastion.exe"; Parameters: "--uninstall"; RunOnceId: "unregister"; Flags: runhidden
@@ -65,3 +76,40 @@ Filename: "{app}\bastion.exe"; Parameters: "--uninstall"; RunOnceId: "unregister
 [UninstallDelete]
 ; Остаётся после обновления на месте (src/update.rs). Профиль не трогаем.
 Type: files; Name: "{app}\bastion.exe.old"
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+function Busy(const Path: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if FileExists(Path) then
+    try
+      F := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
+      F.Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ Обновление запускает сам браузер и закрывается: ждём его и tor.exe до минуты. }
+function InitializeSetup: Boolean;
+var
+  I: Integer;
+  Dir: String;
+begin
+  Result := True;
+  if not Relaunch then
+    Exit;
+  Dir := ExpandConstant('{localappdata}\Programs\Bastion\');
+  for I := 1 to 120 do begin
+    if not Busy(Dir + 'bastion.exe') and not Busy(Dir + 'tor\tor.exe') then
+      Break;
+    Sleep(500);
+  end;
+end;

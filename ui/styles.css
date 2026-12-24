@@ -895,6 +895,24 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .netc-list span{display:flex;align-items:flex-start;gap:9px;line-height:1.35}
 .netc-list .i{width:15px;height:15px;flex:none;margin-top:1px;color:var(--t3)}
 .netc.bad .trp-ic{background:color-mix(in oklab,#e5484d 16%,transparent);color:#e5484d}
+.netc-bar{height:4px;margin:12px 8px 6px;border-radius:2px;background:var(--s3);overflow:hidden}
+.netc-bar i{display:block;height:100%;border-radius:2px;background:var(--acc);transition:width var(--d2)}
+.netc-tor{display:flex;align-items:center;gap:10px;margin:10px 8px 2px;padding-top:10px;border-top:1px solid var(--s3)}
+.netc-tor span{flex:1;min-width:0}
+.netc-tor b,.netc-tor small{display:block}
+.netc-tor small,.tor-none{color:var(--t3);font-size:calc(var(--fs) - 1.5px);line-height:1.38}
+.tor-none{margin:10px 8px 0}
+.tor-chain{display:flex;flex-direction:column;margin:12px 8px 0;padding:0;list-style:none}
+.tor-chain li{position:relative;display:flex;align-items:center;gap:11px;padding:5px 0}
+.tor-chain li:not(:last-child)::after{content:'';position:absolute;left:14px;top:calc(50% + 14px);bottom:calc(-50% + 14px);width:2px;background:color-mix(in oklab,var(--acc) 45%,transparent)}
+.tor-chain i{flex:none;display:grid;place-items:center;width:30px;height:24px;border-radius:7px;background:color-mix(in oklab,var(--acc) 16%,transparent);color:var(--acc);font-style:normal;font-weight:600;font-size:calc(var(--fs) - 1.5px)}
+.tor-chain .end i{background:var(--s2);color:var(--t2)}
+.tor-chain i .i{width:15px;height:15px}
+.tor-chain span{min-width:0}
+.tor-chain li b,.tor-chain li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tor-chain b{font-weight:500;color:var(--t1)}
+.tor-chain small{color:var(--t3);font-size:calc(var(--fs) - 1.5px)}
+.tor-ip{font-variant-numeric:tabular-nums;user-select:text}
 .netc-text{margin:10px 8px 0;color:var(--t2);line-height:1.45}
 .netc-go{display:flex;justify-content:center;width:calc(100% - 16px);margin:12px 8px 0}
 .netc-fine{margin:8px 8px 2px;color:var(--t3);font-size:calc(var(--fs) - 1.5px);line-height:1.4}

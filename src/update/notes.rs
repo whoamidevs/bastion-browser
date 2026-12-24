@@ -11,7 +11,6 @@ use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 use super::{Version, base_url, number};
-#[cfg(not(windows))]
 use super::{curl, curl_error};
 
 /// Файл со списком изменений бета-версии в пре-релизе `beta`.
@@ -95,6 +94,9 @@ pub fn fetch(range: Range) -> Result<Vec<Section>> {
 
 #[cfg(windows)]
 fn get(url: &str) -> Result<String> {
+    if crate::net::tor_on() {
+        return get_curl(url);
+    }
     let response = super::winhttp::Response::get(url, true, None, 30)
         .context("не удалось загрузить список изменений")?;
     response.require_success()?;
@@ -103,6 +105,10 @@ fn get(url: &str) -> Result<String> {
 
 #[cfg(not(windows))]
 fn get(url: &str) -> Result<String> {
+    get_curl(url)
+}
+
+fn get_curl(url: &str) -> Result<String> {
     let out = curl()
         .args([
             "--fail",

@@ -2,7 +2,7 @@ name: Выпуск
 
 # Публикует выпуск на GitHub. Запускается только вручную: Actions → Выпуск → Run workflow.
 # Номер берётся из Cargo.toml, описание — из раздела этой версии в CHANGELOG.md.
-# Имена файлов менять нельзя: Bastion-windows-x64.exe и SHA256SUMS.txt ищет
+# Имена файлов менять нельзя: Bastion-Setup-x64.exe, Bastion-windows-x64.exe и SHA256SUMS.txt ищет
 # обновление внутри браузера (src/update.rs).
 on:
   workflow_dispatch:
@@ -59,7 +59,7 @@ jobs:
           {
             awk -v head="## ${TAG#v} — " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' ../CHANGELOG.md
             echo
-            echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. \`Bastion-windows-x64.exe\` нужен обновлению внутри браузера."
+            echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. \`Bastion-windows-x64.exe\` нужен для обновления с версии 0.8.3 и старше."
             echo
             echo "Установщик пока без цифровой подписи, поэтому SmartScreen может предупредить о неизвестном издателе. Сборку проверил Microsoft Defender, сверить файл можно по \`SHA256SUMS.txt\`."
           } > ../notes.md

@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\gui.ps1"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-1..10 | ForEach-Object { Add-Content $hosts "127.0.0.1 p$_.bench$_.example" }
+# Одной записью: на десяти подряд файл иногда оказывался занят («Stream was not readable»).
+Add-Content $hosts (1..10 | ForEach-Object { "127.0.0.1 p$_.bench$_.example" })
 Copy-Item "$PSScriptRoot\app.html" $Www
 $web = Serve $Www 8088 "$Out\http.log"
 $settings = @{

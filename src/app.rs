@@ -980,6 +980,19 @@ impl App {
             UiCmd::ExtensionOpen { id, anchor } => self.open_extension(id, anchor),
             #[cfg(windows)]
             UiCmd::ExtensionPopupClose => self.close_extension_popup(),
+            // Расширение может сменить прокси и увести трафик мимо Tor.
+            #[cfg(windows)]
+            UiCmd::ExtensionLoad { .. }
+            | UiCmd::ExtensionInstall { .. }
+            | UiCmd::FirefoxAddonInstall { .. }
+            | UiCmd::ExtensionInstallConfirm { .. }
+            | UiCmd::ExtensionToggle { .. }
+                if crate::net::tor_on() =>
+            {
+                self.send(&ToUi::Toast {
+                    text: "Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него",
+                });
+            }
             #[cfg(windows)]
             UiCmd::ExtensionLoad { folder } => self.run_extensions(extensions::Action::Load(
                 folder.into(),
@@ -1007,6 +1020,8 @@ impl App {
                 self.net.cancel_setup();
                 self.push_proxy();
             }
+            UiCmd::Tor { on } => self.switch_tor(on),
+            UiCmd::TorCircuit => self.new_tor_circuit(),
             UiCmd::WarpLog => self.send(&ToUi::WarpLog {
                 text: self.net.warp_log(),
             }),
@@ -2481,6 +2496,13 @@ impl App {
             }
             _ => None,
         };
+        // Негодный мост: вписанное не сохраняем, прежние мосты остаются.
+        let rejected = rejected.or_else(|| {
+            let bad = crate::net::tor::parse_bridges(incoming.tor_bridges.as_deref()?).err()?;
+            incoming.tor_bridges = None;
+            incoming.tor_mode = None;
+            Some(format!("Это не похоже на мост Tor: {bad}"))
+        });
         let engine = incoming.search_engine;
         let (agent, referer) = (incoming.user_agent, incoming.referer);
         let sent_sites = incoming.no_sleep_sites.clone();
@@ -2646,11 +2668,72 @@ impl App {
                 self.persist_settings();
                 self.restart_soon();
             }
+            After::TorUp { waited } => {
+                if waited {
+                    self.reload_shown();
+                }
+            }
+            After::ChainBroken { halted } => self.send(&ToUi::Toast {
+                text: if halted {
+                    "Цепочка Tor прервалась: браузер отключён от сети. Нажмите на щит, чтобы подключить новую"
+                } else {
+                    "Цепочка Tor прервалась: соединения отключены, строю новую. Обновите страницу"
+                },
+            }),
+            After::Lost if crate::net::tor_on() => self.send(&ToUi::Toast {
+                text: "Tor отключился — подключаю снова, страницы подождут",
+            }),
             After::Lost => self.send(&ToUi::Toast {
                 text: "WARP отключился — страницы не откроются, пока он не подключится снова или пока его не выключат",
             }),
         }
         self.push_proxy();
+    }
+
+    /// Режим Tor включают на весь запуск: движок стартует с другими аргументами.
+    fn switch_tor(&mut self, on: bool) {
+        if on == self.settings.tor || self.restart {
+            return;
+        }
+        if on && crate::net::tor::home().is_none() {
+            self.send(&ToUi::Toast {
+                text: "Tor не установлен: скачайте установщик Bastion и запустите его, он добавит Tor",
+            });
+            return;
+        }
+        self.settings.tor = on;
+        self.persist_settings();
+        self.send(&ToUi::Toast {
+            text: if on {
+                "Включаю Tor: Bastion перезапустится, вкладки останутся"
+            } else {
+                "Выключаю Tor: Bastion перезапустится, вкладки останутся"
+            },
+        });
+        self.restart_soon();
+    }
+
+    /// «Новая цепочка» в окошке Tor.
+    fn new_tor_circuit(&mut self) {
+        let text = if self.net.new_circuit() {
+            "Новая цепочка Tor: обновите страницу, и сайт увидит другой адрес"
+        } else {
+            "Tor ещё не подключился"
+        };
+        self.send(&ToUi::Toast { text });
+    }
+
+    /// Tor подключался дольше, чем движок ждёт страницу: видимые вкладки открываем заново.
+    fn reload_shown(&self) {
+        for win in &self.wins {
+            for tab in self.tabs.visible(win.id) {
+                if let Some(webview) = &tab.webview
+                    && let Err(err) = webview.reload()
+                {
+                    eprintln!("tor: вкладка не обновилась: {err}");
+                }
+            }
+        }
     }
 
     /// Релей заметил, что прокси перестал или снова начал отвечать.
@@ -3754,7 +3837,7 @@ fn build_ui(
             .with_default_context_menus(cfg!(debug_assertions))
             // Параметры окружения обязаны совпадать у всех его webview: расширения
             // в нём разрешены, но в профиль интерфейса их никто не ставит.
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!crate::net::tor_on())
             .with_profile_name(ui::PROFILE)
     };
     let builder = tab_webview::styled(builder, look);

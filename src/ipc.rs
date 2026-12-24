@@ -254,6 +254,13 @@ pub struct SettingsIn {
     pub proxy_bypass: Option<Vec<String>>,
     #[serde(default)]
     pub warp_ipv6: Option<bool>,
+    /// Tor: как подключаться и свои мосты (проверяет приложение).
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub tor_mode: Option<crate::net::tor::Mode>,
+    #[serde(default)]
+    pub tor_bridges: Option<String>,
+    #[serde(default)]
+    pub tor_stop: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -521,6 +528,12 @@ pub enum UiCmd {
     ProxySetupCancel,
     /// Окошко кнопки: «Скопировать журнал WARP».
     WarpLog,
+    /// Включить или выключить режим Tor: Bastion перезапустится.
+    Tor {
+        on: bool,
+    },
+    /// Новая цепочка Tor — сайты увидят другой адрес.
+    TorCircuit,
     /// Лист закрытых настроек плавно ушёл: можно показывать страницу под ним.
     SettingsLeft,
     /// Ctrl+H, ссылка «История»: открыть вкладку истории (или перейти на неё).
@@ -1171,6 +1184,10 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             )?;
             if let Some(custom) = &settings.proxy_custom {
                 short(custom, 512, "proxy")?;
+            }
+            if let Some(bridges) = &settings.tor_bridges {
+                use crate::net::tor::{MAX_BRIDGE, MAX_BRIDGES};
+                short(bridges, MAX_BRIDGE * MAX_BRIDGES, "bridges")?;
             }
             // С запасом на пробелы по краям: точную проверку делают настройки.
             if let Some(ua) = &settings.user_agent_custom {

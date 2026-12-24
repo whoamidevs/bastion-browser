@@ -544,6 +544,7 @@ pub(crate) fn curl() -> Command {
     if !base_url().starts_with("http://") {
         cmd.args(["--proto", "=https", "--proto-redir", "=https"]);
     }
+    crate::net::guard_curl(&mut cmd);
     cmd
 }
 

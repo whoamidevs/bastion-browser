@@ -47,6 +47,9 @@ pub use notes::{Range as NotesRange, Section as NotesSection, Which as NotesWhic
 const REPO: &str = "https://github.com/whoamidevs/bastion-browser";
 #[cfg_attr(not(windows), allow(dead_code))]
 const ASSET: &str = "Bastion-windows-x64.exe";
+/// Установщик: вместе с браузером он обновляет Tor, который лежит рядом.
+#[cfg_attr(not(windows), allow(dead_code))]
+const SETUP: &str = "Bastion-Setup-x64.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
@@ -290,6 +293,9 @@ pub struct Downloaded {
     /// SHA256 из `SHA256SUMS.txt`: перед запуском сверяем ещё раз.
     #[cfg_attr(not(windows), allow(dead_code))]
     sha256: String,
+    /// Скачан установщик, а не сам браузер.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    setup: bool,
 }
 
 /// Что видит интерфейс: кнопка «Обновить», её панель и строка в настройках.
@@ -552,7 +558,7 @@ impl Updater {
     /// `true` — новая версия запущена, этому процессу пора выйти.
     pub fn on_downloaded(&mut self, result: Result<Downloaded, String>) -> bool {
         let installed = result.and_then(|new| {
-            install_and_launch(&new.part, &new.sha256).map_err(|e| format!("{e:#}"))
+            install_and_launch(&new.part, &new.sha256, new.setup).map_err(|e| format!("{e:#}"))
         });
         match installed {
             Ok(()) => {
@@ -655,6 +661,7 @@ pub(crate) fn curl() -> Command {
         // Только HTTPS, в том числе после перенаправлений на хранилище файлов.
         cmd.args(["--proto", "=https", "--proto-redir", "=https"]);
     }
+    crate::net::guard_curl(&mut cmd);
     cmd
 }
 
@@ -776,6 +783,10 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         .parent()
         .ok_or_else(|| anyhow!("не найдена папка Bastion"))?;
     let part = dir.join(format!("bastion-{version}.download"));
+    // Установленный Bastion обновляет установщик. Бета и копия, запущенная из другой
+    // папки, меняют только свой файл.
+    let setup = !version.is_beta() && crate::system::is_installed();
+    let asset = if setup { SETUP } else { ASSET };
     let base = format!("{}/releases/download/{}", base_url(), version.tag());
     // Бета — с сервера беты, по ключу этой копии.
     let token = if version.is_beta() {
@@ -816,7 +827,7 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         }
     };
     let expected =
-        checksum_for(&sums, ASSET).ok_or_else(|| anyhow!("в {SUMS} нет строки для {ASSET}"))?;
+        checksum_for(&sums, asset).ok_or_else(|| anyhow!("в {SUMS} нет строки для {asset}"))?;
 
     // Сразу видно, можно ли писать в папку (например, Bastion лежит в Program Files).
     fs::File::create(&part).with_context(|| {
@@ -855,9 +866,10 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
         return Ok(Downloaded {
             part,
             sha256: expected,
+            setup,
         });
     }
-    let url = format!("{base}/{ASSET}");
+    let url = format!("{base}/{asset}");
     let checked = (|| {
         use std::io::{Read, Write};
 
@@ -897,6 +909,7 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
     Ok(Downloaded {
         part,
         sha256: expected,
+        setup,
     })
 }
 
@@ -1014,8 +1027,12 @@ pub(crate) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Ставит новый exe на место текущего и запускает его. При ошибке всё возвращается как было.
 #[cfg(windows)]
-fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
+fn install_and_launch(part: &Path, sha256: &str, setup: bool) -> Result<()> {
     use std::fs;
+
+    if setup {
+        return run_installer(part, sha256);
+    }
 
     let exe = std::env::current_exe().context("не найден путь к bastion.exe")?;
     let old = old_path(&exe);
@@ -1057,6 +1074,28 @@ fn install_and_launch(part: &Path, sha256: &str) -> Result<()> {
     Ok(())
 }
 
+/// Обновление установщиком: вместе с браузером меняется и Tor рядом с ним.
+/// Тот ждёт, пока Bastion закроется, ставит файлы и запускает его снова
+/// (`/RELAUNCH=1`, packaging/windows/bastion.iss).
+#[cfg(windows)]
+fn run_installer(part: &Path, sha256: &str) -> Result<()> {
+    // Не `.exe`: CreateProcess запускает файл с любым расширением, а уберёт его `cleanup`.
+    crate::system::strip_web_mark(part);
+    let mut file = open_locked(part).context("не удалось открыть установщик")?;
+    check(&mut file, sha256)?;
+    Command::new(part)
+        .args([
+            "/VERYSILENT",
+            "/SUPPRESSMSGBOXES",
+            "/NORESTART",
+            "/RELAUNCH=1",
+        ])
+        .spawn()
+        .context("не удалось запустить установщик")?;
+    drop(file);
+    Ok(())
+}
+
 /// Открывает файл на чтение, разрешая другим только читать его. Антивирус
 /// может ненадолго держать свежий файл — пробуем несколько раз.
 #[cfg(windows)]
@@ -1081,7 +1120,7 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
 }
 
 #[cfg(not(windows))]
-fn install_and_launch(_part: &Path, _sha256: &str) -> Result<()> {
+fn install_and_launch(_part: &Path, _sha256: &str, _setup: bool) -> Result<()> {
     bail!("на этой системе Bastion обновляется пакетным менеджером")
 }
 
@@ -1360,13 +1399,13 @@ mod tests {
     fn finds_checksum() {
         let hash = "a".repeat(64);
         let sums = format!(
-            "{}  bastion_amd64.deb\n{hash}  Bastion-windows-x64.exe\n{}  Bastion-windows-x64.zip\n",
+            "{}  bastion_amd64.deb\n{hash}  {ASSET}\n{}  Bastion-windows-x64.zip\n",
             "b".repeat(64),
             "c".repeat(64)
         );
         assert_eq!(checksum_for(&sums, ASSET), Some(hash.clone()));
         assert_eq!(checksum_for(&format!("{hash} *{ASSET}"), ASSET), Some(hash));
-        assert_eq!(checksum_for("zzz  Bastion-windows-x64.exe", ASSET), None);
+        assert_eq!(checksum_for(&format!("zzz  {ASSET}"), ASSET), None);
         assert_eq!(checksum_for("", ASSET), None);
     }
 

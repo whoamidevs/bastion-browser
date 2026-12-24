@@ -1,7 +1,8 @@
 name: Установщик Windows
 
-# Собирает Bastion-Setup-x64.exe, проверяет его антивирусом Microsoft Defender,
-# затем проверяет установку, запуск и удаление.
+# Собирает Bastion-Setup-x64.exe вместе с Tor, проверяет его антивирусом Microsoft Defender,
+# затем проверяет установку, запуск и удаление, обновление прошлой версии и режим Tor
+# с настоящей сетью Tor.
 # Ничего не публикует: файлы лежат в артефактах запуска. Выпуск делает release.yml.
 on:
   workflow_dispatch:
@@ -14,7 +15,9 @@ on:
       - build.rs
       - Cargo.toml
       - Cargo.lock
-      - packaging/windows/**
+      - packaging/**
+      - .github/windows-gui/gui.ps1
+      - .github/windows-gui/tor.ps1
       - .github/workflows/windows-installer.yml
 
 permissions:
@@ -41,6 +44,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Tor от Tor Project
+        shell: pwsh
+        run: packaging\tor\fetch.ps1
       - run: cargo build --release --locked
       - name: Установщик
         shell: pwsh
@@ -54,22 +60,7 @@ jobs:
           Get-FileHash target\installer\*.exe | Format-List
       - name: Проверка антивирусом Microsoft Defender
         shell: pwsh
-        run: |
-          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
-          & $mp -SignatureUpdate
-          # Код 0 — чисто, 2 — угроза. Файлы не трогаем, только проверяем.
-          function Scan($path) { & $mp -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host; $LASTEXITCODE }
-          # Сначала убеждаемся, что антивирус вообще работает: безвредный тестовый файл
-          # EICAR он обязан узнать. Строка собрана из частей, чтобы не ругался на репозиторий.
-          $eicar = "$env:RUNNER_TEMP\eicar.txt"
-          'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-' + 'ANTIVIRUS-TEST-FILE!$H+H*' | Set-Content $eicar -NoNewline -Encoding ascii
-          if ((Test-Path $eicar) -and (Scan $eicar) -ne 2) { throw 'Defender не узнал тестовый файл — проверка не работает' }
-          foreach ($f in 'Bastion-Setup-x64.exe', 'Bastion-windows-x64.exe') {
-            $code = Scan (Resolve-Path "target\installer\$f").Path
-            if ($code -ne 0) { throw "Defender: $f, код $code" }
-            "OK: $f чист"
-          }
-          exit 0
+        run: packaging\windows\scan.ps1 target\installer\Bastion-Setup-x64.exe target\installer\Bastion-windows-x64.exe
       - name: Проверка установки
         shell: pwsh
         run: |
@@ -110,4 +101,29 @@ jobs:
         with:
           name: Bastion-Setup-x64
           path: target/installer/
+          retention-days: 14
+
+  tor-check:
+    needs: installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Bastion-Setup-x64
+          path: files
+      # Прошлый выпуск: новый установщик должен обновить именно его.
+      - name: Прошлый выпуск
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --repo $env:GITHUB_REPOSITORY --pattern Bastion-Setup-x64.exe --dir old
+      - name: Обновление, сеть Tor, цепочка, утечки, удаление
+        shell: pwsh
+        run: .github\windows-gui\tor.ps1 (Resolve-Path files\Bastion-Setup-x64.exe) (Resolve-Path old\Bastion-Setup-x64.exe) "$env:RUNNER_TEMP\tor"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: check-tor
+          path: ${{ runner.temp }}/tor/*.png
           retention-days: 14
