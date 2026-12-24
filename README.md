@@ -1,1 +1,94 @@
-# bastion-browser
+<div align="center">
+
+<img src="assets/logo.svg" width="112" height="112" alt="Логотип Bastion">
+
+# Bastion
+
+**Личный браузер на Rust: мало памяти, реклама заблокирована, никакой телеметрии.**
+
+[![CI](https://github.com/whoamidevs/bastion-browser/actions/workflows/ci.yml/badge.svg)](https://github.com/whoamidevs/bastion-browser/actions/workflows/ci.yml)
+[![Лицензия: MIT](https://img.shields.io/badge/лицензия-MIT-8b9cff)](LICENSE)
+![Rust](https://img.shields.io/badge/Rust-2024-0f0f13?logo=rust)
+![Платформы](https://img.shields.io/badge/платформы-Windows%20%7C%20Linux-0f0f13)
+
+[Возможности](#возможности) · [Сборка](#сборка) · [Планы](#планы) · [Конфиденциальность](PRIVACY.md) · [Лицензия](#лицензия)
+
+<img src="assets/screenshots/newtab.png" width="860" alt="Новая вкладка Bastion">
+
+</div>
+
+## Возможности
+
+| | |
+|---|---|
+| **Блокировка рекламы** | Включена сразу, движок от Brave, списки EasyList и RuAdList. Окошки «Примите cookie» тоже скрыты |
+| **Спящие вкладки** | Неактивные вкладки выгружаются из памяти и возвращаются на то же место |
+| **Чистые ссылки** | Метки слежки `utm_*`, `fbclid`, `yclid` убираются из адресов |
+| **WARP и прокси** | Cloudflare WARP одной кнопкой или свой SOCKS5/HTTP-прокси |
+| **Google AI Mode** | Ответ ИИ в боковой панели рядом с обычным поиском, `Ctrl+K` |
+| **Мини-приложения** | Telegram, музыка или любой сайт в узкой панели рядом со страницей |
+| **Менеджер паролей** | Хранилище на вашем компьютере, под мастер-паролем |
+| **Перевод страниц** | Прямо на странице, через Google Переводчик, только по вашей команде |
+| **Внешний вид** | 18 тем, свой акцент, вкладки сверху или сбоку, свой CSS |
+| **Расширения** | Из магазинов Chrome и Firefox, пока только на Windows и не все функции |
+
+Подробно обо всём — в [списке возможностей](docs/FEATURES.md).
+
+<div align="center">
+<img src="assets/screenshots/appearance.png" width="860" alt="Настройки внешнего вида">
+</div>
+
+## Конфиденциальность
+
+У Bastion нет своего сервера: ни статистики, ни отчётов об ошибках он никому не отправляет. История, закладки и пароли остаются на вашем компьютере. Куда браузер всё-таки обращается сам, например за списками рекламы и обновлениями, и как это выключить, написано в [PRIVACY.md](PRIVACY.md). О защите данных — в [SECURITY.md](SECURITY.md).
+
+## Платформы
+
+| Система | Движок страниц | Состояние |
+|---|---|---|
+| Windows 10 и 11 | WebView2 | Собирается, тесты проходят |
+| Linux | WebKitGTK 4.1 | Собирается, тесты проходят |
+| macOS | WebKit | В работе, пользоваться пока нельзя |
+
+Готовых сборок пока нет, браузер нужно собрать самому.
+
+## Сборка
+
+```sh
+git clone https://github.com/whoamidevs/bastion-browser
+cd bastion-browser
+cargo run --release
+```
+
+Понадобится [Rust](https://rustup.rs) и, в зависимости от системы:
+
+- **Windows**: Visual Studio Build Tools с нагрузкой «Разработка классических приложений на C++».
+- **Ubuntu, Debian**: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev pkg-config build-essential`
+
+<details>
+<summary>Для разработки</summary>
+
+`cargo run` без `--release` читает интерфейс из папки `ui/` с диска, поэтому его правки видны без пересборки. Отдельный профиль задаёт переменная `BASTION_PROFILE=<папка>`.
+
+Перед отправкой изменений запустите то же, что проверяет CI:
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+Как устроен код: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Как работают WARP и прокси: [docs/WARP.md](docs/WARP.md).
+
+</details>
+
+## Планы
+
+- [ ] Версия для macOS
+- [ ] Прокси через Tor
+- [ ] Расширения на всех системах и более полная их поддержка
+- [ ] Готовые сборки в релизах
+
+## Лицензия
+
+Bastion — открытая программа под лицензией [MIT](LICENSE): её можно свободно использовать, менять и распространять, сохраняя текст лицензии. Лицензии встроенных списков рекламы и других сторонних частей перечислены в [LICENSES](LICENSES/README.md).
