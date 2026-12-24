@@ -1,9 +1,11 @@
 name: Установщик Windows
 
-# Собирает Bastion-Setup-x64.exe и проверяет установку, запуск и удаление.
-# Ничего не публикует: файл лежит в артефактах запуска.
+# Собирает Bastion-Setup-x64.exe, проверяет его антивирусом Microsoft Defender,
+# затем проверяет установку, запуск и удаление.
+# Ничего не публикует: файлы лежат в артефактах запуска. Выпуск делает release.yml.
 on:
   workflow_dispatch:
+  workflow_call:
   push:
     paths:
       - src/**
@@ -47,7 +49,27 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
           & $iscc packaging\windows\bastion.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          Get-FileHash target\installer\Bastion-Setup-x64.exe | Format-List
+          # Сам браузер: его скачивает обновление внутри Bastion (ASSET в src/update.rs).
+          Copy-Item target\release\bastion.exe target\installer\Bastion-windows-x64.exe
+          Get-FileHash target\installer\*.exe | Format-List
+      - name: Проверка антивирусом Microsoft Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $mp -SignatureUpdate
+          # Код 0 — чисто, 2 — угроза. Файлы не трогаем, только проверяем.
+          function Scan($path) { & $mp -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host; $LASTEXITCODE }
+          # Сначала убеждаемся, что антивирус вообще работает: безвредный тестовый файл
+          # EICAR он обязан узнать. Строка собрана из частей, чтобы не ругался на репозиторий.
+          $eicar = "$env:RUNNER_TEMP\eicar.txt"
+          'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-' + 'ANTIVIRUS-TEST-FILE!$H+H*' | Set-Content $eicar -NoNewline -Encoding ascii
+          if ((Test-Path $eicar) -and (Scan $eicar) -ne 2) { throw 'Defender не узнал тестовый файл — проверка не работает' }
+          foreach ($f in 'Bastion-Setup-x64.exe', 'Bastion-windows-x64.exe') {
+            $code = Scan (Resolve-Path "target\installer\$f").Path
+            if ($code -ne 0) { throw "Defender: $f, код $code" }
+            "OK: $f чист"
+          }
+          exit 0
       - name: Проверка установки
         shell: pwsh
         run: |
@@ -74,7 +96,7 @@ jobs:
           $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = [System.Drawing.Bitmap]::new($r.Width, $r.Height)
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
-          $bmp.Save("$env:RUNNER_TEMP\bastion.png")
+          $bmp.Save("$PWD\target\installer\bastion.png")
           Stop-Process -Id $b.Id -Force
           Start-Sleep 3
 
@@ -87,7 +109,5 @@ jobs:
         if: always()
         with:
           name: Bastion-Setup-x64
-          path: |
-            target/installer/Bastion-Setup-x64.exe
-            ${{ runner.temp }}/bastion.png
+          path: target/installer/
           retention-days: 14
