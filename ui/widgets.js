@@ -88,21 +88,43 @@ function createWidgets(ax) {
   // make(body, item) строит содержимое и возвращает { tick, every, show, stop }: tick зовётся
   // раз в минуту, а с every: 1 — раз в секунду; show — когда новую вкладку открыли.
   // views — виды виджета (o.v): первый — обычный; в CSS вид — класс v-… на .nw-b.
+  // Третье в записи вида — размер карточки: s — маленький квадрат (по умолчанию), m — два
+  // таких в ширину, l — два на два, p — полоска, c — калькулятор. Размеры общие, как на
+  // домашнем экране телефона: карточки встают ровными рядами.
+  // hue — цвет значка в списке виджетов.
   // opts — остальные настройки в окошке виджета. demo — чем показать вид на миниатюре,
   // если сам виджет для неё не построить (поиск и плитки на странице одни).
   const zoneTime = (zone, now, opt) => { try { return now.toLocaleTimeString('ru-RU', { timeZone: zone, ...opt }); } catch { return '—'; } };
-  const WEATHER = [[[0], '☀️', 'Ясно', '🌙'], [[1], '🌤️', 'Почти ясно', '🌙'], [[2], '⛅', 'Переменная облачность', '☁️'], [[3], '☁️', 'Пасмурно'], [[45, 48], '🌫️', 'Туман'], [[51, 53, 55, 56, 57], '🌦️', 'Морось', '🌧️'], [[61, 63, 65, 66, 67], '🌧️', 'Дождь'], [[71, 73, 75, 77], '🌨️', 'Снег'], [[80, 81, 82], '🌧️', 'Ливень'], [[85, 86], '🌨️', 'Снегопад'], [[95, 96, 99], '⛈️', 'Гроза']];
-  const sky = (code, day = true) => { const w = WEATHER.find(([codes]) => codes.includes(code)); return w ? [day ? w[1] : w[3] || w[1], w[2]] : ['🌡️', '']; };
-  const deg = (v) => { const n = Math.round(v); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}°`; };
+  // Коды погоды WMO: [коды, рисунок, подпись, рисунок ночью].
+  const WEATHER = [[[0], 'sun', 'Ясно', 'moon'], [[1], 'part', 'Почти ясно', 'night'], [[2], 'part', 'Переменная облачность', 'night'], [[3], 'cloud', 'Пасмурно'], [[45, 48], 'fog', 'Туман'], [[51, 53, 55, 56, 57], 'drizzle', 'Морось'], [[61, 63, 65, 66, 67], 'rain', 'Дождь'], [[71, 73, 75, 77], 'snow', 'Снег'], [[80, 81, 82], 'rain', 'Ливень'], [[85, 86], 'snow', 'Снегопад'], [[95, 96, 99], 'storm', 'Гроза']];
+  const WX = (() => {
+    const cloud = (y = 0, c = '#fff') => `<path d="M9.5 ${20 + y}a5 5 0 0 1-.6-9.96A7 7 0 0 1 22.4 ${9.2 + y}a5.4 5.4 0 0 1 .4 10.8Z" fill="${c}"/>`;
+    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd60a"/><g stroke="#ffd60a" stroke-width="2" stroke-linecap="round">${Array.from({ length: 8 }, (_, i) => `<path d="M${x} ${y - r - 2.6}v-2" transform="rotate(${i * 45} ${x} ${y})"/>`).join('')}</g>`;
+    const moon = (k) => `<path d="M23 18.6A9 9 0 1 1 13.4 6.2 7.2 7.2 0 0 0 23 18.6Z" fill="#ffe9a8" transform="${k}"/>`;
+    const fall = (c, d) => `<g stroke="${c}" stroke-width="2" stroke-linecap="round">${d.map((x) => `<path d="M${x} 23.5l-1.6 4"/>`).join('')}</g>`;
+    return {
+      sun: sun(16, 16, 6.4), moon: moon(''), part: sun(21, 11.5, 4.8) + cloud(5), night: moon('translate(9 -2) scale(.7)') + cloud(5), cloud: cloud(2.5),
+      fog: `${cloud(-3)}<g stroke="#d1d1d6" stroke-width="2" stroke-linecap="round"><path d="M7 22h18M10 26.5h12"/></g>`,
+      drizzle: cloud(-1) + fall('#64d2ff', [13, 20]), rain: cloud(-1) + fall('#64d2ff', [11, 16.5, 22]),
+      snow: `${cloud(-1)}<g fill="#fff"><circle cx="10.5" cy="24" r="1.5"/><circle cx="16" cy="27" r="1.5"/><circle cx="21.5" cy="24" r="1.5"/></g>`,
+      storm: `${cloud(-1)}<path d="M17 20l-4.5 6h3.4l-1.4 4.6 5.3-6.6h-3.5l1.7-4Z" fill="#ffd60a"/>`,
+    };
+  })();
+  const wx = (name) => `<svg class="w-wx" viewBox="0 0 32 32" aria-hidden="true">${WX[name] || WX.cloud}</svg>`;
+  const sky = (code, day = true) => { const x = WEATHER.find(([codes]) => codes.includes(code)); return x ? [wx(day ? x[1] : x[3] || x[1]), x[2]] : [wx('cloud'), '']; };
+  const deg = (v) => { const n = Math.round(v); return `${n < 0 ? '−' : ''}${Math.abs(n)}°`; };
   let lastForecast = null;
   // Для миниатюр, пока настоящего прогноза ещё нет.
   const DEMO_WEATHER = { place: 'Ваш город', temp: 21, feels: 20, code: 2, is_day: true, wind: 3, days: [0, 1, 2, 3].map((i) => { const d = new Date(Date.now() + i * 864e5); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, code: [2, 0, 61, 3][i], min: 12 + i, max: 21 + i }; }) };
   function paintWeather(body, f) {
     const [ic, text] = sky(f.code, f.is_day);
-    const days = f.days.map((d, i) => `<span title="${esc(sky(d.code)[1])}"><small>${i ? esc(new Date(`${d.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'short' })) : 'сегодня'}</small><i>${sky(d.code)[0]}</i><b>${deg(d.max)}</b><small>${deg(d.min)}</small></span>`).join('');
-    // Небо для вида «Под цвет неба»: ночь, ясно, пасмурно, дождь, снег.
+    const [lo, hi] = [Math.min(...f.days.map((d) => d.min)), Math.max(...f.days.map((d) => d.max))];
+    const pos = (v) => Math.round(((v - lo) / (hi - lo || 1)) * 100);
+    const days = f.days.map((d, i) => `<span title="${esc(sky(d.code)[1])}"><small>${i ? esc(new Date(`${d.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'short' })) : 'Сегодня'}</small><i>${sky(d.code)[0]}</i><small class="lo">${deg(d.min)}</small><u><s style="left:${pos(d.min)}%;right:${100 - pos(d.max)}%"></s></u><b>${deg(d.max)}</b></span>`).join('');
+    const today = f.days[0];
+    // Небо на карточке: ночь, ясно, пасмурно, дождь, снег.
     body.dataset.sky = !f.is_day ? 'night' : f.code <= 2 ? 'clear' : [71, 73, 75, 77, 85, 86].includes(f.code) ? 'snow' : f.code >= 51 ? 'rain' : 'cloud';
-    body.innerHTML = `<div class="w-now"><i>${ic}</i><b>${deg(f.temp)}</b><span><strong>${esc(f.place)}</strong><small>${text}</small></span></div><div class="w-sub">Ощущается ${deg(f.feels)} · ветер ${Math.round(f.wind)} м/с</div><div class="w-days">${days}</div><button class="w-src" title="Прогноз Open-Meteo, CC BY 4.0">Open-Meteo</button>`;
+    body.innerHTML = `<div class="w-now"><strong>${esc(f.place)}</strong><b>${deg(f.temp)}</b><i>${ic}</i><span>${text}</span><small>${today ? `Макс. ${deg(today.max)}, мин. ${deg(today.min)}` : ''}</small></div><div class="w-sub"><span>Ощущается как <b>${deg(f.feels)}</b></span><span>Ветер <b>${Math.round(f.wind)} м/с</b></span></div><div class="w-days">${days}</div><button class="w-src" title="Прогноз Open-Meteo, CC BY 4.0">Open-Meteo</button>`;
   }
   const weatherAsk = new Map(); // город → виджеты, которые ждут ответа
 
@@ -116,7 +138,7 @@ function createWidgets(ax) {
   const sayTime = (h, m) => `${say(h)} ${plural(h, 'час', 'часа', 'часов')} ${m ? `${say(m, true)} ${plural(m, 'минута', 'минуты', 'минут')}` : 'ровно'}`;
 
   // Циферблат: часы и «Время в городе». bare — без делений и цифр.
-  const dialSvg = (sec, bare) => `<svg class="w-dial" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48"/>${bare ? '' : Array.from({ length: 12 }, (_, i) => `<path d="M0 -${i % 3 ? 42 : 39}V-44.5" transform="rotate(${i * 30})"/>`).join('')}<path class="h" d="M0 5V-25"/><path class="m" d="M0 7V-37"/>${sec ? '<path class="s" d="M0 9V-39"/>' : ''}<circle class="c" r="2.2"/></svg>`;
+  const dialSvg = (sec, bare) => `<svg class="w-dial" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="50"/>${Array.from({ length: 60 }, (_, i) => (bare && i % 5 ? '' : `<path class="${i % 5 ? 't' : 't5'}" d="M0 -47.5V-${i % 5 ? 45.5 : 43.5}" transform="rotate(${i * 6})"/>`)).join('')}${bare ? '' : `<g>${Array.from({ length: 12 }, (_, i) => { const a = ((i + 1) * Math.PI) / 6; return `<text x="${(Math.sin(a) * 35.5).toFixed(1)}" y="${(4.2 - Math.cos(a) * 35.5).toFixed(1)}">${i + 1}</text>`; }).join('')}</g>`}<path class="h" d="M0 0V-23"/><path class="m" d="M0 0V-39"/>${sec ? '<path class="s" d="M0 9V-42"/>' : ''}<circle class="c" r="2.6"/></svg>`;
   function turnDial(el, h, m, s = 0) {
     const turn = (sel, a) => el.querySelector(sel)?.setAttribute('transform', `rotate(${a})`);
     turn('.h', ((h % 12) + m / 60) * 30);
@@ -128,8 +150,8 @@ function createWidgets(ax) {
 
   const TYPES = {
     clock: {
-      name: 'Часы', group: 'Время', icon: 'clock', note: 'Время и дата', one: true,
-      views: [['', 'Тонкие'], ['bold', 'Жирные'], ['stack', 'Столбиком'], ['flip', 'Табло'], ['serif', 'С засечками'], ['dial', 'Стрелки'], ['bare', 'Без делений'], ['mono', 'Моноширинные'], ['line', 'Контуром'], ['neon', 'Неон'], ['words', 'Словами'], ['orbit', 'В кольце'], ['side', 'Дата сбоку']],
+      name: 'Часы', group: 'Время', icon: 'clock', hue: '#1c1c1e', note: 'Время и дата', one: true,
+      views: [['', 'Обычные'], ['thin', 'Тонкие'], ['bold', 'Жирные'], ['dial', 'Циферблат'], ['card', 'На карточке'], ['bare', 'Без цифр'], ['stack', 'Столбиком'], ['flip', 'Табло'], ['serif', 'С засечками'], ['mono', 'Моноширинные'], ['line', 'Контуром'], ['neon', 'Неон'], ['words', 'Словами'], ['orbit', 'В кольце'], ['side', 'Дата сбоку']],
       opts: [
         { k: 'sec', type: 'check', label: 'Секунды' },
         { k: 'nodate', type: 'check', label: 'Показывать дату', not: true },
@@ -138,7 +160,7 @@ function createWidgets(ax) {
         body.innerHTML = '<div class="clock"></div><div class="date"></div>';
         const [clock, date] = body.children;
         const { v, sec } = item.o;
-        const dial = v === 'dial' || v === 'bare';
+        const dial = v === 'dial' || v === 'bare' || v === 'card';
         date.hidden = !!item.o.nodate;
         if (dial) clock.innerHTML = dialSvg(sec, v === 'bare');
         return {
@@ -159,19 +181,19 @@ function createWidgets(ax) {
       },
     },
     search: {
-      name: 'Поиск', group: 'Под рукой', icon: 'search', note: 'Строка поиска и адреса', one: true,
+      name: 'Поиск', group: 'Под рукой', icon: 'search', hue: '#8e8e93', note: 'Строка поиска и адреса', one: true,
       views: [['', 'Обычный'], ['wide', 'Широкий'], ['small', 'Компактный'], ['pill', 'Круглый'], ['line', 'Линия'], ['square', 'Строгий'], ['glass', 'Стекло'], ['frame', 'Контур'], ['white', 'Светлый'], ['tall', 'Высокий']],
       make: () => ({}),
       demo: (body) => { body.innerHTML = `<div class="nt-search">${icon('search')}<span>Поиск или адрес</span></div>`; },
     },
     sites: {
-      name: 'Сайты', group: 'Под рукой', icon: 'grp', note: 'Закреплённые и частые сайты', one: true,
+      name: 'Сайты', group: 'Под рукой', icon: 'grp', hue: '#0a84ff', note: 'Закреплённые и частые сайты', one: true,
       views: [['', 'Плитки'], ['round', 'Круглые'], ['row', 'В один ряд'], ['nolabel', 'Без подписей'], ['ghost', 'Без подложки'], ['big', 'Крупные'], ['list', 'Списком'], ['square', 'Квадратные'], ['col', 'Столбиком'], ['dock', 'На панели'], ['small', 'Мелкие']],
       make: () => ({}),
       demo: (body) => { body.innerHTML = `<div class="tiles">${['Y', 'G', 'T', 'V', 'M', 'D', 'R', 'S'].map((x, i) => `<div class="tile"><span class="tile-go"><span class="plate" style="--f:${ax.colors[i % ax.colors.length]}"><b>${x}</b></span><span class="tl">site.com</span></span></div>`).join('')}</div>`; },
     },
     hello: {
-      name: 'Приветствие', group: 'Украшения', icon: 'heart', note: '«Добрый вечер» и ваше имя',
+      name: 'Приветствие', group: 'Украшения', icon: 'heart', hue: '#ff375f', note: '«Добрый вечер» и ваше имя',
       views: [['', 'Обычное'], ['big', 'Крупное'], ['grad', 'Переливом'], ['serif', 'С засечками'], ['date', 'С датой'], ['wave', 'С рукой'], ['caps', 'Прописными'], ['small', 'Мелкое']],
       opts: [{ k: 'name', type: 'text', label: 'Как к вам обращаться', ph: 'Необязательно', max: 40 }],
       make(body, item) {
@@ -188,34 +210,35 @@ function createWidgets(ax) {
       },
     },
     note: {
-      name: 'Заметка', group: 'Дела', icon: 'pen', note: 'Текст под рукой', card: true,
-      views: [['', 'Обычная'], ['lined', 'В линейку'], ['sticky', 'Стикер'], ['wide', 'Широкая'], ['tall', 'Высокая'], ['mono', 'Моноширинная'], ['grid', 'В клетку'], ['big', 'Крупный текст'], ['tape', 'На скотче'], ['mini', 'Маленькая']],
+      name: 'Заметка', group: 'Дела', icon: 'pen', hue: '#f5b800', note: 'Текст под рукой', card: true,
+      views: [['', 'Обычная', 's'], ['wide', 'Широкая', 'm'], ['tall', 'Большая', 'l'], ['sticky', 'Стикер', 's'], ['tape', 'На скотче', 's'], ['lined', 'В линейку', 'm'], ['grid', 'В клетку', 'm'], ['mono', 'Моноширинная', 'm'], ['big', 'Крупный текст', 'm']],
       opts: [{ k: 'c', type: 'seg', label: 'Бумага', of: [['', 'Тема'], ['y', 'Жёлтый'], ['p', 'Розовый'], ['g', 'Зелёный'], ['b', 'Синий'], ['o', 'Рыжий'], ['v', 'Сиреневый'], ['w', 'Белый']] }],
       make(body, item) {
         body.classList.add('w-card', 'w-note');
         const c = String(item.o.c || (item.o.v === 'sticky' || item.o.v === 'tape' ? 'y' : ''));
         if (/^[ypgbovw]$/.test(c)) body.classList.add(`c-${c}`);
-        body.innerHTML = '<textarea maxlength="3000" placeholder="Запишите что-нибудь…" spellcheck="false" aria-label="Заметка"></textarea>';
-        const area = body.firstChild;
+        body.innerHTML = '<div class="w-h"><b>Заметка</b></div><textarea maxlength="3000" placeholder="Запишите что-нибудь…" spellcheck="false" aria-label="Заметка"></textarea>';
+        const area = body.lastChild;
         area.value = String(item.o.text || '');
         area.addEventListener('input', () => { if (!setData(item, { text: area.value })) area.value = String(item.o.text || ''); });
         return {};
       },
     },
     todo: {
-      name: 'Список дел', group: 'Дела', icon: 'check', note: 'Дела с галочками', card: true,
-      views: [['', 'Обычный'], ['bar', 'С полоской'], ['ring', 'С кольцом'], ['round', 'Круглые галочки'], ['tall', 'Высокий'], ['small', 'Компактный'], ['big', 'Крупный'], ['two', 'В два столбца'], ['lined', 'В линейку']],
+      name: 'Список дел', group: 'Дела', icon: 'check', hue: '#ff7a00', note: 'Дела с галочками', card: true,
+      views: [['', 'Обычный', 'm'], ['small', 'Маленький', 's'], ['tall', 'Большой', 'l'], ['bar', 'С полоской', 'l'], ['ring', 'С кольцом', 'l'], ['two', 'В два столбца', 'l'], ['big', 'Крупный текст', 'l'], ['lined', 'В линейку', 'l'], ['square', 'Квадратные галочки', 'l']],
       opts: [{ k: 'title', type: 'text', label: 'Заголовок', ph: 'Дела', max: 40 }],
       make(body, item) {
         body.classList.add('w-card', 'w-todo');
         const list = () => (Array.isArray(item.o.list) ? item.o.list.filter((x) => x && typeof x.s === 'string') : []);
-        body.innerHTML = '<div class="w-h"><b></b><small></small></div><div class="w-prog"></div><div class="w-list"></div><input type="text" maxlength="160" placeholder="Новое дело" aria-label="Новое дело" spellcheck="false" autocomplete="off">';
+        body.innerHTML = '<div class="w-h"><em></em><b></b><small></small></div><div class="w-prog"></div><div class="w-list"></div><input type="text" maxlength="160" placeholder="Новое дело" aria-label="Новое дело" spellcheck="false" autocomplete="off">';
         const box = body.querySelector('.w-list');
         const field = body.querySelector('input');
         const draw = () => {
           const all = list();
           body.querySelector('.w-h b').textContent = String(item.o.title || '').trim() || 'Дела';
           const left = all.filter((x) => !x.d).length;
+          body.querySelector('.w-h em').textContent = left;
           body.querySelector('.w-h small').textContent = all.length ? (left ? `осталось ${left}` : 'всё готово') : '';
           const share = all.length ? (all.length - left) / all.length : 0;
           if (item.o.v === 'bar') body.querySelector('.w-prog').innerHTML = `<i style="width:${Math.round(share * 100)}%"></i>`;
@@ -242,17 +265,17 @@ function createWidgets(ax) {
       },
     },
     weather: {
-      name: 'Погода', group: 'Под рукой', icon: 'cup', emoji: '⛅', note: 'Прогноз на 4 дня для вашего города', card: true,
-      views: [['', 'Подробная'], ['now', 'Только сейчас'], ['line', 'Строкой'], ['big', 'Крупная'], ['days', 'Дни списком'], ['sky', 'Под цвет неба'], ['mini', 'Только градусы'], ['wide', 'Широкая']],
+      name: 'Погода', group: 'Под рукой', icon: 'weather', hue: '#2f8fe8', note: 'Прогноз на 4 дня для вашего города', card: true,
+      views: [['', 'Прогноз', 'm'], ['now', 'Сейчас', 's'], ['days', 'Дни списком', 'l'], ['big', 'Подробная', 'l'], ['line', 'Строкой', 'p'], ['mini', 'Только градусы', 'p']],
       opts: [{ k: 'city', type: 'text', label: 'Город', ph: 'Например, Киев', max: 80, note: 'Название города уходит в сервис прогнозов Open-Meteo' }],
       make(body, item, preview) {
         body.classList.add('w-card', 'w-weather');
         if (preview) { paintWeather(body, lastForecast || DEMO_WEATHER); return {}; }
         const city = String(item.o.city || '').trim();
         let at = 0;
-        const hint = (text) => { body.innerHTML = `<div class="w-hint"><span>⛅</span><p>${text}</p></div>`; };
+        const hint = (text) => { body.innerHTML = `<div class="w-hint"><span>${wx('part')}</span><p>${text}</p></div>`; };
         if (!city) {
-          body.innerHTML = '<div class="w-hint"><span>⛅</span><p>Погода в каком городе?</p></div><input type="text" maxlength="80" placeholder="Например, Киев" aria-label="Город" spellcheck="false" autocomplete="off">';
+          body.innerHTML = `<div class="w-hint"><span>${wx('part')}</span><p>Погода в каком городе?</p></div><input type="text" maxlength="80" placeholder="Например, Киев" aria-label="Город" spellcheck="false" autocomplete="off">`;
           body.querySelector('input').addEventListener('keydown', (e) => {
             const v = e.target.value.trim();
             if (e.key === 'Enter' && !e.isComposing && v && setData(item, { city: v })) rebuild(item.id);
@@ -276,7 +299,7 @@ function createWidgets(ax) {
             if (!f) {
               // Нет сети: спросим снова через минуту. Прежний прогноз пусть стоит.
               if (m.error === 'net') at = Date.now() - 19 * 60 * 1000;
-              if (m.error !== 'net' || !body.querySelector('.w-now')) hint(m.error === 'city' ? `Город «${esc(city)}» не нашёлся. Поправьте название: «Настроить» → шестерёнка на виджете` : 'Прогноз не загрузился: проверьте сеть');
+              if (m.error !== 'net' || !body.querySelector('.w-now')) hint(m.error === 'city' ? `Город «${esc(city)}» не нашёлся. Поправьте название: «Настроить» → щелчок по виджету` : 'Прогноз не загрузился: проверьте сеть');
               soon();
               return;
             }
@@ -290,8 +313,8 @@ function createWidgets(ax) {
       },
     },
     calendar: {
-      name: 'Календарь', group: 'Время', icon: 'layout', note: 'Месяц, листается', card: true,
-      views: [['', 'Месяц'], ['day', 'Отрывной'], ['week', 'Неделя'], ['agenda', 'День и месяц'], ['mini', 'Компактный'], ['date', 'Дата строкой'], ['two', 'Два месяца']],
+      name: 'Календарь', group: 'Время', icon: 'layout', hue: '#ff453a', note: 'Месяц, листается', card: true,
+      views: [['', 'Сегодня', 's'], ['month', 'Месяц', 's'], ['big', 'Большой месяц', 'l'], ['agenda', 'День и месяц', 'm'], ['two', 'Два месяца', 'm'], ['week', 'Неделя', 'm'], ['day', 'Отрывной', 's'], ['date', 'Дата строкой', 'p']],
       make(body, item) {
         body.classList.add('w-card', 'w-cal');
         let off = 0;
@@ -300,6 +323,7 @@ function createWidgets(ax) {
         const sheet = (now) => `<div class="w-sheet"><small>${now.toLocaleDateString('ru-RU', { month: 'long' })}</small><b>${now.getDate()}</b><span>${now.toLocaleDateString('ru-RU', { weekday: 'long' })}</span></div>`;
         const draw = (now) => {
           if (v === 'day') { body.innerHTML = sheet(now); return; }
+          if (!v) { body.innerHTML = `<div class="w-today"><small>${now.toLocaleDateString('ru-RU', { weekday: 'long' })}</small><b>${now.getDate()}</b><span>${now.toLocaleDateString('ru-RU', { month: 'long' })} ${now.getFullYear()}</span></div>`; return; }
           if (v === 'week') {
             const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
             body.innerHTML = `<div class="w-week">${Array.from({ length: 7 }, (_, i) => { const d = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i); return `<span class="${d.getDate() === now.getDate() ? 'now' : ''}"><small>${d.toLocaleDateString('ru-RU', { weekday: 'short' })}</small><b>${d.getDate()}</b></span>`; }).join('')}</div>`;
@@ -322,7 +346,7 @@ function createWidgets(ax) {
           };
           const title = (m) => `${m.toLocaleDateString('ru-RU', { month: 'long' })} ${m.getFullYear()}`;
           const next = new Date(first.getFullYear(), first.getMonth() + 1, 1);
-          body.innerHTML = `${v === 'agenda' ? sheet(now) : ''}<div class="w-month"><div class="w-h"><b>${title(first)}</b><button data-m="-1" title="Прошлый месяц" aria-label="Прошлый месяц">${icon('back')}</button><button data-m="1" title="Следующий месяц" aria-label="Следующий месяц">${icon('fwd')}</button></div>${grid(first, !off)}</div>${v === 'two' ? `<div class="w-month"><div class="w-h"><b>${title(next)}</b></div>${grid(next, off === -1)}</div>` : ''}`;
+          body.innerHTML = `${v === 'agenda' ? `<div class="w-today"><small>${now.toLocaleDateString('ru-RU', { weekday: 'long' })}</small><b>${now.getDate()}</b></div>` : ''}<div class="w-month"><div class="w-h"><b>${title(first)}</b><button data-m="-1" title="Прошлый месяц" aria-label="Прошлый месяц">${icon('back')}</button><button data-m="1" title="Следующий месяц" aria-label="Следующий месяц">${icon('fwd')}</button></div>${grid(first, !off)}</div>${v === 'two' ? `<div class="w-month"><div class="w-h"><b>${title(next)}</b></div>${grid(next, off === -1)}</div>` : ''}`;
         };
         body.addEventListener('click', (e) => {
           const b = e.target.closest('[data-m]');
@@ -333,13 +357,13 @@ function createWidgets(ax) {
       },
     },
     timer: {
-      name: 'Таймер', group: 'Время', icon: 'play', emoji: '⏱️', note: 'Обратный отсчёт со звуком', card: true,
-      views: [['', 'Цифры'], ['ring', 'Кольцо'], ['line', 'Строкой'], ['bar', 'С полоской'], ['big', 'Крупный'], ['pie', 'Сектор']],
+      name: 'Таймер', group: 'Время', icon: 'hourglass', hue: '#ff9f0a', note: 'Обратный отсчёт со звуком', card: true,
+      views: [['', 'Кольцо', 's'], ['num', 'Цифры', 's'], ['pie', 'Сектор', 's'], ['bar', 'С полоской', 'm'], ['big', 'Крупный', 'm'], ['line', 'Строкой', 'p']],
       opts: [{ k: 'min', type: 'num', label: 'Сколько минут', min: 1, max: 600, d: 25 }],
       make(body, item) {
         body.classList.add('w-card', 'w-timer');
         const full = () => clamp(Math.round(num(+item.o.min, 25)) || 25, 1, 600) * 60;
-        body.innerHTML = `${item.o.v === 'ring' || item.o.v === 'pie' ? ringSvg(1) : ''}<b></b>${item.o.v === 'bar' ? '<div class="w-prog"><i></i></div>' : ''}<div class="w-acts"><button class="w-go"></button><button class="w-reset" title="Сначала" aria-label="Сначала">${icon('reload')}</button></div>`;
+        body.innerHTML = `${!item.o.v || item.o.v === 'pie' ? ringSvg(1) : ''}<b></b>${item.o.v === 'bar' ? '<div class="w-prog"><i></i></div>' : ''}<div class="w-acts"><button class="w-go"></button><button class="w-reset" title="Сначала" aria-label="Сначала">${icon('reload')}</button></div>`;
         const st = timers.get(item.id) || { left: full(), end: 0, of: full() };
         if (st.of !== full() && !st.end) Object.assign(st, { left: full(), of: full() });
         timers.set(item.id, st);
@@ -368,8 +392,8 @@ function createWidgets(ax) {
       },
     },
     until: {
-      name: 'Отсчёт до даты', group: 'Время', icon: 'star', note: 'Сколько дней до события', card: true,
-      views: [['', 'Число'], ['ring', 'Кольцо'], ['line', 'Строкой'], ['full', 'Дни и часы'], ['big', 'Крупно'], ['bar', 'С полоской']],
+      name: 'Отсчёт до даты', group: 'Время', icon: 'star', hue: '#bf5af2', note: 'Сколько дней до события', card: true,
+      views: [['', 'Число', 's'], ['ring', 'Кольцо', 's'], ['big', 'Крупно', 'm'], ['full', 'Дни и часы', 'm'], ['bar', 'С полоской', 'm'], ['line', 'Строкой', 'p']],
       opts: [
         { k: 'title', type: 'text', label: 'Событие', ph: 'Новый год', max: 40 },
         { k: 'date', type: 'date', label: 'Дата', note: 'Пусто — до ближайшего Нового года' },
@@ -396,21 +420,33 @@ function createWidgets(ax) {
       },
     },
     world: {
-      name: 'Время в городе', group: 'Время', icon: 'globe', note: 'Который час в другом поясе', card: true,
-      views: [['', 'Цифры'], ['dial', 'Стрелки'], ['line', 'Строкой'], ['bold', 'Жирные'], ['flip', 'Табло'], ['day', 'День и ночь']],
+      name: 'Время в городе', group: 'Время', icon: 'globe', hue: '#3a3a3c', note: 'Который час в другом поясе', card: true,
+      views: [['', 'Стрелки', 's'], ['four', 'Четыре города', 'm'], ['num', 'Цифры', 's'], ['bold', 'Жирные', 's'], ['flip', 'Табло', 's'], ['day', 'День и ночь', 's'], ['line', 'Строкой', 'p']],
       opts: [{ k: 'zone', type: 'select', label: 'Город', of: ZONES, d: 'Europe/London' }],
       make(body, item) {
         body.classList.add('w-card', 'w-world');
         const [zone, name] = ZONES.find(([z]) => z === item.o.zone) || ZONES[2];
+        const sun = (h) => (h < 5 || h >= 22 ? 'night' : h < 9 ? 'dawn' : h < 18 ? 'day' : 'dusk');
+        // Свой город первым, остальные — чтобы было четыре.
+        const four = [...new Set([zone, 'Europe/London', 'America/New_York', 'Asia/Tokyo', 'Europe/Berlin'])].slice(0, 4);
+        if (item.o.v === 'four') {
+          return {
+            tick(now) {
+              const at = four.map((z) => zoneTime(z, now, { hour: '2-digit', minute: '2-digit' }));
+              body.innerHTML = four.map((z, i) => `<span data-sun="${sun(+at[i].slice(0, 2))}">${dialSvg()}<b>${ZONES.find(([x]) => x === z)[1]}</b><small>${at[i]}</small></span>`).join('');
+              four.forEach((_, i) => turnDial(body.children[i], ...at[i].split(':').map(Number)));
+            },
+          };
+        }
         return {
           tick(now) {
             const day = (o) => { try { return now.toLocaleDateString('ru-RU', o); } catch { return ''; } };
             const same = day({ timeZone: zone }) === day({});
             const time = zoneTime(zone, now, { hour: '2-digit', minute: '2-digit' });
-            const dial = item.o.v === 'dial';
+            const dial = !item.o.v;
             body.innerHTML = `<small>${name}</small>${dial ? dialSvg() : ''}<b>${item.o.v === 'flip' ? time.split(':').map((x) => `<i>${x}</i>`).join('') : time}</b><span>${same ? 'сегодня' : day({ timeZone: zone, weekday: 'long' })}</span>`;
             const h = +time.slice(0, 2);
-            body.dataset.sun = h < 5 || h >= 22 ? 'night' : h < 9 ? 'dawn' : h < 18 ? 'day' : 'dusk';
+            body.dataset.sun = sun(h);
             if (dial) turnDial(body, ...time.split(':').map(Number));
           },
         };
@@ -442,15 +478,15 @@ function createWidgets(ax) {
 
   // ---------- вид ----------
   // Подложка карточки и свой цвет — у всех виджетов одни и те же.
-  const SKINS = [['', 'Плотная'], ['glass', 'Стекло'], ['line', 'Контур'], ['none', 'Нет'], ['acc', 'Цветная'], ['grad', 'Градиент'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['edge', 'С кантом']];
-  const COLORS = ['#8b9cff', '#4cc2ff', '#5eead4', '#7fd1a0', '#f0b429', '#ff8a4c', '#ff7088', '#d7a6ff', '#ffffff', '#4169e1', '#00a8a8', '#2fbf4f', '#c6e03a', '#ffd84d', '#e5484d', '#ff5fc0', '#8b5cf6', '#b08968', '#98a2b3'];
+  const SKINS = [['', 'Обычная'], ['glass', 'Стекло'], ['clear', 'Прозрачная'], ['light', 'Светлая'], ['dark', 'Тёмная'], ['acc', 'Цветная'], ['grad', 'Градиент'], ['line', 'Контур'], ['none', 'Нет']];
+  const COLORS = ['#ff453a', '#ff9f0a', '#ffd60a', '#30d158', '#63e6e2', '#40c8e0', '#64d2ff', '#0a84ff', '#5e5ce6', '#bf5af2', '#ff375f', '#ac8e68', '#8e8e93', '#ffffff', '#8b9cff', '#5eead4', '#ff8a4c', '#d7a6ff', '#c6e03a'];
   const COLOR = /^#[0-9a-f]{6}$/;
   function look(body, item) {
     const def = TYPES[item.t];
     const known = (list, x) => (x && list?.some(([id]) => id === x) ? x : '');
     item.o.v = known(def.views, item.o.v);
     const skin = def.card ? known(SKINS, item.o.s) : '';
-    body.className = `nw-b${item.o.v ? ` v-${item.o.v}` : ''}${skin ? ` s-${skin}` : ''}`;
+    body.className = `nw-b${item.o.v ? ` v-${item.o.v}` : ''}${skin ? ` s-${skin}` : ''}${def.card ? ` z-${def.views.find(([id]) => id === item.o.v)[2] || 's'}` : ''}`;
     const c = COLOR.test(item.o.ac) ? item.o.ac : '';
     for (const [k, x] of [['--acc', c], ['--acc-fg', c && ax.fgFor(c)]]) if (x) body.style.setProperty(k, x); else body.style.removeProperty(k);
     body.classList.toggle('tinted', !!c);
@@ -685,7 +721,7 @@ function createWidgets(ax) {
     h.tabIndex = 0;
     h.setAttribute('role', 'group');
     h.setAttribute('aria-label', `${t.name}. Стрелки двигают, плюс и минус меняют размер, Delete убирает`);
-    h.innerHTML = `<span class="nwe-t"><button data-o title="Вид и настройки" aria-label="Вид и настройки">${icon('palette')}</button><button data-rm title="Убрать" aria-label="Убрать">${icon('x')}</button></span><i class="nwe-s" title="Потяните, чтобы изменить размер. Двойной щелчок — обычный"></i>`;
+    h.innerHTML = `<button class="nwe-x" data-rm title="Убрать" aria-label="Убрать">${icon('minus')}</button><span class="nwe-t"><button data-o title="Вид и настройки" aria-label="Вид и настройки">${icon('palette')}</button></span><i class="nwe-s" title="Потяните, чтобы изменить размер. Двойной щелчок — обычный"></i>`;
     rec.el.append(h);
   }
   function undress(rec) {
@@ -772,7 +808,7 @@ function createWidgets(ax) {
   function drawWidgets() {
     side.setAttribute('aria-label', 'Виджеты');
     side.innerHTML = sideHead('Виджеты', 'Щёлкните, чтобы поставить. На странице их можно таскать мышью и растягивать за угол')
-      + `<div class="nte-list">${GROUPS.map((g) => `<h5>${g}</h5>${Object.entries(TYPES).filter(([, d]) => d.group === g).map(([t, d]) => `<button class="nte-w" data-add="${t}"><span class="nte-ic">${d.emoji ? `<i>${d.emoji}</i>` : icon(d.icon)}</span><span><b>${d.name}</b><small>${d.note}</small></span><em></em></button>`).join('')}`).join('')}</div>`;
+      + `<div class="nte-list">${GROUPS.map((g) => `<h5>${g}</h5>${Object.entries(TYPES).filter(([, d]) => d.group === g).map(([t, d]) => `<button class="nte-w" data-add="${t}"><span class="nte-ic" style="--hue:${d.hue}">${icon(d.icon)}</span><span><b>${d.name}</b><small>${d.note}</small></span><em></em></button>`).join('')}`).join('')}</div>`;
   }
   // Что показано выбранным: перерисовываем панель, только когда поменялось именно это.
   let bgKey = '';
@@ -996,7 +1032,7 @@ function createWidgets(ax) {
     };
     pop.innerHTML = `<b>${def.name}</b>${(def.opts || []).map(field).join('')}`
       + `<h5>Вид</h5><div class="nte-views">${def.views.map(([id, name]) => `<button class="nte-v${(item.o.v || '') === id ? ' on' : ''}" data-view="${id}" aria-pressed="${(item.o.v || '') === id}"><span class="nte-pv" inert></span><em>${name}</em></button>`).join('')}</div>`
-      + (def.card ? field({ k: 's', type: 'seg', label: 'Подложка', of: SKINS }) : '')
+      + (def.card ? `${field({ k: 's', type: 'seg', label: 'Подложка', of: SKINS })}<button class="btn nte-all" data-all>Такую подложку всем виджетам</button>` : '')
       + `<div class="ntp-f"><span>Цвет</span><span class="nte-cols"><button data-col="" class="auto${item.o.ac ? '' : ' on'}" title="Как в теме" aria-label="Как в теме"></button>${COLORS.map((c) => `<button data-col="${c}" class="${item.o.ac === c ? 'on' : ''}" style="--sw:${c}" title="${c}" aria-label="Цвет ${c}"></button>`).join('')}<label class="own${item.o.ac && !COLORS.includes(item.o.ac) ? ' on' : ''}" title="Свой цвет"><input type="color" data-own value="${COLOR.test(item.o.ac) ? item.o.ac : '#8b9cff'}" aria-label="Свой цвет"></label></span></div>`;
     pop.classList.add('on');
     pop.scrollTop = 0;
@@ -1076,6 +1112,17 @@ function createWidgets(ax) {
     else setOpt(k, e.target.value, k === 'city' ? 900 : 200);
   });
   pop.addEventListener('click', (e) => {
+    if (e.target.closest('[data-all]') && popFor) {
+      const { id, o } = popFor.item;
+      const s = o.s || '';
+      push();
+      for (const i of layout.items) if (TYPES[i.t].card) i.o.s = s;
+      build();
+      popFor = els.get(id);
+      select(popFor);
+      changed();
+      return;
+    }
     const b = e.target.closest('.seg button,[data-view],[data-col]');
     if (!b) return;
     for (const x of b.parentElement.children) x.classList.toggle('on', x === b);

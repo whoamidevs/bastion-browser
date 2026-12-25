@@ -79,8 +79,8 @@ function moreWidgets(k) {
 
   return {
     links: {
-      name: 'Ссылки', icon: 'clip', note: 'Свой список ссылок', card: true, group: 'Под рукой',
-      views: [['', 'Списком'], ['chips', 'Кнопками'], ['icons', 'Значками'], ['two', 'В два столбца']],
+      name: 'Ссылки', icon: 'clip', hue: '#0a84ff', note: 'Свой список ссылок', card: true, group: 'Под рукой',
+      views: [['', 'Списком', 'l'], ['icons', 'Значками', 'm'], ['chips', 'Кнопками', 'm'], ['two', 'В два столбца', 'l']],
       opts: [{ k: 'title', type: 'text', label: 'Заголовок', ph: 'Ссылки', max: 40 }],
       make(body, item, preview) {
         body.classList.add('w-card', 'w-links');
@@ -120,8 +120,8 @@ function moreWidgets(k) {
       },
     },
     habit: {
-      name: 'Привычка', icon: 'check', emoji: '🔥', note: 'Отмечайте дни и держите серию', card: true, group: 'Дела',
-      views: [['', 'Неделя'], ['month', 'Пять недель'], ['streak', 'Серия'], ['line', 'Строкой']],
+      name: 'Привычка', icon: 'flame', hue: '#ff6a2b', note: 'Отмечайте дни и держите серию', card: true, group: 'Дела',
+      views: [['', 'Неделя', 'm'], ['month', 'Пять недель', 's'], ['streak', 'Серия', 's'], ['line', 'Строкой', 'p']],
       opts: [{ k: 'title', type: 'text', label: 'Что отмечаем', ph: 'Зарядка', max: 40 }],
       make(body, item, preview) {
         body.classList.add('w-card', 'w-habit');
@@ -140,8 +140,8 @@ function moreWidgets(k) {
           const done = set.has(dayKey(now));
           const mark = `<button class="w-mark${done ? ' on' : ''}" data-d="${dayKey(now)}" aria-pressed="${done}">${done ? 'Сегодня готово' : 'Отметить сегодня'}</button>`;
           if (v === 'streak') body.innerHTML = `<small>${title}</small><b class="w-big">${run}</b><span>${plural(run, 'день', 'дня', 'дней')} подряд</span>${mark}`;
-          else if (v === 'line') body.innerHTML = `<b>${title}</b><span>🔥 ${run}</span>${cell(now)}`;
-          else body.innerHTML = `<div class="w-h"><b>${title}</b><small>🔥 ${run} ${plural(run, 'день', 'дня', 'дней')}</small></div>${grid}`;
+          else if (v === 'line') body.innerHTML = `<b>${title}</b><span>${run} ${plural(run, 'день', 'дня', 'дней')}</span>${cell(now)}`;
+          else body.innerHTML = `<div class="w-h"><b>${title}</b><small>${run} ${plural(run, 'день', 'дня', 'дней')}</small></div>${grid}`;
         };
         body.addEventListener('click', (e) => {
           const d = e.target.closest('[data-d]')?.dataset.d;
@@ -155,8 +155,8 @@ function moreWidgets(k) {
       },
     },
     count: {
-      name: 'Счётчик', icon: 'plus', emoji: '💧', note: 'Стаканы воды, подходы, страницы', card: true, group: 'Дела',
-      views: [['', 'Число'], ['ring', 'Кольцо'], ['cups', 'Кружочки'], ['bar', 'С полоской'], ['line', 'Строкой']],
+      name: 'Счётчик', icon: 'drop', hue: '#32ade6', note: 'Стаканы воды, подходы, страницы', card: true, group: 'Дела',
+      views: [['', 'Кольцо', 's'], ['num', 'Число', 's'], ['cups', 'Кружочки', 'm'], ['bar', 'С полоской', 'm'], ['line', 'Строкой', 'p']],
       opts: [
         { k: 'title', type: 'text', label: 'Что считаем', ph: 'Вода', max: 40 },
         { k: 'goal', type: 'num', label: 'Цель', min: 1, max: 1000, d: 8 },
@@ -175,7 +175,7 @@ function moreWidgets(k) {
           const minus = `<button data-n="-1" title="Меньше" aria-label="Меньше">${icon('minus')}</button>`;
           const plus = `<button class="w-go" data-n="1" title="Больше" aria-label="Больше">${icon('plus')}</button>`;
           const cups = v === 'cups' ? `<div class="w-cups">${Array.from({ length: Math.min(goal, 24) }, (_, i) => `<button data-to="${i + 1}" class="${i < n ? 'on' : ''}" aria-label="${i + 1}"></button>`).join('')}</div>` : '';
-          body.innerHTML = `${v === 'ring' ? ringSvg(n / goal) : ''}<small>${esc(text(item.o.title, 'Вода'))}</small><b>${n}<i>/${goal}</i></b>${cups}${v === 'bar' ? `<div class="w-prog"><i style="width:${Math.min(100, (n / goal) * 100)}%"></i></div>` : ''}<div class="w-acts">${minus}${plus}</div>`;
+          body.innerHTML = `${v ? '' : ringSvg(n / goal)}<small>${esc(text(item.o.title, 'Вода'))}</small><b>${n}<i>/${goal}</i></b>${cups}${v === 'bar' ? `<div class="w-prog"><i style="width:${Math.min(100, (n / goal) * 100)}%"></i></div>` : ''}<div class="w-acts">${minus}${plus}</div>`;
         };
         body.addEventListener('click', (e) => {
           const b = e.target.closest('[data-n],[data-to]');
@@ -190,8 +190,8 @@ function moreWidgets(k) {
       },
     },
     year: {
-      name: 'Сколько прошло', icon: 'clock', emoji: '⏳', note: 'Доля дня, недели, месяца или года', card: true, group: 'Время',
-      views: [['', 'С полоской'], ['ring', 'Кольцо'], ['dots', 'Точками'], ['all', 'Всё сразу'], ['line', 'Строкой']],
+      name: 'Сколько прошло', icon: 'hourglass', hue: '#5e5ce6', note: 'Доля дня, недели, месяца или года', card: true, group: 'Время',
+      views: [['', 'Кольцо', 's'], ['bar', 'С полоской', 'm'], ['dots', 'Точками', 'm'], ['all', 'Всё сразу', 'm'], ['line', 'Строкой', 'p']],
       opts: [{ k: 'of', type: 'seg', label: 'Чего', of: [['', 'Год'], ['m', 'Месяц'], ['w', 'Неделя'], ['d', 'День']] }],
       make(body, item) {
         body.classList.add('w-card', 'w-year');
@@ -212,15 +212,15 @@ function moreWidgets(k) {
             const { v } = item.o;
             if (v === 'all') body.innerHTML = ['d', 'w', 'm', ''].map((x) => { const q = part(x, now); return `<div class="w-lvl"><span>${SPAN[x][0]}</span>${bar(q)}<b>${Math.floor(q * 100)}%</b></div>`; }).join('');
             else if (v === 'dots') body.innerHTML = `<div class="w-h"><b>${name}</b><small>${pc}%</small></div><div class="w-dots">${Array.from({ length: 100 }, (_, i) => `<i class="${i < pc ? 'on' : i === pc ? 'now' : ''}"></i>`).join('')}</div>`;
-            else if (v === 'ring') body.innerHTML = `${ringSvg(p)}<b>${pc}%</b><small>${name}</small>`;
+            else if (!v) body.innerHTML = `${ringSvg(p)}<b>${pc}%</b><small>${name}</small>`;
             else body.innerHTML = `<div class="w-h"><b>${name}</b><small>прошло ${pc}%</small></div>${bar(p)}`;
           },
         };
       },
     },
     stop: {
-      name: 'Секундомер', icon: 'play', emoji: '⏱️', note: 'Сколько времени прошло', card: true, group: 'Время',
-      views: [['', 'Цифры'], ['ring', 'Кольцо'], ['line', 'Строкой'], ['big', 'Крупный']],
+      name: 'Секундомер', icon: 'stopwatch', hue: '#ff9f0a', note: 'Сколько времени прошло', card: true, group: 'Время',
+      views: [['', 'Цифры', 's'], ['ring', 'Кольцо', 's'], ['big', 'Крупный', 'm'], ['line', 'Строкой', 'p']],
       make(body, item) {
         body.classList.add('w-card', 'w-timer');
         body.innerHTML = `${item.o.v === 'ring' ? ringSvg(0) : ''}<b></b><div class="w-acts"><button class="w-go"></button><button class="w-reset" title="Сбросить" aria-label="Сбросить">${icon('reload')}</button></div>`;
@@ -243,8 +243,8 @@ function moreWidgets(k) {
       },
     },
     calc: {
-      name: 'Калькулятор', icon: 'plus', emoji: '🧮', note: 'Скобки, проценты и степени', card: true, group: 'Под рукой',
-      views: [['', 'С кнопками'], ['round', 'Круглые кнопки'], ['line', 'Строкой']],
+      name: 'Калькулятор', icon: 'calc', hue: '#48484a', note: 'Скобки, проценты и степени', card: true, group: 'Под рукой',
+      views: [['', 'Круглые кнопки', 'c'], ['keys', 'Прямоугольные кнопки', 'c'], ['line', 'Строкой', 'p']],
       make(body) {
         body.classList.add('w-card', 'w-calc');
         const keys = ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', ',', '%', '='];
@@ -268,8 +268,8 @@ function moreWidgets(k) {
       },
     },
     moon: {
-      name: 'Луна', icon: 'moon', note: 'Какая сегодня фаза', card: true, group: 'Время',
-      views: [['', 'Карточка'], ['big', 'Крупная'], ['line', 'Строкой'], ['week', 'На неделю']],
+      name: 'Луна', icon: 'moon', hue: '#3a3f73', note: 'Какая сегодня фаза', card: true, group: 'Время',
+      views: [['', 'Карточка', 's'], ['week', 'На неделю', 'm'], ['big', 'Крупная', 'l'], ['line', 'Строкой', 'p']],
       make(body, item) {
         body.classList.add('w-card', 'w-lun');
         return {
@@ -285,8 +285,8 @@ function moreWidgets(k) {
       },
     },
     quote: {
-      name: 'Мысль дня', icon: 'chat', emoji: '💬', note: 'Пословица на каждый день', card: true, group: 'Украшения',
-      views: [['', 'Карточка'], ['serif', 'Книжная'], ['big', 'Крупная'], ['mark', 'С чертой']],
+      name: 'Мысль дня', icon: 'quote', hue: '#ac8e68', note: 'Пословица на каждый день', card: true, group: 'Украшения',
+      views: [['', 'Карточка', 'm'], ['serif', 'Книжная', 'm'], ['mark', 'С чертой', 'm'], ['big', 'Крупная', 'l']],
       make(body) {
         body.classList.add('w-card', 'w-quote');
         body.innerHTML = '<p></p><button title="Другая" aria-label="Другая пословица"></button>';
@@ -301,7 +301,7 @@ function moreWidgets(k) {
       },
     },
     label: {
-      name: 'Надпись', icon: 'font', note: 'Любой текст прямо на фоне', group: 'Украшения',
+      name: 'Надпись', icon: 'font', hue: '#8e8e93', note: 'Любой текст прямо на фоне', group: 'Украшения',
       views: [['', 'Обычная'], ['bold', 'Жирная'], ['serif', 'С засечками'], ['mono', 'Моноширинная'], ['caps', 'Прописными'], ['pill', 'На плашке'], ['neon', 'Неон']],
       opts: [{ k: 'text', type: 'text', label: 'Текст', ph: 'Ваш текст', max: 120 }],
       make(body, item) {
@@ -311,7 +311,7 @@ function moreWidgets(k) {
       },
     },
     luck: {
-      name: 'Случай решит', icon: 'swap', emoji: '🎲', note: 'Кубик, монета, число, да или нет', card: true, group: 'Украшения',
+      name: 'Случай решит', icon: 'dice', hue: '#30b350', note: 'Кубик, монета, число, да или нет', card: true, group: 'Украшения',
       views: [['', 'Кубик'], ['two', 'Два кубика'], ['coin', 'Монета'], ['num', 'Число'], ['yes', 'Да или нет']],
       opts: [{ k: 'max', type: 'num', label: 'Число: от 1 до', min: 2, max: 1000000, d: 100 }],
       make(body, item) {
@@ -333,14 +333,14 @@ function moreWidgets(k) {
       },
     },
     breath: {
-      name: 'Дыхание', icon: 'heart', emoji: '🫧', note: 'Минутка, чтобы выдохнуть', card: true, group: 'Украшения',
-      views: [['', 'Круг'], ['petal', 'Цветок'], ['square', 'Квадрат']],
+      name: 'Дыхание', icon: 'wind', hue: '#2cc4b8', note: 'Минутка, чтобы выдохнуть', card: true, group: 'Украшения',
+      views: [['', 'Цветок'], ['round', 'Круг'], ['square', 'Квадрат']],
       opts: [{ k: 'r', type: 'seg', label: 'Ритм', of: [['', '4 и 6'], ['box', '4-4-4-4'], ['deep', '4-7-8']] }],
       make(body, item) {
         body.classList.add('w-card', 'w-breath');
         // Шаги: слово, секунды, раздут ли круг.
         const steps = { box: [['Вдох', 4, 1], ['Пауза', 4, 1], ['Выдох', 4, 0], ['Пауза', 4, 0]], deep: [['Вдох', 4, 1], ['Пауза', 7, 1], ['Выдох', 8, 0]] }[item.o.r] || [['Вдох', 4, 1], ['Выдох', 6, 0]];
-        body.innerHTML = `<button title="Начать или остановить"><i>${item.o.v === 'petal' ? '<u></u>'.repeat(6) : '<u></u>'}</i><b>Начать</b></button>`;
+        body.innerHTML = `<button title="Начать или остановить"><i>${!item.o.v ? '<u></u>'.repeat(6) : '<u></u>'}</i><b>Начать</b></button>`;
         const [ball, word] = body.firstChild.children;
         let t;
         const stop = () => { clearTimeout(t); t = 0; ball.style.transitionDuration = '.6s'; ball.classList.remove('in'); word.textContent = 'Начать'; };
