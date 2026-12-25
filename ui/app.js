@@ -1388,6 +1388,7 @@
     get A() { return A; },
     toast: (t) => toast(t),
     pickWallpaper: (file, before) => panels.pickWallpaper(file, before),
+    fgFor: (c) => fgFor(c),
     focusBar() { inp.focus(); inp.select(); },
     colors: FAV_COLORS,
     system: () => SYS,

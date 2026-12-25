@@ -25,7 +25,7 @@ function createNewtab(ax) {
     get A() { return ax.A; },
     esc: ax.esc, send: ax.send, toast: ax.toast, blocked: ax.blocked, incognito,
     applyAppearance: ax.applyAppearance, saveSettings: ax.saveSettings, pickWallpaper: ax.pickWallpaper,
-    openSettings: ax.openSettings,
+    openSettings: ax.openSettings, colors: ax.colors, fgFor: ax.fgFor,
     done: () => focus(),
   });
 
