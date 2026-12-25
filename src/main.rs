@@ -38,6 +38,7 @@ mod taskman;
 mod translate;
 mod ui;
 mod update;
+mod weather;
 mod web_apps;
 
 use anyhow::Result;

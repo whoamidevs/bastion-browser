@@ -588,6 +588,10 @@ pub enum UiCmd {
     Suggest {
         q: String,
     },
+    /// Виджет «Погода»: прогноз для города. Ответ — `ToUi::Weather`.
+    Weather {
+        city: String,
+    },
     /// Быстрый поиск: закладки, история и вкладки других окон. `alt` — запрос в другой
     /// раскладке. Ответ — `ToUi::Quick`.
     QuickSearch {
@@ -1053,6 +1057,7 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(q, MAX_INPUT, "query")?
         }
         UiCmd::Suggest { q } | UiCmd::Find { q, .. } => short(q, 2048, "query")?,
+        UiCmd::Weather { city } => short(city, crate::weather::MAX_CITY * 4, "city")?,
         UiCmd::QuickSearch { q, alt } => {
             short(q, 2048, "query")?;
             short(alt, 2048, "query")?;
@@ -1602,6 +1607,12 @@ pub enum ToUi<'a> {
     Completions {
         q: &'a str,
         items: &'a [String],
+    },
+    /// Прогноз для города `city` или почему его нет (`city` — не нашёлся, `net`).
+    Weather {
+        city: &'a str,
+        forecast: Option<&'a crate::weather::Forecast>,
+        error: Option<&'a str>,
     },
     /// Ответ модели на вопрос помощника `id` или почему его нет (`off`, `net`,
     /// `limit`, `slow`, `upstream`, `bad`).

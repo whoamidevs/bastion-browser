@@ -1,5 +1,5 @@
 'use strict';
-// Новая вкладка: часы, поиск, плитки сайтов, а в пустом профиле — перенос
+// Новая вкладка: поиск, плитки сайтов (часы, другие виджеты и фон — ui/widgets.js), а в пустом профиле — перенос
 // закладок и пара сочетаний клавиш. Живёт в webview интерфейса, IPC здесь есть.
 // Подсказки поиска общие с адресной строкой (app.js): тот же список и те же клавиши.
 //
@@ -19,17 +19,15 @@ function createNewtab(ax) {
   // Плитки, как их прислал Rust: url, title, pinned.
   let sites = [];
 
-  // ---------- часы ----------
-  function tick() {
-    const now = new Date();
-    $('#clock').textContent = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    $('#date').textContent = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-  }
-  // Будим себя раз в минуту, ровно к её началу.
-  (function loop() {
-    if (shown) tick();
-    setTimeout(loop, 60050 - (Date.now() % 60000));
-  })();
+  // ---------- виджеты, их места и правка страницы (ui/widgets.js) ----------
+  const incognito = document.documentElement.hasAttribute('data-incognito');
+  const wd = createWidgets({
+    get A() { return ax.A; },
+    esc: ax.esc, send: ax.send, toast: ax.toast, blocked: ax.blocked, incognito,
+    applyAppearance: ax.applyAppearance, saveSettings: ax.saveSettings, pickWallpaper: ax.pickWallpaper,
+    openSettings: ax.openSettings, colors: ax.colors, fgFor: ax.fgFor,
+    done: () => focus(),
+  });
 
   // ---------- поиск ----------
   input.addEventListener('input', () => ax.sug.input(input));
@@ -37,14 +35,20 @@ function createNewtab(ax) {
   input.addEventListener('blur', () => ax.sug.hide());
   field.addEventListener('mousedown', (e) => { if (e.target !== input) { e.preventDefault(); input.focus(); } });
 
+  // Поиск со страницы убрали — печатаем в адресной строке.
+  function focus() {
+    if (wd.editing()) return;
+    if (wd.has('search')) input.focus({ preventScroll: true }); else ax.focusBar();
+  }
+
   // Начали печатать, а фокус не в поле (кликнули мимо, ушли Tab) — буквы идут в поиск.
   document.addEventListener('keydown', (e) => {
-    if (!shown || e.defaultPrevented || e.isComposing || ax.blocked()) return;
+    if (!shown || wd.editing() || e.defaultPrevented || e.isComposing || ax.blocked()) return;
     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target;
     if (t.closest?.('input,textarea,select,[contenteditable]')) return;
     if (e.key === ' ' && t.closest?.('button')) return;
-    input.focus({ preventScroll: true });
+    focus();
   });
 
   // ---------- плитки ----------
@@ -161,7 +165,7 @@ function createNewtab(ax) {
       if (edOpen() && !editing) closeEditor();
     }
     // Плитку, чьё меню открыто, убрали.
-    if (menuOpen() && !menuTile?.isConnected) closeMenu();
+    if (menuOpen() && menuTile && !menuTile.isConnected) closeMenu();
     // Соседи убранной плитки плавно занимают её место.
     if (before) {
       for (const [el, a] of before) {
@@ -191,9 +195,16 @@ function createNewtab(ax) {
   });
   tilesEl.addEventListener('contextmenu', (e) => {
     e.preventDefault();
+    e.stopPropagation();
     const tile = e.target.closest('.tile');
     if (!tile || tile === addEl || tile.classList.contains('out')) return;
     openMenu(tile, e.clientX, e.clientY);
+  });
+
+  $('#newtab').addEventListener('contextmenu', (e) => {
+    if (e.target.closest('input,textarea')) return;
+    e.preventDefault();
+    if (!incognito && !wd.editing()) openMenu(null, e.clientX, e.clientY);
   });
 
   // ---------- убрать или открепить плитку и «Вернуть» ----------
@@ -282,16 +293,21 @@ function createNewtab(ax) {
     ];
   }
 
+  // Меню самой страницы: правый щелчок мимо плиток.
+  const PAGE_ITEMS = [{ a: 'tune', ic: 'sliders', t: 'Настроить страницу' }, { a: 'tunebg', ic: 'palette', t: 'Сменить фон' }];
+
+  // tile: null — меню страницы.
   function openMenu(tile, x, y) {
-    const s = siteOf(tile);
-    if (!s) return;
+    const s = tile && siteOf(tile);
+    if (tile && !s) return;
     closeEditor();
     menuAt = performance.now();
     menuTile?.classList.remove('ctx');
     menuTile = tile;
-    tile.classList.add('ctx');
+    tile?.classList.add('ctx');
     menuSel = -1;
-    menu.innerHTML = menuItems(s).map((it) => (!it
+    menu.setAttribute('aria-label', tile ? 'Плитка' : 'Страница');
+    menu.innerHTML = (s ? menuItems(s) : PAGE_ITEMS).map((it) => (!it
       ? '<i class="tm-sep" role="separator"></i>'
       : `<button class="tm-i" data-a="${it.a}" role="menuitem"${it.off ? ' disabled' : ''}><span class="tm-ic">${icon(it.ic)}</span><span class="tm-t">${it.t}</span>${it.k ? `<span class="tm-k">${it.k}</span>` : ''}</button>`)).join('');
     const was = menuOpen();
@@ -325,6 +341,8 @@ function createNewtab(ax) {
     const tile = menuTile;
     const s = siteOf(tile);
     closeMenu();
+    if (a === 'tune') { wd.edit('widgets'); return; }
+    if (a === 'tunebg') { wd.edit('bg'); return; }
     if (!s) return;
     if (a === 'tab') ax.send({ cmd: 'new_tab', input: s.url });
     else if (a === 'pin') ax.send({ cmd: 'pin_site', url: s.url });
@@ -520,7 +538,6 @@ function createNewtab(ax) {
   // ---------- инкогнито ----------
   // Плиток в окне инкогнито нет (Rust их не присылает): вместо них — что здесь
   // не сохраняется, а перенос закладок и подсказки пустого профиля не нужны.
-  const incognito = document.documentElement.hasAttribute('data-incognito');
   if (incognito) {
     const note = document.createElement('div');
     note.className = 'nt-incog';
@@ -570,6 +587,7 @@ function createNewtab(ax) {
   // ---------- снаружи ----------
   // `on` — активна новая вкладка; `list` — плитки от Rust.
   function render(on, list) {
+    wd.render(on);
     if (!on) {
       if (shown) { hideUndo(); closeMenu(); closeEditor(); }
       shown = false;
@@ -579,7 +597,6 @@ function createNewtab(ax) {
     if (!was) {
       // Каждая новая вкладка начинается с чистого поля.
       input.value = '';
-      tick();
     }
     shown = true;
     // Плиток от Rust ещё не было (только запустились): не показываем и «пустой профиль».
@@ -616,6 +633,10 @@ function createNewtab(ax) {
     onSystem,
     input,
     anchor: () => field,
-    focus() { input.focus({ preventScroll: true }); },
+    focus,
+    // Внешний вид применён: раскладка могла поменяться (другое окно, первый запуск).
+    onLook() { wd.apply(); wd.onLook(); },
+    onWeather: wd.onWeather,
+    customize: (what) => wd.edit(what),
   };
 }

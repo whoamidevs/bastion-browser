@@ -71,7 +71,11 @@
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
     layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
     tabTitles: true, showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
-    // Фон окна: как в теме, свой цвет, градиент или своя картинка (bgImage — метка
+    // Фон из галереи (ui/backdrops.js) и показывать ли фон за панелями окна.
+    bgScene: 'aurora', bgPanels: true,
+    // Новая вкладка: где какие виджеты и что в них (ui/widgets.js); null — как всегда.
+    ntLayout: null,
+    // Фон окна: как в теме, из галереи, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
     bgKind: 'theme', bgColor: '#2b2140', bgFrom: '#5b3fd9', bgVia: '#c2477f', bgTo: '#f0a24f', bgAngle: 135, bgImage: 0,
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
@@ -490,9 +494,11 @@
   // это он же, размытый и прикрытый цветом темы (--veil), а на новой вкладке он чистый.
   // Страница сайта — свой webview поверх интерфейса: её всё это не касается.
   function applyLook(st) {
-    const kind = ['color', 'gradient', 'image'].includes(A.bgKind) ? A.bgKind : 'theme';
+    const kind = ['scene', 'color', 'gradient', 'image'].includes(A.bgKind) ? A.bgKind : 'theme';
     let wall = '';
-    if (kind === 'color') {
+    if (kind === 'scene') {
+      wall = Backdrops.css(A.bgScene);
+    } else if (kind === 'color') {
       const c = hex(A.bgColor, DEFAULTS.bgColor);
       wall = `linear-gradient(${c},${c})`;
     } else if (kind === 'gradient') {
@@ -502,8 +508,12 @@
     } else if (kind === 'image' && +A.bgImage > 0) {
       wall = `url("wallpaper.jpg?v=${Math.round(+A.bgImage)}")`;
     }
-    root.toggleAttribute('data-wall', !!wall);
-    root.toggleAttribute('data-wall-nt', !!wall && A.bgNewtab !== false);
+    const onNt = !!wall && A.bgNewtab !== false;
+    root.toggleAttribute('data-wall', !!wall && A.bgPanels !== false);
+    root.toggleAttribute('data-wall-nt', onNt);
+    // Светлый фон в тёмной теме (и наоборот): цвета новой вкладки — под фон, а не под тему.
+    const tone = onNt && kind === 'scene' ? Backdrops.tone(A.bgScene) : '';
+    if (tone && tone !== root.dataset.mode) root.dataset.ntTone = tone; else delete root.dataset.ntTone;
     if (wall) st.setProperty('--wall', wall); else st.removeProperty('--wall');
     const dim = clamp(A.bgDim, 0, 0.9, 0.25);
     const glass = clamp(A.glass, 0, 1, 0.5);
@@ -646,6 +656,7 @@
     biv.reposition();
     renderOmni();
     panels.sync();
+    newtab.onLook();
     sendThemeColors();
   }
   darkScheme.addEventListener('change', () => { if (A.mode === 'system') applyAppearance(); });
@@ -660,7 +671,7 @@
     st.setProperty('--c', 0.02);
     st.setProperty('--acc', INCOGNITO_ACCENT);
     st.setProperty('--acc-fg', fgFor(INCOGNITO_ACCENT));
-    for (const a of ['data-wall', 'data-wall-nt', 'data-col-tab', 'data-col-omni']) root.removeAttribute(a);
+    for (const a of ['data-wall', 'data-wall-nt', 'data-nt-tone', 'data-col-tab', 'data-col-omni']) root.removeAttribute(a);
     for (const k of ['--wall', '--tab-on', '--tab-on-fg', '--omni-bg', '--omni-bg-fg', '--ic', '--t1', '--t2', '--t3']) st.removeProperty(k);
   }
 
@@ -799,8 +810,8 @@
   function mergeAppearance(obj) {
     const next = { ...A };
     // Своя картинка фона — файл в профиле владельца темы: метку его версии не берём.
-    // Что он открывал в мини-приложениях — тоже не часть темы.
-    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    // Что он открывал в мини-приложениях и его страница с заметками — тоже не часть темы.
+    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k !== 'ntLayout' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
     A = next;
     A.preset = 'custom';
     applyAppearance();
@@ -1373,14 +1384,19 @@
 
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay,
+    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings,
+    get A() { return A; },
+    toast: (t) => toast(t),
+    pickWallpaper: (file, before) => panels.pickWallpaper(file, before),
+    fgFor: (c) => fgFor(c),
+    focusBar() { inp.focus(); inp.select(); },
     colors: FAV_COLORS,
     system: () => SYS,
     // Поверх открыто окно (настройки, загрузки…): ввод с клавиатуры не перехватываем.
     blocked: () => overlayReasons.size > 0,
     // Поиск новой вкладки работает через подсказки адресной строки.
     sug: { input: (el) => updateSug(el), key: (e) => onOmniKey(e), hide: () => hideSug() },
-    openSettings(section) { dl.close(); upd.close(); panels.open(section); },
+    openSettings: (section) => { dl.close(); upd.close(); openSettings(section); },
     openHistory: () => openHistory(),
     // Кнопка «Помощник»: панель ИИ со строкой помощника.
     toggleHelper() { dl.close(); upd.close(); if (panelOpen()) closeAi(); else openChat(); },
@@ -1420,6 +1436,7 @@
   }
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
+  let wantTune = false;
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
@@ -1431,6 +1448,7 @@
     c.classList.toggle('zz', zz);
     if (zz) renderWaking(t);
     newtab.render(nt, S.topSites);
+    if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
     const hs = isHistory(t);
     c.classList.toggle('hs', hs);
     hist.render(hs, t?.id);
@@ -2271,13 +2289,15 @@
     openNotes() { dl.close(); upd.openNotes(); },
     closeSettings,
     openHistory: (own) => openHistory(null, own),
+    // «Настроить страницу» из настроек: новая вкладка откроется сразу в правке.
+    customizeNewtab() { wantTune = true; send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),
     openDownloads: () => openDownloads(),
     applyAppearance,
     saveSettings,
     refresh() { renderDs(); wa.render(); panels.sync(); },
-    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, webappsWidth: A.webappsWidth, webappsLast: A.webappsLast, netBtnKept: A.netBtnKept }; applyAppearance(); },
+    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, webappsWidth: A.webappsWidth, webappsLast: A.webappsLast, netBtnKept: A.netBtnKept, ntLayout: A.ntLayout }; applyAppearance(); },
   });
 
   // ---------- вкладка настроек ----------
@@ -2593,6 +2613,7 @@
     answers(m) { ans.onList(m); },
     report_file(m) { panels.onReportFile(m); },
     wallpaper(m) { panels.onWallpaper(m); },
+    weather(m) { newtab.onWeather(m); },
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },
     quick(m) { qs.onResults(m); },

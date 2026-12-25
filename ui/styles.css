@@ -25,6 +25,13 @@
   --shadow:0 18px 40px -16px rgb(0 0 0/.22),0 0 0 .5px oklch(0 0 0/.07);
 }
 [data-mode=dark][data-oled=true]{--bg:#000;--s1:#111;--s2:#1c1c1c;--s3:#272727;--pg:#0a0a0a}
+/* Фон из галереи другого тона, чем тема: цвета новой вкладки — под него (applyLook в app.js). */
+[data-nt-tone=dark] .newtab{
+  --bg:oklch(.165 var(--c) var(--h));--s1:oklch(.215 var(--c) var(--h));--s2:oklch(.265 var(--c) var(--h));--s3:oklch(.32 var(--c) var(--h));
+  --t1:oklch(.95 calc(var(--c)/2) var(--h));--t2:oklch(.8 var(--c) var(--h));--pg:oklch(.195 var(--c) var(--h));--line:oklch(1 0 0/.07);color:var(--t1)}
+[data-nt-tone=light] .newtab{
+  --bg:oklch(.955 var(--c) var(--h));--s1:oklch(.995 calc(var(--c)/3) var(--h));--s2:oklch(.915 var(--c) var(--h));--s3:oklch(.87 var(--c) var(--h));
+  --t1:oklch(.22 var(--c) var(--h));--t2:oklch(.38 var(--c) var(--h));--pg:oklch(.995 calc(var(--c)/3) var(--h));--line:oklch(0 0 0/.08);color:var(--t1)}
 /* Окно инкогнито: темнее обычной тёмной темы; оттенок и акцент — incognitoLook в app.js,
    --bg — и INCOGNITO_BG в src/app.rs (фон окна до загрузки интерфейса). */
 [data-incognito][data-mode=dark]{--bg:oklch(.145 var(--c) var(--h));--s1:oklch(.195 var(--c) var(--h));--s2:oklch(.245 var(--c) var(--h));--s3:oklch(.3 var(--c) var(--h));--pg:oklch(.165 var(--c) var(--h))}
@@ -1527,7 +1534,7 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 [data-wall] .omni{background:color-mix(in oklab,var(--omni-bg,var(--s1)) calc(100% - var(--glass)*45%),transparent)}
 [data-wall-nt] .newtab{--nt-field:color-mix(in oklab,var(--omni-bg,var(--s1)) 82%,transparent)}
 /* Подписи на картинке: ярче обычного и с мягкой тенью цвета темы, чтобы читались на любом фоне. */
-[data-wall-nt] .newtab{--t3:var(--t2);text-shadow:0 1px 8px color-mix(in oklab,var(--bg) 75%,transparent)}
+[data-wall-nt] .newtab{--t2:color-mix(in oklab,var(--t1) 84%,var(--bg));--t3:color-mix(in oklab,var(--t1) 74%,var(--bg));text-shadow:0 1px 8px color-mix(in oklab,var(--bg) 75%,transparent)}
 [data-wall-nt] .nt-search{text-shadow:none}
 /* Свой цвет вкладки и адресной строки: текст и значки на них — чёрные или белые. */
 [data-col-tab] .tab.on{--t1:var(--tab-on-fg);--t2:color-mix(in oklab,var(--tab-on-fg) 70%,var(--tab-on));--t3:color-mix(in oklab,var(--tab-on-fg) 50%,var(--tab-on));--ic:var(--t2)}
@@ -1540,6 +1547,12 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .tab.on:not(.drag),.omni:not(.focus):not(.nf){box-shadow:var(--dp-sh)}
 .ib:hover{box-shadow:inset 0 1px oklch(1 0 0/calc(var(--dp)*var(--dp-hl)*.8)),0 calc(var(--dp)*2px) calc(var(--dp)*6px) rgb(0 0 0/calc(var(--dp)*var(--dp-a)*.6))}
 .content{box-shadow:0 calc(var(--dp)*12px) calc(var(--dp)*34px) calc(var(--dp)*-8px) rgb(0 0 0/calc(var(--dp)*var(--dp-a))),0 0 0 calc(var(--dp)*1px) var(--line)}
+/* Галерея фонов в настройках. */
+.bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;width:100%;margin-top:10px}
+.bgs:empty{display:none}
+.bgs button{aspect-ratio:16/10;border-radius:calc(var(--r)*.75);background:var(--s2) center/cover no-repeat;box-shadow:inset 0 0 0 1px var(--line);transition:transform var(--d1) var(--e)}
+.bgs button:hover{transform:scale(1.04)}
+.bgs button.on,.bgs button:focus-visible{outline:0;box-shadow:0 0 0 2px var(--s1),0 0 0 4px var(--acc)}
 /* Настройки: свой цвет части (кружок с палитрой, крестик «как в теме»), картинка фона, порядок. */
 .cp{position:relative;display:block;width:28px;height:28px;border-radius:50%;overflow:hidden;flex:none;background:var(--sw);box-shadow:inset 0 0 0 1px rgb(127 127 127/.35);transition:transform var(--d1) var(--sp)}
 .cp:hover{transform:scale(1.1)}

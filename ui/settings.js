@@ -266,13 +266,15 @@ function createPanels(ax) {
         </div>
         <h4>Фон окна</h4><div class="card">
           <div class="srow col" data-kw="фон обои картинка изображение градиент wallpaper background фото"><span class="sl"><b>Фон</b><small>Виден за вкладками и адресной строкой, в отступах вокруг страницы и на новой вкладке. Сами сайты он не меняет</small></span>
-            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
+            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="scene">Галерея</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
+          <div class="srow col" data-show="bgKind=scene" data-kw="галерея фоны обои пейзажи космос градиенты узоры"><div class="bgs" id="bgScenes"></div></div>
           ${row('Цвет фона', '', '<label class="cp big"><input type="color" data-key="bgColor" aria-label="Цвет фона"></label>', 'data-show="bgKind=color"')}
           ${row('Цвета градиента', 'Средний можно убрать крестиком', `<span class="cps"><label class="cp" title="Начало"><input type="color" data-key="bgFrom" aria-label="Начало градиента"></label>${colorPick('bgVia', 'Середина градиента', 'Без середины')}<label class="cp" title="Конец"><input type="color" data-key="bgTo" aria-label="Конец градиента"></label></span>`, 'data-show="bgKind=gradient"')}
           ${row('Направление', '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
           ${row('Картинка', 'Файл с компьютера. Bastion уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит', `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">Выбрать…</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="Убрать картинку" aria-label="Убрать картинку">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
           ${row('Затемнение', 'Фон тонет в цвете темы — текст на нём читается лучше', range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
           ${row('Фон на новой вкладке', 'Вместо свечения — сам фон, чёткий', toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
+          ${row('Фон за панелями окна', 'Виден за вкладками, адресной строкой и вокруг страницы. Выключите — фон останется только на новой вкладке', toggle('data-key', 'bgPanels'), 'data-show="bgKind!=theme"')}
         </div>
         <div data-show="bgKind!=theme"><h4>Стекло</h4><div class="card">
           ${row('Прозрачность панелей', '0 — панели цвета темы, фон виден только на новой вкладке', range('min="0" max="1" step="0.05" data-key="glass"'), 'data-kw="прозрачность стекло glass акрил mica панели"')}
@@ -336,6 +338,7 @@ function createPanels(ax) {
           ${row('Рабочие пространства', 'Наборы вкладок со своим названием и значком, как в Zen: в полосе — только вкладки открытого. Переключатель — внизу боковой панели, а при вкладках сверху — перед вкладками, когда пространств больше одного. Ctrl+Alt+← и → — соседнее. Вкладку переносят из её меню или бросают на значок пространства. Выключите — вкладки всех пространств снова в одном списке', toggle('data-key', 'spaces'), 'id="spacesRow" data-kw="рабочие пространства пространство workspaces workspace spaces zen zephium наборы вкладок переключатель спейсы контейнеры профили вкладок"')}
         </div>
         <h4>Новая вкладка</h4><div class="card">
+          ${row('Виджеты и фон', 'Часы, поиск, сайты, заметки, дела, погода, календарь, таймер: переставляйте, растягивайте, убирайте. То же — кнопкой «Настроить» на самой новой вкладке', '<button class="btn" data-act="nt-tune">Настроить…</button>', 'data-kw="новая вкладка стартовая страница виджеты кастомизация погода заметки календарь фон обои переставить"')}
           ${row('Часто посещаемые сайты', 'Плитки сайтов из истории после закреплённых. Выключите — останутся только сайты, которые вы закрепили или добавили плиткой «+»', toggle('data-bkey', 'newtab_frequent'), 'data-kw="новая вкладка плитки частые посещаемые история закреплённые закрепить свои сайты экспресс-панель ярлыки speed dial"')}
           ${row('Одна пустая вкладка', 'Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются', toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
         </div>
@@ -545,6 +548,7 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
+    if (s.id === 'look') syncLook(sheet);
     if (s.id === 'proxy') syncProxy(sheet);
     if (s.id === 'helper') helper.opened();
   }
@@ -727,6 +731,15 @@ function createPanels(ax) {
       $('#wpClear', box).hidden = !has;
       $('#wpPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
     }
+    // Галерея рисуется, когда её открыли: в остальное время она не нужна.
+    const bgs = $('#bgScenes', box);
+    if (bgs && A.bgKind === 'scene') {
+      if (!bgs.firstChild && bgs.parentElement.offsetParent) {
+        bgs.innerHTML = Backdrops.groups.map((g) => g.items.map((i) => `<button data-scene="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
+        Backdrops.paint([...bgs.children].map((b) => [b, b.dataset.scene]));
+      }
+      for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === A.bgScene);
+    }
     $$('[data-order]', box).forEach(renderOrder);
   }
 
@@ -808,7 +821,8 @@ function createPanels(ax) {
   // ни метаданные снимка (место съёмки, камера). В Rust — кусками, как файлы отчёта.
   const WP_CHUNK = 96 * 1024;
   let wpSend = null;
-  async function pickWallpaper(file) {
+  // before — что поменять в виде, когда картинка готова (выбрали на новой вкладке).
+  async function pickWallpaper(file, before) {
     if (!file) return;
     if (!/^image\//.test(file.type)) { ax.toast('Это не картинка'); return; }
     const btn = $('#wpPick');
@@ -835,7 +849,7 @@ function createPanels(ax) {
     }
     URL.revokeObjectURL(url);
     if (!blob) { btn?.classList.remove('busy'); ax.toast('Эту картинку не открыть'); return; }
-    wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0 };
+    wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0, before };
     sendWallpaperChunk();
   }
   function sendWallpaperChunk() {
@@ -848,8 +862,9 @@ function createPanels(ax) {
     const done = () => { wpSend = null; $('#wpPick')?.classList.remove('busy'); };
     if (m.error) { done(); ax.toast(m.error); return; }
     if (m.done) {
+      const { before } = wpSend;
       done();
-      ax.swap(() => { ax.A.bgKind = 'image'; ax.A.bgImage = Date.now(); ax.applyAppearance(); });
+      ax.swap(() => { before?.(); ax.A.bgKind = 'image'; ax.A.bgImage = Date.now(); ax.applyAppearance(); });
       ax.saveSettings();
       return;
     }
@@ -1272,6 +1287,7 @@ function createPanels(ax) {
       ax.saveSettings();
       return;
     }
+    if (b.dataset.scene) { ax.setA('bgScene', b.dataset.scene); return; }
     if (b.dataset.accent) { ax.setA('accent', b.dataset.accent); return; }
     if (b.dataset.engine) { pickEngine(b.dataset.engine); return; }
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
@@ -1321,8 +1337,9 @@ function createPanels(ax) {
         requestExtensions({ cmd: 'extension_remove', id: b.dataset.extensionId });
         break;
       case 'px-apply': applyProxy(); break;
-      // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, webappsLast: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
+      // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP
+      // и новая вкладка: там заметки и дела.
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, webappsLast: undefined, netBtnKept: undefined, ntLayout: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
@@ -1335,6 +1352,7 @@ function createPanels(ax) {
         ax.swap(() => { ax.A.bgImage = 0; ax.A.bgKind = 'theme'; ax.applyAppearance(); }, e);
         ax.saveSettings();
         break;
+      case 'nt-tune': ax.customizeNewtab(); break;
       case 'order-reset':
         ax.A.barOrder = [...ax.DEFAULTS.barOrder];
         ax.setA('actsOrder', [...ax.DEFAULTS.actsOrder]);
@@ -2207,5 +2225,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, pickWallpaper, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }
