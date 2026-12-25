@@ -736,7 +736,7 @@ function createPanels(ax) {
     if (bgs && A.bgKind === 'scene') {
       if (!bgs.firstChild && bgs.parentElement.offsetParent) {
         bgs.innerHTML = Backdrops.groups.map((g) => g.items.map((i) => `<button data-scene="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
-        for (const b of bgs.children) b.style.backgroundImage = Backdrops.css(b.dataset.scene);
+        Backdrops.paint([...bgs.children].map((b) => [b, b.dataset.scene]));
       }
       for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === A.bgScene);
     }

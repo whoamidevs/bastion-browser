@@ -175,6 +175,68 @@ const Backdrops = (() => {
     }).join(''),
     island: () => sky([0, '#1c9fc4'], [0.5, '#9fe3e4'], [0.6, '#e8f9ee']) + glow(1250, 190, 360, '#fffbe2', 0.95) + disc(1250, 190, 52, '#fffdf2') + cloud(29, 300, 7, '#ffffff', 0.85) + fillAll(lin([[0, '#000', 0], [0.599, '#000', 0], [0.6, '#2bb5bf'], [0.85, '#0f7f9c'], [1, '#0a5a7b']])) + `<path d="M260 542Q420 400 560 452T900 542Z" fill="#2f8f6b"/><path d="M220 545Q560 520 960 545Q600 566 220 545Z" fill="#f3dfae"/>` + glitter(36, 1250, 548, 420, '#ffffff'),
 
+    autumn: () => sky([0, '#f3c98f'], [0.6, '#fbe6c4']) + glow(1050, 230, 420, '#fff4d6', 0.9) + layer(ridge(231, 500, 190, 0.45), '#d9a06b', '#ecc391') + firs(61, ridge(232, 610, 130), 95, 15, '#c9763a') + cloud(62, 640, 6, '#fbe3bd', 0.6)
+      + firs(63, ridge(233, 730, 110), 125, 19, '#9c4524') + firs(64, ridge(234, 850, 80), 160, 27, '#54241c'),
+    lavender: () => sky([0, '#5b4a9c'], [0.5, '#e08bb0'], [0.62, '#ffd3a8']) + glow(1130, 500, 480, '#ffe3b0', 0.9) + disc(1130, 480, 46, '#fff3d6') + layer(ridge(241, 520, 110, 0.42), '#7a5fa3', '#a878b0') + '<rect y="570" width="1600" height="330" fill="#4c3684"/>' + (() => {
+      const r = rnd(65);
+      let q = '';
+      // Ряды кустов сходятся к горизонту.
+      for (let i = -16; i <= 16; i++) q += `<path d="M${800 + i * 26} 570L${800 + i * 190 - 62} 900h124Z" fill="${i % 2 ? '#7d5cc0' : '#6a4aac'}"/>`;
+      q += '<g fill="#c9a4f0">';
+      for (let i = 0; i < 700; i++) { const t = r() ** 0.6; const row = Math.round((r() - 0.5) * 32); q += `<circle cx="${n1(800 + row * (26 + 164 * t) + (r() - 0.5) * 100 * t)}" cy="${n1(572 + t * 328)}" r="${n1(0.6 + t * 3.4)}" opacity="${n1(0.3 + r() * 0.6)}"/>`; }
+      return q + '</g>';
+    })(),
+    volcano: () => {
+      const [cone, def] = lin([[0, '#5c2230'], [1, '#1c0f1c']]);
+      return sky([0, '#120a1c'], [0.6, '#54202c'], [1, '#c24a2a']) + stars(66, 180, 380) + glow(800, 300, 420, '#ff6a2a', 0.7) + cloud(67, 190, 7, '#3a1a28', 0.7) + layer(ridge(251, 660, 150), '#48202c', '#7a2e2c') + def
+        + `<path d="M330 900Q640 640 728 330Q800 350 872 330Q960 640 1270 900Z" fill="${cone}"/><path d="M728 330Q800 350 872 330Q800 312 728 330Z" fill="#ffd36b"/><path d="M770 340Q760 460 700 560T640 760L664 762Q700 660 742 580T800 344Z" fill="#ff7a2e"/><path d="M826 340Q850 470 880 540T950 720L934 726Q880 640 852 560T806 344Z" fill="#ff5a24"/>` + (() => {
+          const r = rnd(68);
+          let q = '<g fill="#ffb45e">';
+          for (let i = 0; i < 90; i++) { const a = (r() - 0.5) * 2.2; const d = 40 + r() * 260; q += `<circle cx="${n1(800 + Math.sin(a) * d)}" cy="${n1(330 - Math.cos(a) * d)}" r="${n1(0.8 + r() * 2.4)}" opacity="${n1(1 - d / 330)}"/>`; }
+          return q + '</g>';
+        })() + firs(69, wave(151, 870, 18, 240), 80, 20, '#0c060e');
+    },
+    clouds: () => sky([0, '#4a7fc8'], [0.45, '#a9cdee'], [0.7, '#ffe2cf'], [1, '#fff3ea']) + glow(1180, 380, 420, '#fff6da', 0.95) + disc(1180, 380, 44, '#fffdf2') + layer(ridge(261, 590, 220), '#7d95ba', '#c9cfe0') + [[620, '#f2dfe0'], [700, '#fbe9e4'], [790, '#ffffff']].map(([y, c], k) => {
+      const r = rnd(70 + k);
+      let q = '';
+      for (let x = -60; x < W + 80; x += 60 + r() * 60) q += disc(n1(x), n1(y + 40 + r() * 40), n1(70 + r() * 60), c);
+      return `<g opacity=".85">${q}</g><rect y="${y + 60}" width="${W}" height="${H}" fill="${c}"/>`;
+    }).join(''),
+    underwater: () => sky([0, '#27a3c4'], [0.4, '#0d6a97'], [1, '#04203f']) + Array.from({ length: 7 }, (_, i) => { const [f, d] = lin([[0, '#d8fbff', 0.4], [1, '#d8fbff', 0]]); return `${d}<path d="M${180 + i * 190} -10h${50 + (i % 3) * 30}L${60 + i * 230 + 150} 760h-${140 + (i % 2) * 60}Z" fill="${f}"/>`; }).join('') + (() => {
+      const r = rnd(73);
+      let q = '<g fill="none" stroke="#cdf6ff" stroke-width="1.6">';
+      for (let i = 0; i < 80; i++) q += `<circle cx="${n1(r() * W)}" cy="${n1(r() * H)}" r="${n1(2 + r() ** 3 * 16)}" opacity="${n1(0.2 + r() * 0.4)}"/>`;
+      q += '</g><g fill="#06304f">';
+      for (let i = 0; i < 26; i++) { const x = n1(940 + (r() - 0.5) * 420); const y = n1(330 + (r() - 0.5) * 190); q += `<path d="M${x} ${y}q14 -9 30 0l9 -6v12l-9 -6q-16 9 -30 0Z"/>`; }
+      return q + '</g>';
+    })() + layer(wave(152, 790, 46, 240), '#07395c', '#03182f') + (() => {
+      const r = rnd(74);
+      let q = '<g fill="none" stroke-linecap="round" stroke-width="9">';
+      for (let i = 0; i < 46; i++) { const x = r() * W; const h = 60 + r() * 150; q += `<path d="M${n1(x)} 900q${n1(26 * (r() - 0.5))} -${n1(h / 2)} 0 -${n1(h / 2)}t${n1(20 * (r() - 0.5))} -${n1(h / 2)}" stroke="${['#0f6a5e', '#0a4c55', '#c2577a'][Math.floor(r() * 3)]}" opacity=".8"/>`; }
+      return q + '</g>';
+    })(),
+    bamboo: () => sky([0, '#dcebc0'], [1, '#8db877']) + glow(800, 260, 620, '#fbffe2', 0.95) + [[75, 34, 9, '#a7c98c'], [76, 24, 18, '#6da05c'], [77, 13, 32, '#2f6b3d']].map(([seed, count, w, c]) => {
+      const r = rnd(seed);
+      let q = `<g fill="${c}">`;
+      for (let i = 0; i < count; i++) {
+        const x = n1(((i + r() * 0.8) / count) * W);
+        for (let y = -r() * 120; y < H; y += w * 6.5) q += `<rect x="${x}" y="${n1(y)}" width="${w}" height="${n1(w * 6.5 - 3)}" rx="${n1(w / 7)}"/>`;
+        for (let k = 0; k < 7; k++) { const [y, a] = [n1(r() * H), Math.round(r() * 60 + (r() > 0.5 ? 0 : 130))]; q += `<path d="M0 0q${w * 2.4} -${n1(w * 0.6)} ${n1(w * 4.6)} 0q-${n1(w * 2.2)} ${n1(w * 0.6)} -${n1(w * 4.6)} 0Z" transform="translate(${x + w / 2} ${y}) rotate(${a})"/>`; }
+      }
+      return q + '</g>';
+    }).join(''),
+    fjord: () => sky([0, '#33506e'], [0.4, '#8ea9b8'], [0.58, '#e5d9c6']) + cloud(78, 230, 8, '#dfe6e6', 0.5) + '<path d="M0 560V210L120 160L230 250L330 230L470 400L560 430L700 560Z" fill="#4b6577"/><path d="M1600 560V130L1490 190L1390 160L1260 320L1130 370L1010 500L930 560Z" fill="#3a5265"/><path d="M0 570V340L110 330L240 470L420 570Z" fill="#253a4a"/><path d="M1600 570V350L1480 400L1360 500L1200 570Z" fill="#1c2f3e"/><path d="M120 160L230 250L200 262L170 230L140 250L100 215L60 240L45 192ZM1490 190L1390 160L1340 224L1390 210L1420 250L1470 226L1510 262L1540 170Z" fill="#eef3f5" opacity=".9"/>' + fillAll(lin([[0, '#000', 0], [0.615, '#000', 0], [0.62, '#a9b7b8'], [0.75, '#557488'], [1, '#152a3a']])) + glitter(79, 800, 558, 420, '#fff3dc'),
+    lighthouse: () => sky([0, '#101a3c'], [0.5, '#56407a'], [0.64, '#e08a7c']) + stars(80, 200, 380) + fillAll(lin([[0, '#000', 0], [0.639, '#000', 0], [0.64, '#6a4c80'], [1, '#0d1330']])) + glitter(81, 420, 576, 420, '#ffc9a8') + '<path d="M1168 300L-20 90V330Z" fill="#fff2c2" opacity=".2"/><path d="M1168 300L-20 170V260Z" fill="#fff2c2" opacity=".22"/>' + glow(1168, 300, 130, '#fff2c2', 0.9) + '<path d="M930 900Q960 700 1080 660T1300 650T1600 740V900Z" fill="#0c1024"/><path d="M1130 664L1146 330H1190L1206 664Z" fill="#e9e2dc"/><path d="M1142 420h52l4 74h-60ZM1134 580h68l4 74h-76Z" fill="#c8434a"/><path d="M1138 330h60v-8h-60ZM1150 322v-40h36v40ZM1144 282l24 -26l24 26Z" fill="#1b1e35"/><rect x="1155" y="288" width="26" height="28" fill="#fff6d2"/>',
+    oasis: () => sky([0, '#0c1238'], [0.5, '#3a2a6b'], [0.72, '#c86a6b']) + stars(82, 320, 520) + disc(330, 200, 48, '#f6ecd2') + disc(350, 188, 46, '#141a45') + layer(wave(153, 600, 50, 300), '#7a3f63', '#8f4a5e') + layer(wave(154, 690, 60, 260), '#4f2a52', '#6a3553') + layer(wave(155, 800, 44, 330), '#26163a', '#1a102c') + [[1130, 800, 250], [1210, 815, 190], [1050, 820, 170]].map(([x, y, h]) => `<g fill="none" stroke="#120b22" stroke-linecap="round"><path d="M${x} ${y}q${h * 0.12} -${h * 0.5} ${h * 0.05} -${h}" stroke-width="${n1(h / 18)}"/>${[-150, -115, -70, -30, 10, 40, 175].map((a) => { const t = (a * Math.PI) / 180; const l = h * 0.42; return `<path d="M${x + h * 0.05} ${y - h}q${n1(Math.cos(t) * l * 0.6)} ${n1(Math.sin(t) * l * 0.6 - l * 0.16)} ${n1(Math.cos(t) * l)} ${n1(Math.sin(t) * l + l * 0.3)}" stroke-width="${n1(h / 22)}"/>`; }).join('')}</g>`).join(''),
+    iceberg: () => sky([0, '#a9d3ea'], [0.42, '#e6f4f8']) + glow(380, 170, 330, '#ffffff', 0.9) + cloud(83, 150, 7, '#ffffff', 0.8) + fillAll(lin([[0, '#000', 0], [0.439, '#000', 0], [0.44, '#3aa0c4'], [0.7, '#0f5f8c'], [1, '#06304f']])) + '<path d="M610 396L700 236L760 270L840 150L930 260L1000 246L1090 396Z" fill="#f5fbfd"/><path d="M840 150L800 396H610L700 236L760 270Z" fill="#d3e8f1"/><path d="M560 400H1140L1080 560L1010 610L960 760L860 850L780 720L690 640L620 520Z" fill="#8fd6ea" opacity=".55"/><path d="M850 400L860 850L780 720L690 640L620 520L560 400Z" fill="#5fb4d2" opacity=".45"/>',
+    mill: () => sky([0, '#f28f6b'], [0.45, '#ffcf8f'], [0.75, '#fff0cc']) + glow(560, 520, 480, '#fff3c9', 0.95) + disc(560, 520, 70, '#fffbe6') + cloud(84, 220, 7, '#ffe6cf', 0.7) + layer(wave(156, 640, 36, 340), '#cf9a5c', '#dcae6c') + '<path d="M1096 690L1112 480H1168L1184 690Z" fill="#6e3a34"/><path d="M1106 484Q1140 436 1174 484Z" fill="#4c2529"/><g fill="#5b2f2f"><g transform="rotate(24 1140 486)"><path d="M1136 486V330h26v130ZM1144 486V642h-26V512ZM1140 482H1296v26H1166ZM1140 490H984v-26H1114Z"/></g></g>' + layer(wave(157, 730, 40, 280), '#a96a3f', '#b87a45') + layer(wave(158, 830, 34, 320), '#6d3b2c', '#532a26'),
+    rain: () => sky([0, '#1b2530'], [1, '#33485a']) + [['#ffb35c', 300, 620], ['#ff6b5c', 520, 700], ['#5cc8ff', 830, 640], ['#ffd98a', 1080, 690], ['#8fffb0', 1330, 620], ['#ff8fc0', 1480, 720], ['#ffe3b0', 110, 720], ['#ffb35c', 690, 560]].map(([c, x, y], i) => glow(x, y, 150 + (i % 3) * 40, c, 0.75) + disc(x, y, 34 + (i % 3) * 12, c, 0.3)).join('') + (() => {
+      const r = rnd(85);
+      let q = '';
+      for (let i = 0; i < 360; i++) { const [x, y, d] = [n1(r() * W), n1(r() * H), n1(1.4 + r() ** 3 * 9)]; q += `<ellipse cx="${x}" cy="${y}" rx="${d}" ry="${n1(d * 1.15)}" fill="#dfeefa" opacity="${n1(0.15 + r() * 0.3)}"/>`; if (d > 6) q += `<path d="M${x} ${y}v-${n1(60 + r() * 200)}" stroke="#dfeefa" stroke-width="${n1(d * 0.7)}" stroke-linecap="round" opacity=".12"/>`; }
+      return q;
+    })(),
+
     starry: () => sky([0, '#03040f'], [1, '#0d1330']) + glow(500, 300, 700, '#28346e', 0.5) + stars(51, 620, 1500) + stars(52, 40, 1500, '#ffe6bd') + stars(53, 40, 1500, '#bcd4ff'),
     milky: () => sky([0, '#05060f'], [1, '#0b0f22']) + `<g transform="rotate(-28 800 450)">${glow(800, 450, 1150, '#6d6bb5', 0.5, 210)}${glow(800, 450, 900, '#d9a6c0', 0.35, 90)}${glow(520, 440, 320, '#ffd9b0', 0.4, 70)}${glow(1060, 470, 360, '#8fb7ff', 0.35, 80)}${(() => { const r = rnd(54); let s = '<g fill="#fff">'; for (let i = 0; i < 700; i++) { const g = (r() + r() + r() - 1.5) / 1.5; s += `<circle cx="${n1(r() * 1900 - 150)}" cy="${n1(450 + g * 210)}" r="${n1(0.3 + r() * 0.9)}" opacity="${n1(0.3 + r() * 0.6)}"/>`; } return s + '</g>'; })()}</g>` + stars(55, 260, 1500),
     nebula: () => sky([0, '#0a0618'], [1, '#120a2a']) + glow(420, 320, 620, '#c0378f', 0.5, 420) + glow(980, 540, 700, '#3b4fd8', 0.55, 460) + glow(700, 430, 420, '#ff8f6b', 0.4, 260) + glow(1240, 260, 380, '#27c4c9', 0.35, 280) + glow(640, 480, 180, '#ffe2c8', 0.45, 120) + stars(56, 420, 1500),
@@ -186,6 +248,25 @@ const Backdrops = (() => {
         + `<circle cx="1150" cy="520" r="250" fill="${body}"/><circle cx="1150" cy="520" r="250" fill="${dark}"/>`
         + '<g transform="rotate(-18 1150 520)" fill="none"><path d="M730 520a420 92 0 0 0 840 0" stroke="#f0d2ab" stroke-width="26" opacity=".85"/><path d="M768 520a382 74 0 0 0 764 0" stroke="#8d5f6e" stroke-width="7" opacity=".8"/></g>' + disc(330, 230, 26, '#b9c3e6') + disc(338, 236, 26, '#0b0a1c', 0.55);
     },
+
+    galaxy: () => sky([0, '#04040f'], [1, '#0c0a20']) + stars(86, 420, 1500) + `<g transform="translate(860 440) rotate(-24) scale(1 .5)">${glow(0, 0, 620, '#5b57c9', 0.5)}${glow(0, 0, 260, '#ffd9ae', 0.95)}${(() => {
+      const r = rnd(87);
+      let q = '';
+      for (let i = 0; i < 1100; i++) {
+        const t = r();
+        const a = t * 8.4 + (i % 2) * Math.PI + (r() - 0.5) * 0.8;
+        const d = 40 + t * 560 + (r() - 0.5) * 60;
+        q += `<circle cx="${n1(Math.cos(a) * d)}" cy="${n1(Math.sin(a) * d)}" r="${n1(0.8 + r() * 2.2)}" fill="${['#fff', '#b9c6ff', '#ffc8e0', '#ffe6bd'][Math.floor(r() * 4)]}" opacity="${n1(0.9 - t * 0.5)}"/>`;
+      }
+      return q;
+    })()}</g>`,
+    blackhole: () => sky([0, '#030308'], [1, '#0a0710']) + stars(88, 420, 1500) + glow(820, 440, 620, '#ff7a2e', 0.35, 420) + '<g fill="none"><circle cx="820" cy="440" r="172" stroke="#ffcf8a" stroke-width="16" opacity=".85"/><circle cx="820" cy="440" r="190" stroke="#ff8a3c" stroke-width="26" opacity=".35"/></g><circle cx="820" cy="440" r="164" fill="#000"/>' + `<g transform="rotate(-8 820 440)">${glow(820, 452, 560, '#ffb45e', 0.95, 36)}${glow(820, 452, 360, '#fff3d6', 0.95, 13)}</g>`,
+    earthrise: () => {
+      const [sea, d1] = lin([[0, '#6fc3f2'], [0.6, '#1f66b8'], [1, '#071a40']], 0.6, 1);
+      return sky([0, '#020309'], [1, '#080b18']) + stars(89, 380, 1500) + glow(800, 360, 330, '#4c9ce8', 0.55) + d1 + `<clipPath id="ec"><circle cx="800" cy="360" r="190"/></clipPath><circle cx="800" cy="360" r="190" fill="${sea}"/><g clip-path="url(#ec)"><path d="M660 250q60 -50 130 -30t40 70t-70 50t-40 60t-70 -30ZM860 330q70 -40 120 10t-20 120t-90 -20ZM720 470q50 -20 80 20t-60 50Z" fill="#4f9a62" opacity=".85"/><g fill="none" stroke="#fff" stroke-linecap="round" opacity=".7"><path d="M640 320q90 -40 190 0t180 -20" stroke-width="14"/><path d="M620 420q100 30 200 0t190 20" stroke-width="10"/><path d="M700 220q80 20 160 -10" stroke-width="9"/></g></g>` + layer(wave(159, 760, 34, 380), '#8d8f98', '#3b3d47') + (() => { const r = rnd(90); let q = ''; for (let i = 0; i < 40; i++) { const [x, y, w] = [n1(r() * W), n1(810 + r() * 90), n1(8 + r() * 46)]; q += `<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${n1(w * 0.24)}" fill="#2b2d36" opacity=".6"/><ellipse cx="${x}" cy="${n1(y + w * 0.06)}" rx="${n1(w * 0.9)}" ry="${n1(w * 0.18)}" fill="#6c6e78" opacity=".6"/>`; } return q; })();
+    },
+    mars: () => sky([0, '#2a1420'], [0.5, '#a8543c'], [0.75, '#e79b6b']) + stars(91, 120, 300) + glow(1180, 330, 260, '#dbe9ff', 0.6) + disc(1180, 330, 18, '#f4f8ff') + disc(420, 190, 16, '#d9b39a', 0.7) + layer(ridge(271, 590, 170, 0.62), '#b0553a', '#cc7650') + layer(ridge(272, 690, 110, 0.6), '#86382b', '#a34c36') + layer(wave(160, 800, 36, 260), '#5a231f', '#3c1719') + (() => { const r = rnd(92); let q = '<g fill="#2c1013">'; for (let i = 0; i < 60; i++) { const w = 4 + r() ** 2 * 30; q += `<ellipse cx="${n1(r() * W)}" cy="${n1(820 + r() * 75)}" rx="${n1(w)}" ry="${n1(w * 0.45)}"/>`; } return q + '</g>'; })(),
+    comet: () => sky([0, '#040818'], [1, '#132248']) + stars(93, 420, 1500) + `<g transform="rotate(-26 1080 300)">${(() => { const [f, d] = lin([[0, '#bfe6ff', 0.75], [1, '#5c9cff', 0]], 1, 0); return `${d}<path d="M1080 284Q1500 180 1900 60V540Q1500 420 1080 316Z" fill="${f}" opacity=".6"/><path d="M1080 288Q1500 250 1900 230V370Q1500 350 1080 312Z" fill="${f}"/>`; })()}</g>` + glow(1080, 300, 110, '#e8f6ff', 1) + disc(1080, 300, 14, '#fff') + firs(94, ridge(281, 850, 90, 0.45), 95, 18, '#050a18'),
 
     waves: () => sky([0, '#0c1f3f'], [1, '#0c1f3f']) + ['#12305c', '#17427a', '#1b5796', '#2370ad', '#3a8fc4', '#6fb6d8'].map((c, i) => area(wave(400 + i * 7, 300 + i * 105, 62, 230), c)).join(''),
     peach: () => sky([0, '#fff1e6'], [1, '#fff1e6']) + ['#ffe0cc', '#ffcdb2', '#ffb4a2', '#e5989b', '#b5838d'].map((c, i) => area(wave(440 + i * 9, 370 + i * 110, 70, 250), c)).join(''),
@@ -272,6 +353,81 @@ const Backdrops = (() => {
       }
       return sky([0, '#10121c'], [1, '#171a2b']) + s + '</g>';
     },
+    maze: () => {
+      const r = rnd(101);
+      let d = '';
+      for (let y = 0; y < 23; y++) for (let x = 0; x < 40; x++) d += r() > 0.5 ? `M${x * 40} ${y * 40}l40 40` : `M${x * 40 + 40} ${y * 40}l-40 40`;
+      return sky([0, '#101820'], [1, '#101820']) + `<path d="${d}" stroke="#3ad1b8" stroke-width="5" stroke-linecap="round" opacity=".45"/>`;
+    },
+    truchet: () => {
+      const r = rnd(102);
+      let d = '';
+      for (let y = 0; y < 12; y++) for (let x = 0; x < 20; x++) { const [a, b] = [x * 80, y * 80]; d += r() > 0.5 ? `M${a + 40} ${b}a40 40 0 0 1 -40 40M${a + 80} ${b + 40}a40 40 0 0 0 -40 40` : `M${a + 40} ${b}a40 40 0 0 0 40 40M${a} ${b + 40}a40 40 0 0 1 40 40`; }
+      return sky([0, '#f4e9dc'], [1, '#f4e9dc']) + `<path d="${d}" fill="none" stroke="#d9734e" stroke-width="22"/><path d="${d}" fill="none" stroke="#f4e9dc" stroke-width="7"/>`;
+    },
+    scales: () => {
+      const cs = ['#0f4c5c', '#146a75', '#1f8a8c', '#0b3a4a', '#e0a458'];
+      const r = rnd(103);
+      let q = '';
+      for (let y = 0; y < 26; y++) for (let x = 0; x < 22; x++) { const [a, b] = [x * 80 + (y % 2 ? 40 : 0) - 40, y * 38]; const c = cs[r() > 0.95 ? 4 : Math.floor(r() * 4)]; q = `<g fill="none"><circle cx="${a}" cy="${b}" r="40" fill="${c}" stroke="#072a36" stroke-width="2"/><circle cx="${a}" cy="${b}" r="26" stroke="#fff" stroke-opacity=".16" stroke-width="2.5"/><circle cx="${a}" cy="${b}" r="13" stroke="#fff" stroke-opacity=".16" stroke-width="2.5"/></g>${q}`; }
+      return q;
+    },
+    terrazzo: () => {
+      const r = rnd(104);
+      let q = '';
+      for (let i = 0; i < 420; i++) { const [x, y, z] = [r() * W, r() * H, 6 + r() ** 2 * 26]; const n = 4 + Math.floor(r() * 3); q += `<path d="M${Array.from({ length: n }, (_, k) => { const a = (k / n) * 6.283 + r() * 0.7; const d = z * (0.6 + r() * 0.5); return `${n1(x + Math.cos(a) * d)} ${n1(y + Math.sin(a) * d)}`; }).join('L')}Z" fill="${['#d98f7a', '#7fa08f', '#e3bb6b', '#56687a', '#c9b7a6'][Math.floor(r() * 5)]}"/>`; }
+      return sky([0, '#f3efe8'], [1, '#f3efe8']) + q;
+    },
+    circuit: () => {
+      const r = rnd(105);
+      let d = '';
+      let q = '';
+      for (let i = 0; i < 150; i++) {
+        let [x, y] = [Math.round((r() * W) / 20) * 20, Math.round((r() * H) / 20) * 20];
+        q += `<circle cx="${x}" cy="${y}" r="4.5"/>`;
+        d += `M${x} ${y}`;
+        let a = Math.floor(r() * 8);
+        for (let k = 0; k < 4; k++) { const l = 20 * (1 + Math.floor(r() * 6)); x += Math.sign(Math.round(Math.cos((a * Math.PI) / 4) * 2)) * l; y += Math.sign(Math.round(Math.sin((a * Math.PI) / 4) * 2)) * l; d += `L${x} ${y}`; a += r() > 0.5 ? 1 : 7; }
+        q += `<circle cx="${x}" cy="${y}" r="4.5"/>`;
+      }
+      return sky([0, '#06170f'], [1, '#0a2418']) + `<path d="${d}" fill="none" stroke="#2fbf71" stroke-width="2" opacity=".4"/><g fill="#0a2418" stroke="#6bf0a6" stroke-width="2" opacity=".6">${q}</g>`;
+    },
+    memphis: () => {
+      const r = rnd(106);
+      const cs = ['#ff6f91', '#ffc75f', '#2c73d2', '#00c9a7', '#845ec2'];
+      let q = '';
+      for (let y = 0; y < 7; y++) for (let x = 0; x < 12; x++) {
+        const c = cs[Math.floor(r() * 5)];
+        q += `<g transform="translate(${n1(x * 140 + r() * 90)} ${n1(y * 140 + r() * 90)}) rotate(${Math.round(r() * 360)})">${[`<path d="M-34 0q9 -20 17 0t17 0t17 0t17 0" fill="none" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`, `<circle r="17" fill="none" stroke="${c}" stroke-width="7"/>`, `<path d="M0 -22L20 14H-20Z" fill="${c}"/>`, `<path d="M-14 0h28M0 -14v28" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`, `<path d="M-24 0a24 24 0 0 1 48 0Z" fill="${c}"/>`, `<g fill="${c}"><circle cx="-14" r="4"/><circle r="4"/><circle cx="14" r="4"/><circle cx="-14" cy="14" r="4"/><circle cy="14" r="4"/><circle cx="14" cy="14" r="4"/></g>`][Math.floor(r() * 6)]}</g>`;
+      }
+      return sky([0, '#fff7ec'], [1, '#fff7ec']) + q;
+    },
+    notebook: () => {
+      let d = '';
+      for (let x = 0; x <= W; x += 32) d += `M${x} 0V${H}`;
+      for (let y = 0; y <= H; y += 32) d += `M0 ${y}H${W}`;
+      return sky([0, '#fbfaf5'], [1, '#fbfaf5']) + `<path d="${d}" stroke="#a9c1dc" stroke-width="1.2" opacity=".7"/><path d="M160 0V900" stroke="#e08a8a" stroke-width="2.4"/>`;
+    },
+    blueprint: () => {
+      let d = '';
+      let e = '';
+      for (let x = 0; x <= W; x += 25) { const l = `M${x} 0V${H}`; if (x % 125) d += l; else e += l; }
+      for (let y = 0; y <= H; y += 25) { const l = `M0 ${y}H${W}`; if (y % 125) d += l; else e += l; }
+      return sky([0, '#12407a'], [1, '#0d3061']) + `<g stroke="#bcd8ff" fill="none"><path d="${d}" opacity=".12"/><path d="${e}" opacity=".28"/><g stroke-width="2.4" opacity=".55"><circle cx="1140" cy="470" r="210"/><circle cx="1140" cy="470" r="120"/><path d="M880 470H1400M1140 210V730M230 640L430 290L630 640ZM430 250V680" stroke-dasharray="16 7"/><path d="M230 640L430 290L630 640Z"/></g></g>`;
+    },
+    stripes: () => ['#1f2a44', '#e8594f', '#f0a94b', '#f6d98b', '#6bb5a5', '#2f6f86', '#1f2a44'].map((c, i) => `<path d="M${i * 210 - 60} -20h${i === 6 ? 900 : 212}l-520 940h-${i === 6 ? 900 : 212}Z" fill="${c}"/>`).join('') + '<path d="M-20 -20H-58L-600 920H-20Z" fill="#1f2a44"/>',
+    rings: () => sky([0, '#1b1226'], [1, '#1b1226']) + Array.from({ length: 24 }, (_, i) => { const k = 24 - i; return `<circle cx="1180" cy="760" r="${k * 52}" fill="hsl(${250 + k * 5} ${50 + (k % 2) * 10}% ${13 + (24 - k) * 1.9 + (k % 2) * 3}%)"/>`; }).join(''),
+    bokeh: () => sky([0, '#1d1030'], [1, '#3a1638']) + (() => { const r = rnd(107); let q = ''; for (let i = 0; i < 70; i++) { const [x, y, z, c] = [n1(r() * W), n1(r() * H), n1(14 + r() * 74), ['#ffb86b', '#ff7eb6', '#ffe08a', '#a98bff'][Math.floor(r() * 4)]]; q += disc(x, y, z, c, n1(0.1 + r() * 0.25)) + `<circle cx="${x}" cy="${y}" r="${z}" fill="none" stroke="${c}" opacity=".35"/>`; } return q; })(),
+    knit: () => {
+      let q = '';
+      for (let y = -1; y < 40; y++) for (let x = 0; x < 50; x++) {
+        const v = y % 13;
+        const d = Math.abs((x % 10) - 5);
+        const c = v === 1 || v === 11 ? '#f2e8dc' : v > 2 && v < 10 && Math.abs(v - 6) + d === 3 ? '#f2e8dc' : v === 6 && d === 0 ? '#e9b44c' : '#8c2434';
+        q += `<path d="M${x * 32} ${y * 24}l16 14v18l-16 -14ZM${x * 32 + 32} ${y * 24}l-16 14v18l16 -14Z" fill="${c}"/>`;
+      }
+      return sky([0, '#5e1622'], [1, '#5e1622']) + q;
+    },
   };
 
   // Градиент из пятен цвета (mesh): база и пятна [цвет, x%, y%, размер%].
@@ -280,8 +436,9 @@ const Backdrops = (() => {
   const D = 'dark';
   const L = 'light';
   const groups = [
-    ['Пейзажи', [['dawn', 'Рассвет в горах', D], ['alps', 'Ночные Альпы', D], ['aurora', 'Северное сияние', D], ['fog', 'Туманный лес', L], ['lake', 'Горное озеро', L], ['winter', 'Зима', L], ['sunset', 'Закат на море', D], ['moonsea', 'Лунное море', D], ['island', 'Остров', L], ['meadow', 'Луга', L], ['sakura', 'Сакура', L], ['dunes', 'Дюны', L], ['canyon', 'Каньон', D], ['city', 'Ночной город', D]]],
-    ['Космос', [['starry', 'Звёзды', D], ['milky', 'Млечный Путь', D], ['nebula', 'Туманность', D], ['planet', 'Планета', D]]],
+    ['Пейзажи', [['dawn', 'Рассвет в горах', D], ['alps', 'Ночные Альпы', D], ['aurora', 'Северное сияние', D], ['fog', 'Туманный лес', L], ['lake', 'Горное озеро', L], ['winter', 'Зима', L], ['sunset', 'Закат на море', D], ['moonsea', 'Лунное море', D], ['island', 'Остров', L], ['meadow', 'Луга', L], ['sakura', 'Сакура', L], ['dunes', 'Дюны', L], ['canyon', 'Каньон', D], ['city', 'Ночной город', D],
+      ['autumn', 'Осенний лес', L], ['lavender', 'Лаванда', D], ['volcano', 'Вулкан', D], ['clouds', 'Над облаками', L], ['underwater', 'Под водой', D], ['bamboo', 'Бамбук', L], ['fjord', 'Фьорд', D], ['lighthouse', 'Маяк', D], ['oasis', 'Оазис', D], ['iceberg', 'Айсберг', D], ['mill', 'Мельница', L], ['rain', 'Дождь за окном', D]]],
+    ['Космос', [['starry', 'Звёзды', D], ['milky', 'Млечный Путь', D], ['nebula', 'Туманность', D], ['planet', 'Планета', D], ['galaxy', 'Галактика', D], ['blackhole', 'Чёрная дыра', D], ['earthrise', 'Земля с Луны', D], ['mars', 'Марс', D], ['comet', 'Комета', D]]],
     ['Градиенты', [
       ['g-dusk', 'Сумерки', D, mesh('#1a1033', ['#7a3cff', 15, 20, 70], ['#ff5f8f', 85, 25, 60], ['#2747d8', 60, 95, 75])],
       ['g-lagoon', 'Лагуна', D, mesh('#04222f', ['#0fb5ae', 20, 15, 70], ['#1561b8', 85, 40, 70], ['#0b7a6b', 40, 100, 65])],
@@ -297,8 +454,23 @@ const Backdrops = (() => {
       ['g-lilac', 'Сирень', L, mesh('#efe6ff', ['#cfb8ff', 20, 80, 70], ['#ffc9e8', 90, 20, 65], ['#c2dcff', 40, 0, 55])],
       ['g-sand', 'Песок', L, mesh('#f6ecdc', ['#ecd2a8', 80, 80, 70], ['#fff8ea', 20, 10, 60])],
       ['g-paper', 'Светло-серый', L, mesh('#eef0f3', ['#ffffff', 25, 10, 70], ['#dfe4ea', 90, 90, 70])],
+      ['g-ocean', 'Океан', D, mesh('#03152b', ['#0a4f9c', 20, 10, 75], ['#0c8fb0', 90, 80, 65], ['#13306b', 40, 100, 60])],
+      ['g-neon', 'Неон', D, mesh('#0b0618', ['#ff2e93', 10, 90, 60], ['#2ef0ff', 95, 15, 55], ['#6a2eff', 55, 45, 65])],
+      ['g-ember', 'Угли', D, mesh('#140a08', ['#b3401f', 50, 110, 75], ['#5c1f14', 10, 20, 60])],
+      ['g-plum', 'Слива', D, mesh('#1b0b22', ['#7a2f7a', 80, 20, 70], ['#3a1f5c', 15, 85, 70])],
+      ['g-forest', 'Хвоя', D, mesh('#0a1410', ['#2f5a3a', 15, 80, 70], ['#1a3f4a', 85, 15, 65])],
+      ['g-gold', 'Тёмное золото', D, mesh('#15100a', ['#8a6220', 75, 20, 65], ['#4a3014', 15, 90, 70])],
+      ['g-aurora', 'Полярный', D, mesh('#061420', ['#1fbf8f', 30, 0, 60], ['#3a5fd9', 90, 40, 65], ['#7a3fb0', 10, 100, 60])],
+      ['g-coal', 'Графит', D, mesh('#0e0f12', ['#2a2c33', 50, 0, 80], ['#1b1d24', 90, 100, 60])],
+      ['g-coral', 'Коралл', L, mesh('#ffe3d6', ['#ff9f8a', 85, 80, 65], ['#ffd08a', 10, 20, 65], ['#ffc2dc', 50, 0, 50])],
+      ['g-sky', 'Небо', L, mesh('#dff0ff', ['#9cccff', 80, 10, 70], ['#ffffff', 20, 60, 60], ['#c4e8ff', 60, 110, 60])],
+      ['g-lime', 'Лайм', L, mesh('#f3fbd8', ['#c6ec7a', 15, 85, 65], ['#a8e8c8', 90, 20, 65], ['#fff3a8', 45, 0, 50])],
+      ['g-rose', 'Роза', L, mesh('#ffe9ee', ['#ffb3c4', 80, 20, 65], ['#ffd9c2', 15, 85, 65])],
+      ['g-opal', 'Опал', L, mesh('#f1f3fa', ['#c9f0ea', 15, 20, 60], ['#e3ccff', 85, 25, 60], ['#ffdcc4', 50, 105, 60])],
+      ['g-cream', 'Крем', L, mesh('#fbf3e6', ['#f3dcc0', 20, 90, 65], ['#ffffff', 80, 10, 60])],
     ]],
-    ['Узоры', [['waves', 'Волны', D], ['peach', 'Персиковые волны', L], ['topo', 'Карта высот', D], ['grid', 'Ретровейв', D], ['poly', 'Грани', D], ['hex', 'Соты', D], ['dots', 'Точки', D], ['bauhaus', 'Баухаус', D]]],
+    ['Узоры', [['waves', 'Волны', D], ['peach', 'Персиковые волны', L], ['topo', 'Карта высот', D], ['grid', 'Ретровейв', D], ['poly', 'Грани', D], ['hex', 'Соты', D], ['dots', 'Точки', D], ['bauhaus', 'Баухаус', D],
+      ['maze', 'Лабиринт', D], ['truchet', 'Петли', L], ['scales', 'Чешуя', D], ['terrazzo', 'Терраццо', L], ['circuit', 'Микросхема', D], ['memphis', 'Мемфис', L], ['notebook', 'Тетрадь', L], ['blueprint', 'Чертёж', D], ['stripes', 'Полосы', D], ['rings', 'Круги', D], ['bokeh', 'Боке', D], ['knit', 'Свитер', D]]],
   ].map(([name, items]) => ({ name, items: items.map(([id, title, tone, css]) => ({ id, name: title, tone, css })) }));
   const all = new Map(groups.flatMap((g) => g.items.map((it) => [it.id, it])));
 
@@ -313,5 +485,13 @@ const Backdrops = (() => {
     }
     return it.css;
   }
-  return { groups, css, has: (id) => all.has(id), tone: (id) => all.get(id)?.tone || '' };
+  // Галерея: рисуем по очереди, по нескольку за кадр, чтобы она открылась сразу. list — [элемент, id].
+  function paint(list) {
+    const until = performance.now() + 10;
+    while (list.length && performance.now() < until) { const [el, id] = list.shift(); el.style.backgroundImage = css(id); }
+    if (list.length && list[0][0].isConnected) requestAnimationFrame(() => paint(list));
+  }
+  // Случайный фон, но не тот, что уже стоит.
+  const any = (not) => { const ids = [...all.keys()].filter((id) => id !== not); return ids[Math.floor(Math.random() * ids.length)]; };
+  return { groups, css, paint, any, has: (id) => all.has(id), tone: (id) => all.get(id)?.tone || '' };
 })();

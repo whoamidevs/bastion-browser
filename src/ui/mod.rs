@@ -151,6 +151,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/backdrops.js"),
     },
     Asset {
+        path: "/widgets-more.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/widgets-more.js"),
+    },
+    Asset {
         path: "/widgets.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/widgets.js"),
