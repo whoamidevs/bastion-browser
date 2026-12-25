@@ -97,17 +97,33 @@ function createWidgets(ax) {
   const zoneTime = (zone, now, opt) => { try { return now.toLocaleTimeString('ru-RU', { timeZone: zone, ...opt }); } catch { return '—'; } };
   // Коды погоды WMO: [коды, рисунок, подпись, рисунок ночью].
   const WEATHER = [[[0], 'sun', 'Ясно', 'moon'], [[1], 'part', 'Почти ясно', 'night'], [[2], 'part', 'Переменная облачность', 'night'], [[3], 'cloud', 'Пасмурно'], [[45, 48], 'fog', 'Туман'], [[51, 53, 55, 56, 57], 'drizzle', 'Морось'], [[61, 63, 65, 66, 67], 'rain', 'Дождь'], [[71, 73, 75, 77], 'snow', 'Снег'], [[80, 81, 82], 'rain', 'Ливень'], [[85, 86], 'snow', 'Снегопад'], [[95, 96, 99], 'storm', 'Гроза']];
+  // Заливки рисунков лежат в одном месте страницы: повторять их в каждом значке нельзя,
+  // номера у одинаковых заливок совпали бы.
+  document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${[
+    ['wg-sun', 'r', '.38 .32 .75', '#fff3a0', '#ffd21f .45', '#ff9f0a'], ['wg-halo', 'r', '.5 .5 .5', '#ffd43b/.55 .45', '#ffc21a/0'],
+    ['wg-c1', 'l', '', '#fff .35', '#dbe6f5 .8', '#b9cae2'], ['wg-c2', 'l', '', '#d5e0f0', '#93a8c6'], ['wg-c3', 'l', '', '#c3cddb', '#7a889e'], ['wg-puff', 'r', '.42 .28 .62', '#fff', '#fff/.7 .5', '#fff/0'],
+    ['wg-moon', 'r', '.3 .35 .8', '#fffbe8', '#f6e3a4 .6', '#cfae62'], ['wg-drop', 'l', '', '#9fe3ff', '#1f9dff'], ['wg-bolt', 'l', '', '#fff08a', '#ffb300'], ['wg-flake', 'r', '.4 .35 .7', '#fff', '#c5e4ff'],
+    ['wg-die', 'l', '', '#fff/.75', '#fff/0 .4', '#000/.1'], ['wg-pip', 'l', '', '#000/.55', '#000/0 .6', '#fff/.3'],
+  ].map(([id, kind, at, ...stops]) => {
+    const [x, y, r] = at.split(' ');
+    const body = stops.map((q, i) => { const [c, o] = q.split(' '); const [hex, op] = c.split('/'); return `<stop offset="${o || (i ? 1 : 0)}" stop-color="${hex}" stop-opacity="${op || 1}"/>`; }).join('');
+    return kind === 'r' ? `<radialGradient id="${id}" cx="${x}" cy="${y}" r="${r}">${body}</radialGradient>` : `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${body}</linearGradient>`;
+  }).join('')}</defs></svg>`);
   const WX = (() => {
-    const cloud = (y = 0, c = '#fff') => `<path d="M9.5 ${20 + y}a5 5 0 0 1-.6-9.96A7 7 0 0 1 22.4 ${9.2 + y}a5.4 5.4 0 0 1 .4 10.8Z" fill="${c}"/>`;
-    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#ffd60a"/><g stroke="#ffd60a" stroke-width="2" stroke-linecap="round">${Array.from({ length: 8 }, (_, i) => `<path d="M${x} ${y - r - 2.6}v-2" transform="rotate(${i * 45} ${x} ${y})"/>`).join('')}</g>`;
-    const moon = (k) => `<path d="M23 18.6A9 9 0 1 1 13.4 6.2 7.2 7.2 0 0 0 23 18.6Z" fill="#ffe9a8" transform="${k}"/>`;
-    const fall = (c, d) => `<g stroke="${c}" stroke-width="2" stroke-linecap="round">${d.map((x) => `<path d="M${x} 23.5l-1.6 4"/>`).join('')}</g>`;
+    const puff = 'M8.6 21.5a5.1 5.1 0 0 1-.5-10.17 4.3 4.3 0 0 1 4.9-3.1 6.7 6.7 0 0 1 12 3.35 5 5 0 0 1-.6 9.92Z';
+    const cloud = (y = 0, c = 1, x = 0, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="${puff}" fill="url(#wg-c${c})"/><g fill="url(#wg-puff)" opacity="${c === 1 ? 0.95 : 0.4}"><circle cx="18.6" cy="11.4" r="6"/><circle cx="12.3" cy="12.4" r="4.2"/><circle cx="24" cy="16.6" r="4.4"/><circle cx="8.4" cy="16.4" r="4.4"/></g></g>`;
+    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r * 1.9}" fill="url(#wg-halo)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#wg-sun)"/>`;
+    const rays = `<g fill="#ffc82e">${Array.from({ length: 8 }, (_, i) => `<rect x="14.9" y="2" width="2.2" height="4.4" rx="1.1" transform="rotate(${i * 45} 16 16)"/>`).join('')}</g>`;
+    const moon = (k) => `<path d="M25.5 19.6A10.6 10.6 0 1 1 13 5.7 8.7 8.7 0 0 0 25.5 19.6Z" fill="url(#wg-moon)" transform="${k}"/>`;
+    const drops = (d, k = 1) => d.map(([x, y]) => `<path d="M0 -2.9C1.1 -1.1 1.7 -.1 1.7 1A1.7 1.7 0 0 1-1.7 1C-1.7-.1-1.1-1.1 0-2.9Z" fill="url(#wg-drop)" transform="translate(${x} ${y}) rotate(14) scale(${k})"/>`).join('');
+    const flakes = [[10, 24.6, 1.7], [16.4, 27.6, 2], [22.4, 24.4, 1.6]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#wg-flake)"/>`).join('');
     return {
-      sun: sun(16, 16, 6.4), moon: moon(''), part: sun(21, 11.5, 4.8) + cloud(5), night: moon('translate(9 -2) scale(.7)') + cloud(5), cloud: cloud(2.5),
-      fog: `${cloud(-3)}<g stroke="#d1d1d6" stroke-width="2" stroke-linecap="round"><path d="M7 22h18M10 26.5h12"/></g>`,
-      drizzle: cloud(-1) + fall('#64d2ff', [13, 20]), rain: cloud(-1) + fall('#64d2ff', [11, 16.5, 22]),
-      snow: `${cloud(-1)}<g fill="#fff"><circle cx="10.5" cy="24" r="1.5"/><circle cx="16" cy="27" r="1.5"/><circle cx="21.5" cy="24" r="1.5"/></g>`,
-      storm: `${cloud(-1)}<path d="M17 20l-4.5 6h3.4l-1.4 4.6 5.3-6.6h-3.5l1.7-4Z" fill="#ffd60a"/>`,
+      sun: sun(16, 16, 7) + rays, moon: moon(''), part: sun(21.5, 10.5, 6.2) + cloud(6.2, 1, -.6, .94), night: moon('translate(10.5 -1.5) scale(.72)') + cloud(6.2, 1, -.6, .94),
+      cloud: cloud(1.5, 2, 9.5, .72) + cloud(5, 1, -.8, .96),
+      fog: `${cloud(-3)}<g stroke="#e4e9f2" stroke-width="2.2" stroke-linecap="round"><path d="M6.5 22.4h15M25 22.4h.6M10 27h14M6.4 27h.4" opacity=".85"/></g>`,
+      drizzle: cloud(-2.5, 1) + drops([[12, 24], [20, 24.6]], .85), rain: cloud(-3, 2) + drops([[9.6, 23.4], [16, 27], [22.4, 23.4]], 1.1),
+      snow: cloud(-3, 1) + flakes,
+      storm: `${cloud(-3, 3)}<path d="M17.9 16.5l-6.2 8.1h4.1l-1.9 6 7-8.6h-4.3l2.4-5.5Z" fill="url(#wg-bolt)"/>`,
     };
   })();
   const wx = (name) => `<svg class="w-wx" viewBox="0 0 32 32" aria-hidden="true">${WX[name] || WX.cloud}</svg>`;

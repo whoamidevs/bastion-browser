@@ -64,18 +64,48 @@ function moreWidgets(k) {
   // Доля лунного месяца от новолуния 6 января 2000 года, 18:14 UTC. Ошибка — часы: для фазы хватает.
   const moonAge = (d) => { const a = ((+d - Date.UTC(2000, 0, 6, 18, 14)) / 864e5 / MONTH) % 1; return a < 0 ? a + 1 : a; };
   const PHASES = ['Новолуние', 'Растущий серп', 'Первая четверть', 'Растущая луна', 'Полнолуние', 'Убывающая луна', 'Последняя четверть', 'Убывающий серп'];
-  function moonSvg(a) {
-    // Освещённая часть: полукруг со стороны Солнца и половина эллипса — граница тени.
-    const c = Math.cos(a * 2 * Math.PI);
-    const right = a < 0.5;
-    const rx = Math.round(Math.abs(c) * 450) / 10;
-    const d = `M0 -45A45 45 0 0 ${right ? 1 : 0} 0 45A${rx} 45 0 0 ${(c > 0) === right ? 0 : 1} 0 -45Z`;
-    return `<svg class="w-moon" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="45"/><path d="${d}"/><g><circle cx="-14" cy="-12" r="9"/><circle cx="15" cy="6" r="6"/><circle cx="-6" cy="20" r="7"/><circle cx="18" cy="-20" r="4"/></g></svg>`;
+  // moon.jpg — три квадрата рядом: видимая сторона Луны, уклон поверхности по горизонтали
+  // и по вертикали. По уклонам считается свет, поэтому у границы тени видны кратеры.
+  let moonMap;
+  const moonReady = () => (moonMap ||= new Promise((done, fail) => { const im = new Image(); im.onload = () => done(im); im.onerror = fail; im.src = 'moon.jpg'; }));
+  const moons = new Map();
+  function moonDraw(im, a, n) {
+    const key = `${n}:${a}`;
+    if (moons.has(key)) return moons.get(key);
+    const cv = Object.assign(document.createElement('canvas'), { width: n, height: n });
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    const side = im.naturalHeight;
+    const [tone, dx, dy] = [0, 1, 2].map((i) => { g.drawImage(im, i * side, 0, side, side, 0, 0, n, n); return g.getImageData(0, 0, n, n).data; });
+    const out = g.createImageData(n, n);
+    const lx = Math.sin(a * 2 * Math.PI);
+    const lz = -Math.cos(a * 2 * Math.PI);
+    const r = n * 0.4925;
+    for (let i = 0; i < n * n; i++) {
+      const x = ((i % n) + 0.5 - n / 2) / r;
+      const y = (Math.floor(i / n) + 0.5 - n / 2) / r;
+      const rr = x * x + y * y;
+      const edge = clamp((1 - Math.sqrt(rr)) * r + 0.5, 0, 1);
+      if (!edge) continue;
+      const z = Math.sqrt(Math.max(0, 1 - rr));
+      const nx = x - (dx[i * 4] - 128) / 85;
+      const ny = y - (dy[i * 4] - 128) / 85;
+      const sun = Math.max(0, (nx * lx + z * lz) / Math.hypot(nx, ny, z)) * clamp((x * lx + z * lz) * 9 + 0.6, 0, 1);
+      // Тёмная сторона не чёрная: её чуть подсвечивает Земля.
+      const v = 255 * (tone[i * 4] / 190) ** 1.25 * (0.045 + 1.12 * (1 - Math.exp(-3.4 * sun)));
+      out.data.set([v + 3, v * 0.98 + 4, v * 0.94 + 9, edge * 255], i * 4);
+    }
+    g.putImageData(out, 0, 0);
+    if (moons.size > 40) moons.clear();
+    moons.set(key, cv);
+    return cv;
   }
+  const moonTag = (a, n) => `<canvas class="w-moon" width="${n}" height="${n}" data-a="${a.toFixed(3)}" aria-hidden="true"></canvas>`;
+  const moonPaint = (box) => moonReady().then((im) => box.querySelectorAll('.w-moon').forEach((c) => c.getContext('2d').drawImage(moonDraw(im, +c.dataset.a, c.width), 0, 0))).catch(() => { moonMap = null; });
 
   const watches = new Map();
   const clockText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`);
-  const die = (n) => `<svg class="w-die" viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="13"/>${[[30, 30, n % 2], [16, 16, n > 1], [44, 44, n > 1], [44, 16, n > 3], [16, 44, n > 3], [16, 30, n === 6], [44, 30, n === 6]].filter((x) => x[2]).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.4"/>`).join('')}</svg>`;
+  const die = (n) => `<svg class="w-die" viewBox="0 0 60 60" aria-hidden="true"><rect class="lo" x="2" y="3.5" width="56" height="55" rx="14"/><rect class="up" x="2" y="2" width="56" height="54.5" rx="14"/><rect class="hi" x="2" y="2" width="56" height="54.5" rx="14" fill="url(#wg-die)"/>${[[30, 30, n % 2], [16, 16, n > 1], [44, 44, n > 1], [44, 16, n > 3], [16, 44, n > 3], [16, 30, n === 6], [44, 30, n === 6]].filter((x) => x[2]).map(([x, y]) => `<g transform="translate(${x} ${y - 0.8})"><circle r="5.4"/><circle r="5.4" fill="url(#wg-pip)"/></g>`).join('')}</svg>`;
 
   return {
     links: {
@@ -272,14 +302,23 @@ function moreWidgets(k) {
       views: [['', 'Карточка', 's'], ['week', 'На неделю', 'm'], ['big', 'Крупная', 'l'], ['line', 'Строкой', 'p']],
       make(body, item) {
         body.classList.add('w-card', 'w-lun');
+        let shown = '';
         return {
           tick(now) {
             const a = moonAge(now);
             const name = PHASES[Math.round(a * 8) % 8];
-            const left = Math.round((((0.5 - a + 1) % 1) * MONTH));
-            const full = left && left < 29 ? `${name === 'Полнолуние' && left > 2 ? 'следующее' : 'полнолуние'} через ${left} ${plural(left, 'день', 'дня', 'дней')}` : 'полнолуние сегодня';
-            if (item.o.v === 'week') body.innerHTML = Array.from({ length: 7 }, (_, i) => { const d = new Date(+now + i * 864e5); return `<span><small>${i ? d.toLocaleDateString('ru-RU', { weekday: 'short' }) : 'сегодня'}</small>${moonSvg(moonAge(d))}</span>`; }).join('');
-            else body.innerHTML = `${moonSvg(a)}<span><b>${name}</b><small>${full}</small></span>`;
+            const lit = Math.round((1 - Math.cos(a * 2 * Math.PI)) * 50);
+            const left = ((0.5 - a + 1) % 1) * MONTH;
+            const date = new Date(+now + left * 864e5);
+            const today = dayKey(date) === dayKey(now) || dayKey(new Date(+date - MONTH * 864e5)) === dayKey(now);
+            const full = today ? 'сегодня ночью' : `${name === 'Полнолуние' && left > 3 ? 'следующее' : 'полнолуние'} ${date.toLocaleDateString('ru-RU', { day: 'numeric', month: item.o.v === 'big' ? 'long' : 'short' })}`;
+            const html = item.o.v === 'week'
+              ? Array.from({ length: 7 }, (_, i) => { const d = new Date(+now + i * 864e5); return `<span><small>${i ? d.toLocaleDateString('ru-RU', { weekday: 'short' }) : 'сегодня'}</small>${moonTag(moonAge(d), 96)}</span>`; }).join('')
+              : `${moonTag(a, { big: 460, line: 96 }[item.o.v] || 220)}<span><b>${name}</b><small>${full}</small>${item.o.v === 'big' ? `<small>освещена на ${lit}%</small>` : ''}</span>`;
+            if (html === shown) return;
+            shown = html;
+            body.innerHTML = html;
+            moonPaint(body);
           },
         };
       },
@@ -319,7 +358,7 @@ function moreWidgets(k) {
         const max = int(item.o.max, 100, 2, 1000000);
         const { v } = item.o;
         const one = (n) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return (a[0] % n) + 1; };
-        const face = (first) => (v === 'coin' ? `<b class="w-coin">${first ? '?' : one(2) === 1 ? 'Орёл' : 'Решка'}</b>` : v === 'num' ? `<b>${first ? '?' : one(max)}</b>` : v === 'yes' ? `<b>${first ? '?' : one(2) === 1 ? 'Да' : 'Нет'}</b>` : v === 'two' ? die(first ? 5 : one(6)) + die(first ? 2 : one(6)) : die(first ? 5 : one(6)));
+        const face = (first) => (v === 'coin' ? `<b class="w-coin"><span>${first ? '?' : one(2) === 1 ? 'Орёл' : 'Решка'}</span></b>` : v === 'num' ? `<b>${first ? '?' : one(max)}</b>` : v === 'yes' ? `<b>${first ? '?' : one(2) === 1 ? 'Да' : 'Нет'}</b>` : v === 'two' ? die(first ? 5 : one(6)) + die(first ? 2 : one(6)) : die(first ? 5 : one(6)));
         const what = { coin: 'Подбросить', num: 'Выбрать', yes: 'Спросить' }[v] || 'Бросить';
         body.innerHTML = `<div class="w-face" aria-live="polite">${face(true)}</div><button>${what}</button>`;
         const box = body.firstChild;

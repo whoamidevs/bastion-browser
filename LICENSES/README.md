@@ -11,5 +11,6 @@
 | [ByeDPI](https://github.com/hufrea/byedpi) | скачивается при включении WARP | MIT, [текст](byedpi.txt) |
 | [usque](https://github.com/Diniboy1123/usque) | скачивается при включении WARP | MIT |
 | [Tor](https://www.torproject.org/), [lyrebird](https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports/lyrebird) и другие части Tor Expert Bundle | папка `tor` рядом с программой (Windows) | BSD-3-Clause и другие, тексты — в `LICENSES\tor` рядом с программой |
+| Снимок и рельеф Луны: [NASA's Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4720), данные аппарата LRO | `ui/moon.jpg`, собран из карт в пакете [globe.gl](https://github.com/vasturiano/globe.gl) | материалы NASA, [правила использования](https://www.nasa.gov/nasa-brand-center/images-and-media/); пакет — MIT |
 
 Остальные библиотеки Rust перечислены в [`Cargo.toml`](../Cargo.toml) и [`Cargo.lock`](../Cargo.lock), лицензия каждой указана на её странице на [crates.io](https://crates.io).

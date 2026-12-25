@@ -151,6 +151,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/backdrops.js"),
     },
     Asset {
+        path: "/moon.jpg",
+        mime: "image/jpeg",
+        bytes: include_bytes!("../../ui/moon.jpg"),
+    },
+    Asset {
         path: "/widgets-more.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/widgets-more.js"),
