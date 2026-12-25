@@ -241,6 +241,7 @@ pub struct App {
     mini: Option<crate::tabs::mini::Show>,
     /// Подсказки поисковой системы в адресной строке.
     suggest: crate::suggest::Remote,
+    weather: crate::weather::Weather,
     /// Блокировка рекламы: списки, сборка движка, обновления.
     adblock: crate::adblock::Manager,
     /// Прокси для вкладок и панели ИИ (кнопка на панели).
@@ -460,6 +461,7 @@ impl App {
             permissions: permissions::State::default(),
             mini: None,
             suggest: crate::suggest::Remote::default(),
+            weather: crate::weather::Weather::default(),
             adblock,
             net,
             tasks: task_manager::State::default(),
@@ -680,6 +682,10 @@ impl App {
                 }
             }
             UserEvent::Agent(reply) => self.on_agent(reply),
+            UserEvent::Weather(answer) => {
+                self.weather.remember(&answer);
+                self.send_weather(&answer);
+            }
             UserEvent::AiAskNew(query) => {
                 self.ai_command(true, Some(&query))?;
                 self.push_state();
@@ -1042,6 +1048,7 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
+            UiCmd::Weather { city } => self.ask_weather(city.trim()),
             UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
             UiCmd::QuickClosed => self.focus_switched(),
             UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),

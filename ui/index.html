@@ -8,6 +8,7 @@
 <title>Bastion</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="history.css">
+<link rel="stylesheet" href="widgets.css">
 <link rel="stylesheet" href="quick.css">
 <link rel="stylesheet" href="tasks.css">
 <link rel="stylesheet" href="dlpage.css">
@@ -40,15 +41,22 @@
       <div class="newtab" id="newtab">
         <i class="nt-wall" aria-hidden="true"></i>
         <div class="nt-bg"><i class="nt-glow"></i></div>
-        <div class="nt-main">
-          <div class="clock" id="clock"></div>
-          <div class="date" id="date"></div>
-          <div class="nt-search" id="ntSearch">
-            <span data-i="search"></span>
-            <input id="ntInput" type="text" spellcheck="false" autocomplete="off" placeholder="Поиск или адрес" aria-label="Поиск или адрес">
-          </div>
-          <div class="tiles" id="tiles"></div>
-          <div class="nt-empty" id="ntEmpty" hidden></div>
+        <!-- Места, остальные виджеты и правка — ui/widgets.js. -->
+        <div class="nt-main" id="ntMain">
+          <div class="ntw" data-w="clock"><div class="nw-b">
+            <div class="clock" id="clock"></div>
+            <div class="date" id="date"></div>
+          </div></div>
+          <div class="ntw" data-w="search"><div class="nw-b">
+            <div class="nt-search" id="ntSearch">
+              <span data-i="search"></span>
+              <input id="ntInput" type="text" spellcheck="false" autocomplete="off" placeholder="Поиск или адрес" aria-label="Поиск или адрес">
+            </div>
+          </div></div>
+          <div class="ntw" data-w="sites"><div class="nw-b">
+            <div class="tiles" id="tiles"></div>
+            <div class="nt-empty" id="ntEmpty" hidden></div>
+          </div></div>
         </div>
         <div class="nt-undo" id="ntUndo" role="status"></div>
       </div>
@@ -231,6 +239,8 @@
 <script src="translate.js"></script>
 <script src="zoom.js"></script>
 <script src="snapshot.js"></script>
+<script src="backdrops.js"></script>
+<script src="widgets.js"></script>
 <script src="newtab.js"></script>
 <script src="history.js"></script>
 <script src="quick.js"></script>

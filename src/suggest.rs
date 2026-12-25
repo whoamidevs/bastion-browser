@@ -223,7 +223,7 @@ fn run(slot: &Slot, events: &EventLoopProxy<UserEvent>) {
         };
         // Нет сети или система не ответила — подсказок просто нет, в журнал
         // не пишем: в нём не место набранному тексту.
-        let Some(body) = fetch(&job) else {
+        let Some(body) = fetch(&job.url, Some(&job.agent), MAX_RESPONSE) else {
             continue;
         };
         let answer = Answer {
@@ -237,7 +237,8 @@ fn run(slot: &Slot, events: &EventLoopProxy<UserEvent>) {
     }
 }
 
-fn fetch(job: &Job) -> Option<String> {
+/// Короткий запрос по HTTPS; `agent` — своя строка браузера, иначе версия Bastion.
+pub(crate) fn fetch(url: &str, agent: Option<&str>, max: u64) -> Option<String> {
     let mut cmd = crate::stats::curl();
     // Повторные ключи curl заменяют прежние: свои сроки и строка браузера.
     cmd.args([
@@ -257,17 +258,17 @@ fn fetch(job: &Job) -> Option<String> {
         "Accept: application/json, text/javascript, */*",
         "-H",
         "Accept-Language: ru-RU,ru;q=0.9,en;q=0.8",
-    ])
-    .arg("--user-agent")
-    .arg(&job.agent)
-    .arg(&job.url)
-    .stdout(Stdio::piped());
+    ]);
+    if let Some(agent) = agent {
+        cmd.arg("--user-agent").arg(agent);
+    }
+    cmd.arg(url).stdout(Stdio::piped());
     let mut child = cmd.spawn().ok()?;
     let mut out = Vec::new();
     if let Some(stdout) = child.stdout.take() {
-        let _ = stdout.take(MAX_RESPONSE + 1).read_to_end(&mut out);
+        let _ = stdout.take(max + 1).read_to_end(&mut out);
     }
-    if out.len() as u64 > MAX_RESPONSE {
+    if out.len() as u64 > max {
         let _ = child.kill();
         let _ = child.wait();
         return None;

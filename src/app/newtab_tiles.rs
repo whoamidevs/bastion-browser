@@ -8,6 +8,29 @@ use crate::ipc::{Site, ToUi};
 use crate::storage::pinned::{self, TILES};
 
 impl App {
+    /// Прогноз для виджета «Погода»: из памяти сразу или когда ответит сервис.
+    pub(super) fn ask_weather(&self, city: &str) {
+        let win = self.win().id;
+        if let Some(result) = self.weather.ask(win, city, &self.events) {
+            self.send_weather(&crate::weather::Answer {
+                win,
+                city: city.to_string(),
+                result,
+            });
+        }
+    }
+
+    pub(super) fn send_weather(&self, answer: &crate::weather::Answer) {
+        self.send_to(
+            answer.win,
+            &ToUi::Weather {
+                city: &answer.city,
+                forecast: answer.result.as_ref().ok(),
+                error: answer.result.as_ref().err().map(|e| e.as_str()),
+            },
+        );
+    }
+
     /// Что показать на новой вкладке.
     pub(super) fn newtab_tiles(&self) -> Vec<Site> {
         // «Часто посещаемые сайты» выключены: только свои плитки.

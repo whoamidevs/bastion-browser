@@ -146,6 +146,21 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/snapshot.js"),
     },
     Asset {
+        path: "/backdrops.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/backdrops.js"),
+    },
+    Asset {
+        path: "/widgets.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/widgets.js"),
+    },
+    Asset {
+        path: "/widgets.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/widgets.css"),
+    },
+    Asset {
         path: "/newtab.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/newtab.js"),

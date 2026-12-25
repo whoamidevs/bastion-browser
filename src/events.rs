@@ -191,6 +191,8 @@ pub enum UserEvent {
     },
     /// Поисковая система ответила подсказками на набранный текст (`suggest`).
     Completions(crate::suggest::Answer),
+    /// Прогноз для виджета «Погода» (`weather`).
+    Weather(crate::weather::Answer),
     /// Посредник ИИ ответил на вопрос помощника (`agent`).
     Agent(crate::agent::Reply),
     /// Вопрос из строки панели ИИ не вписался в разговор: поля Google на странице нет.

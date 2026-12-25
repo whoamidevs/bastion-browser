@@ -1,0 +1,1061 @@
+'use strict';
+// Виджеты новой вкладки и её настройка: что стоит на странице, где и на каком фоне.
+//
+// Пока человек ничего не менял, раскладки нет (A.ntLayout = null): часы, поиск и плитки
+// стоят столбиком по центру, как всегда. Настроил — раскладка хранится во внешнем виде:
+//   ntLayout = { w, h, items: [{ id, t, x, y, k, o }] }
+// t — вид виджета, x и y — середина по ширине и верхний край в долях области новой вкладки,
+// k — размер (1 — обычный), o — свои настройки и содержимое (текст заметки, список дел).
+// w и h — область, в которой раскладку делали: в окне меньше виджеты сначала пропорционально
+// уменьшаются, а если и так налезают друг на друга — встают столбиком.
+//
+// Часы, поиск и плитки — по одному (их разметка в index.html, плитками и поиском занят
+// ui/newtab.js), остальных можно поставить несколько.
+function createWidgets(ax) {
+  const $ = (s) => document.querySelector(s);
+  const page = $('#newtab');
+  const main = $('#ntMain');
+  const { esc, incognito } = ax;
+  const MAX = 24;
+  // Вся раскладка с заметками: настройки вида целиком Rust принимает до 96 КБ.
+  const MAX_BYTES = 48 * 1024;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const num = (v, d) => (Number.isFinite(v) ? v : d);
+  const two = (v) => String(v).padStart(2, '0');
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const plural = (n, one, few, many) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+  const ZONES = [['Europe/Kyiv', 'Киев'], ['Europe/Moscow', 'Москва'], ['Europe/London', 'Лондон'], ['Europe/Berlin', 'Берлин'], ['Europe/Warsaw', 'Варшава'], ['Europe/Istanbul', 'Стамбул'], ['Asia/Tbilisi', 'Тбилиси'], ['Asia/Yerevan', 'Ереван'], ['Asia/Dubai', 'Дубай'], ['Asia/Almaty', 'Алматы'], ['Asia/Tashkent', 'Ташкент'], ['Asia/Yekaterinburg', 'Екатеринбург'], ['Asia/Novosibirsk', 'Новосибирск'], ['Asia/Vladivostok', 'Владивосток'], ['Asia/Bangkok', 'Бангкок'], ['Asia/Shanghai', 'Шанхай'], ['Asia/Tokyo', 'Токио'], ['Australia/Sydney', 'Сидней'], ['America/New_York', 'Нью-Йорк'], ['America/Chicago', 'Чикаго'], ['America/Los_Angeles', 'Лос-Анджелес'], ['America/Sao_Paulo', 'Сан-Паулу'], ['UTC', 'UTC']];
+
+  // ---------- состояние ----------
+  let shown = false;
+  // Раскладка на экране; null — столбик по умолчанию.
+  let layout = null;
+  let seen = 'null';
+  // Правка содержимого (заметка, дела), которая ещё не ушла в настройки.
+  let dirty = false;
+  let saveTimer;
+  // Масштаб, в котором раскладка сейчас стоит; 0 — столбик.
+  let scale = 0;
+  const els = new Map(); // id → { el, body, item, view }
+
+  const builtin = (t) => $(`#ntMain > [data-w=${t}]`);
+  const DEFAULT = ['clock', 'search', 'sites'];
+  const itemsNow = () => (layout ? layout.items : DEFAULT.map((t) => ({ id: t, t, x: 0.5, y: 0, k: 1, o: {} })));
+
+  // Раскладка из настроек: только знакомое и в разумных пределах.
+  function read(v) {
+    if (incognito || !v || typeof v !== 'object' || !Array.isArray(v.items)) return null;
+    const ids = new Set();
+    const items = [];
+    for (const i of v.items) {
+      if (!i || !Object.hasOwn(TYPES, i.t) || items.length >= MAX) continue;
+      const id = TYPES[i.t].one ? i.t : String(i.id || '').replace(/[^\w-]/g, '').slice(0, 24);
+      if (!id || ids.has(id)) continue;
+      ids.add(id);
+      items.push({ id, t: i.t, x: clamp(num(i.x, 0.5), 0, 1), y: clamp(num(i.y, 0.3), 0, 1), k: clamp(num(i.k, 1), 0.5, 2.5), o: i.o && typeof i.o === 'object' && !Array.isArray(i.o) ? clone(i.o) : {} });
+    }
+    return { w: clamp(num(v.w, 1200), 300, 8000), h: clamp(num(v.h, 700), 200, 8000), items };
+  }
+
+  // Записать раскладку в настройки. false — не влезла (слишком много текста), ничего не записано.
+  function store(now) {
+    const json = JSON.stringify(layout);
+    if (new Blob([json]).size > MAX_BYTES) { ax.toast('Слишком много текста в виджетах: сократите заметки'); return false; }
+    seen = json;
+    ax.A.ntLayout = clone(layout);
+    dirty = true;
+    clearTimeout(saveTimer);
+    const run = () => { dirty = false; ax.saveSettings(true); };
+    if (now) run(); else saveTimer = setTimeout(run, 500);
+    return true;
+  }
+  function flush() {
+    if (!dirty) return;
+    clearTimeout(saveTimer);
+    dirty = false;
+    ax.saveSettings(true);
+  }
+  // Содержимое виджета (не место): прежнее возвращается, если новое не влезло.
+  function setData(item, patch) {
+    const was = clone(item.o);
+    Object.assign(item.o, patch);
+    if (store()) return true;
+    item.o = was;
+    return false;
+  }
+
+  // ---------- виды виджетов ----------
+  // make(body, item) строит содержимое и возвращает { tick, every, show, stop }: tick зовётся
+  // раз в минуту, а с every: 1 — раз в секунду; show — когда новую вкладку открыли.
+  // opts — настройки в окошке виджета.
+  const zoneTime = (zone, now, opt) => { try { return now.toLocaleTimeString('ru-RU', { timeZone: zone, ...opt }); } catch { return '—'; } };
+  const WEATHER = [[[0], '☀️', 'Ясно', '🌙'], [[1], '🌤️', 'Почти ясно', '🌙'], [[2], '⛅', 'Переменная облачность', '☁️'], [[3], '☁️', 'Пасмурно'], [[45, 48], '🌫️', 'Туман'], [[51, 53, 55, 56, 57], '🌦️', 'Морось', '🌧️'], [[61, 63, 65, 66, 67], '🌧️', 'Дождь'], [[71, 73, 75, 77], '🌨️', 'Снег'], [[80, 81, 82], '🌧️', 'Ливень'], [[85, 86], '🌨️', 'Снегопад'], [[95, 96, 99], '⛈️', 'Гроза']];
+  const sky = (code, day = true) => { const w = WEATHER.find(([codes]) => codes.includes(code)); return w ? [day ? w[1] : w[3] || w[1], w[2]] : ['🌡️', '']; };
+  const deg = (v) => { const n = Math.round(v); return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}°`; };
+  const weatherAsk = new Map(); // город → виджеты, которые ждут ответа
+
+  const TYPES = {
+    clock: {
+      name: 'Часы', icon: 'clock', note: 'Время и дата', one: true,
+      opts: [
+        { k: 'face', type: 'seg', label: 'Вид', of: [['', 'Цифры'], ['dial', 'Стрелки']] },
+        { k: 'sec', type: 'check', label: 'Секунды' },
+        { k: 'nodate', type: 'check', label: 'Показывать дату', not: true },
+      ],
+      make(body, item) {
+        const clock = $('#clock');
+        const date = $('#date');
+        const dial = item.o.face === 'dial';
+        clock.classList.toggle('dial', dial);
+        date.hidden = !!item.o.nodate;
+        if (dial) {
+          clock.innerHTML = `<svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48"/>${Array.from({ length: 12 }, (_, i) => `<path d="M0 -${i % 3 ? 42 : 39}V-44.5" transform="rotate(${i * 30})"/>`).join('')}<path class="h" d="M0 5V-25"/><path class="m" d="M0 7V-37"/>${item.o.sec ? '<path class="s" d="M0 9V-39"/>' : ''}<circle class="c" r="2.2"/></svg>`;
+        }
+        return {
+          every: item.o.sec ? 1 : 60,
+          tick(now) {
+            const full = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            if (dial) {
+              const m = now.getMinutes() + (item.o.sec ? now.getSeconds() / 60 : 0);
+              const turn = (s, a) => clock.querySelector(s)?.setAttribute('transform', `rotate(${a})`);
+              turn('.h', ((now.getHours() % 12) + now.getMinutes() / 60) * 30);
+              turn('.m', m * 6);
+              turn('.s', now.getSeconds() * 6);
+              clock.setAttribute('aria-label', full);
+            } else clock.textContent = item.o.sec ? `${full}:${two(now.getSeconds())}` : full;
+            date.textContent = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+          },
+        };
+      },
+    },
+    search: { name: 'Поиск', icon: 'search', note: 'Строка поиска и адреса', one: true, make: () => ({}) },
+    sites: { name: 'Сайты', icon: 'grp', note: 'Закреплённые и частые сайты', one: true, make: () => ({}) },
+    hello: {
+      name: 'Приветствие', icon: 'heart', note: '«Добрый вечер» и ваше имя',
+      opts: [{ k: 'name', type: 'text', label: 'Как к вам обращаться', ph: 'Необязательно', max: 40 }],
+      make(body, item) {
+        body.classList.add('w-hello');
+        return {
+          tick(now) {
+            const h = now.getHours();
+            const hi = h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+            const name = String(item.o.name || '').trim();
+            body.textContent = name ? `${hi}, ${name}` : hi;
+          },
+        };
+      },
+    },
+    note: {
+      name: 'Заметка', icon: 'pen', note: 'Текст под рукой',
+      opts: [{ k: 'c', type: 'seg', label: 'Цвет', of: [['', 'Тема'], ['y', 'Жёлтый'], ['p', 'Розовый'], ['g', 'Зелёный'], ['b', 'Синий']] }],
+      make(body, item) {
+        body.className = `nw-b w-card w-note${item.o.c ? ` c-${String(item.o.c).slice(0, 1)}` : ''}`;
+        body.innerHTML = '<textarea maxlength="3000" placeholder="Запишите что-нибудь…" spellcheck="false" aria-label="Заметка"></textarea>';
+        const area = body.firstChild;
+        area.value = String(item.o.text || '');
+        area.addEventListener('input', () => { if (!setData(item, { text: area.value })) area.value = String(item.o.text || ''); });
+        return {};
+      },
+    },
+    todo: {
+      name: 'Список дел', icon: 'check', note: 'Дела с галочками',
+      opts: [{ k: 'title', type: 'text', label: 'Заголовок', ph: 'Дела', max: 40 }],
+      make(body, item) {
+        body.classList.add('w-card', 'w-todo');
+        const list = () => (Array.isArray(item.o.list) ? item.o.list.filter((x) => x && typeof x.s === 'string') : []);
+        body.innerHTML = '<div class="w-h"><b></b><small></small></div><div class="w-list"></div><input type="text" maxlength="160" placeholder="Новое дело" aria-label="Новое дело" spellcheck="false" autocomplete="off">';
+        const box = body.querySelector('.w-list');
+        const field = body.querySelector('input');
+        const draw = () => {
+          const all = list();
+          body.querySelector('b').textContent = String(item.o.title || '').trim() || 'Дела';
+          const left = all.filter((x) => !x.d).length;
+          body.querySelector('small').textContent = all.length ? (left ? `осталось ${left}` : 'всё готово') : '';
+          box.innerHTML = all.map((x, i) => `<div class="w-do${x.d ? ' done' : ''}"><button class="w-ck" data-i="${i}" role="checkbox" aria-checked="${!!x.d}" aria-label="${esc(x.s)}">${icon('check')}</button><span>${esc(x.s)}</span><button class="w-rm" data-rm="${i}" title="Убрать" aria-label="Убрать «${esc(x.s)}»">${icon('x')}</button></div>`).join('');
+        };
+        const put = (next) => { if (setData(item, { list: next })) { draw(); soon(); return true; } return false; };
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('button');
+          if (!b) return;
+          const all = list();
+          if (b.dataset.rm) put(all.filter((_, i) => i !== +b.dataset.rm));
+          else put(all.map((x, i) => (i === +b.dataset.i ? { s: x.s, d: !x.d } : x)));
+        });
+        field.addEventListener('keydown', (e) => {
+          const s = field.value.trim();
+          if (e.key !== 'Enter' || e.isComposing || !s) return;
+          e.preventDefault();
+          if (list().length >= 40) { ax.toast('В списке уже 40 дел: уберите готовые'); return; }
+          if (put([...list(), { s, d: false }])) { field.value = ''; box.scrollTop = box.scrollHeight; }
+        });
+        draw();
+        return {};
+      },
+    },
+    weather: {
+      name: 'Погода', icon: 'cup', emoji: '⛅', note: 'Прогноз на 4 дня для вашего города',
+      opts: [{ k: 'city', type: 'text', label: 'Город', ph: 'Например, Киев', max: 80, note: 'Название города уходит в сервис прогнозов Open-Meteo' }],
+      make(body, item) {
+        body.classList.add('w-card', 'w-weather');
+        const city = String(item.o.city || '').trim();
+        let at = 0;
+        const hint = (text) => { body.innerHTML = `<div class="w-hint"><span>⛅</span><p>${text}</p></div>`; };
+        if (!city) {
+          body.innerHTML = '<div class="w-hint"><span>⛅</span><p>Погода в каком городе?</p></div><input type="text" maxlength="80" placeholder="Например, Киев" aria-label="Город" spellcheck="false" autocomplete="off">';
+          body.querySelector('input').addEventListener('keydown', (e) => {
+            const v = e.target.value.trim();
+            if (e.key === 'Enter' && !e.isComposing && v && setData(item, { city: v })) rebuild(item.id);
+          });
+          return {};
+        }
+        hint('Смотрим прогноз…');
+        const view = {
+          show() {
+            if (Date.now() - at < 20 * 60 * 1000) return;
+            at = Date.now();
+            const wait = weatherAsk.get(city) || new Set();
+            wait.add(view);
+            weatherAsk.set(city, wait);
+            if (wait.size === 1) ax.send({ cmd: 'weather', city });
+          },
+          tick() { view.show(); },
+          answer(m) {
+            const f = m.forecast;
+            if (!f) {
+              // Нет сети: спросим снова через минуту. Прежний прогноз пусть стоит.
+              if (m.error === 'net') at = Date.now() - 19 * 60 * 1000;
+              if (m.error !== 'net' || !body.querySelector('.w-now')) hint(m.error === 'city' ? `Город «${esc(city)}» не нашёлся. Поправьте название: «Настроить» → шестерёнка на виджете` : 'Прогноз не загрузился: проверьте сеть');
+              soon();
+              return;
+            }
+            const [ic, text] = sky(f.code, f.is_day);
+            const days = f.days.map((d, i) => `<span title="${esc(sky(d.code)[1])}"><small>${i ? esc(new Date(`${d.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'short' })) : 'сегодня'}</small><i>${sky(d.code)[0]}</i><b>${deg(d.max)}</b><small>${deg(d.min)}</small></span>`).join('');
+            body.innerHTML = `<div class="w-now"><i>${ic}</i><b>${deg(f.temp)}</b><span><strong>${esc(f.place)}</strong><small>${text}</small></span></div><div class="w-sub">Ощущается ${deg(f.feels)} · ветер ${Math.round(f.wind)} м/с</div><div class="w-days">${days}</div><button class="w-src" title="Прогноз Open-Meteo, CC BY 4.0">Open-Meteo</button>`;
+            body.querySelector('.w-src').addEventListener('click', () => ax.send({ cmd: 'new_tab', input: 'https://open-meteo.com/' }));
+            soon();
+          },
+          stop() { weatherAsk.get(city)?.delete(view); },
+        };
+        return view;
+      },
+    },
+    calendar: {
+      name: 'Календарь', icon: 'layout', note: 'Месяц, листается',
+      make(body) {
+        body.classList.add('w-card', 'w-cal');
+        let off = 0;
+        let key = '';
+        const draw = (now) => {
+          const first = new Date(now.getFullYear(), now.getMonth() + off, 1);
+          const k = `${first.getTime()} ${now.toDateString()}`;
+          if (k === key) return;
+          key = k;
+          const lead = (first.getDay() + 6) % 7;
+          const count = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+          let cells = '';
+          for (let i = 0; i < 42; i++) {
+            const d = i - lead + 1;
+            cells += d < 1 || d > count ? '<i></i>' : `<i class="${i % 7 > 4 ? 'we' : ''}${!off && d === now.getDate() ? ' now' : ''}">${d}</i>`;
+          }
+          const title = first.toLocaleDateString('ru-RU', { month: 'long' });
+          body.innerHTML = `<div class="w-h"><b>${title} ${first.getFullYear()}</b><button data-m="-1" title="Прошлый месяц" aria-label="Прошлый месяц">${icon('back')}</button><button data-m="1" title="Следующий месяц" aria-label="Следующий месяц">${icon('fwd')}</button></div><div class="w-grid">${['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((x) => `<small>${x}</small>`).join('')}${cells}</div>`;
+        };
+        body.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-m]');
+          if (b) off += +b.dataset.m; else if (e.target.closest('.w-h b')) off = 0; else return;
+          draw(new Date());
+        });
+        return { tick: draw };
+      },
+    },
+    timer: {
+      name: 'Таймер', icon: 'play', emoji: '⏱️', note: 'Обратный отсчёт со звуком',
+      opts: [{ k: 'min', type: 'num', label: 'Сколько минут', min: 1, max: 600, d: 25 }],
+      make(body, item) {
+        body.classList.add('w-card', 'w-timer');
+        const full = () => clamp(Math.round(num(+item.o.min, 25)) || 25, 1, 600) * 60;
+        body.innerHTML = `<b></b><div><button class="w-go"></button><button class="w-reset" title="Сначала" aria-label="Сначала">${icon('reload')}</button></div>`;
+        const st = timers.get(item.id) || { left: full(), end: 0, of: full() };
+        if (st.of !== full() && !st.end) Object.assign(st, { left: full(), of: full() });
+        timers.set(item.id, st);
+        const draw = () => {
+          const s = st.end ? Math.max(0, Math.ceil((st.end - Date.now()) / 1000)) : st.left;
+          body.querySelector('b').textContent = s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`;
+          const go = body.querySelector('.w-go');
+          const label = st.end ? 'Пауза' : 'Пуск';
+          if (go.title !== label) { go.title = label; go.setAttribute('aria-label', label); go.innerHTML = icon(st.end ? 'pause' : 'play'); }
+        };
+        body.querySelector('.w-go').addEventListener('click', () => {
+          clearTimeout(st.t);
+          if (st.end) { st.left = Math.max(1, Math.ceil((st.end - Date.now()) / 1000)); st.end = 0; } else {
+            if (!st.left) st.left = full();
+            st.end = Date.now() + st.left * 1000;
+            // Срабатывает и когда новая вкладка закрыта: отсчёт идёт сам по себе.
+            st.t = setTimeout(() => { st.end = 0; st.left = full(); ring(); ax.toast('Таймер: время вышло'); els.get(item.id)?.view.tick?.(new Date()); }, st.left * 1000);
+          }
+          draw();
+        });
+        body.querySelector('.w-reset').addEventListener('click', () => { clearTimeout(st.t); Object.assign(st, { end: 0, left: full(), of: full() }); draw(); });
+        return { every: 1, tick: draw };
+      },
+    },
+    until: {
+      name: 'Отсчёт до даты', icon: 'star', note: 'Сколько дней до события',
+      opts: [
+        { k: 'title', type: 'text', label: 'Событие', ph: 'Новый год', max: 40 },
+        { k: 'date', type: 'date', label: 'Дата', note: 'Пусто — до ближайшего Нового года' },
+      ],
+      make(body, item) {
+        body.classList.add('w-card', 'w-until');
+        return {
+          tick(now) {
+            const own = /^\d{4}-\d{2}-\d{2}$/.test(item.o.date || '') ? new Date(`${item.o.date}T00:00`) : null;
+            const to = own && !Number.isNaN(+own) ? own : new Date(now.getFullYear() + (now.getMonth() || now.getDate() > 1 ? 1 : 0), 0, 1);
+            const days = Math.round((to - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+            const n = Math.abs(days);
+            const name = String(item.o.title || '').trim() || (own ? to.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : 'Новый год');
+            body.innerHTML = days ? `<b>${n}</b><span>${plural(n, 'день', 'дня', 'дней')} ${days < 0 ? 'прошло' : ''}</span><small>${esc(name)}</small>` : `<b>🎉</b><span>сегодня</span><small>${esc(name)}</small>`;
+          },
+        };
+      },
+    },
+    world: {
+      name: 'Время в городе', icon: 'globe', note: 'Который час в другом поясе',
+      opts: [{ k: 'zone', type: 'select', label: 'Город', of: ZONES, d: 'Europe/London' }],
+      make(body, item) {
+        body.classList.add('w-card', 'w-world');
+        const [zone, name] = ZONES.find(([z]) => z === item.o.zone) || ZONES[2];
+        return {
+          tick(now) {
+            const day = (o) => { try { return now.toLocaleDateString('ru-RU', o); } catch { return ''; } };
+            const same = day({ timeZone: zone }) === day({});
+            body.innerHTML = `<small>${name}</small><b>${zoneTime(zone, now, { hour: '2-digit', minute: '2-digit' })}</b><span>${same ? 'сегодня' : day({ timeZone: zone, weekday: 'long' })}</span>`;
+          },
+        };
+      },
+    },
+  };
+  const timers = new Map();
+
+  function ring() {
+    try {
+      const ac = new AudioContext();
+      for (let i = 0; i < 3; i++) {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        const t = ac.currentTime + i * 0.35;
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.connect(g).connect(ac.destination);
+        o.start(t);
+        o.stop(t + 0.32);
+      }
+      setTimeout(() => ac.close(), 2000);
+    } catch { /* звука нет — остаётся подпись */ }
+  }
+
+  // ---------- построение ----------
+  function mount(item) {
+    const type = TYPES[item.t];
+    let el;
+    if (type.one) {
+      el = builtin(item.t);
+      el.hidden = false;
+    } else {
+      el = document.createElement('div');
+      el.className = 'ntw';
+      el.dataset.w = item.t;
+      el.innerHTML = '<div class="nw-b"></div>';
+      main.append(el);
+    }
+    el.dataset.id = item.id;
+    const body = el.querySelector('.nw-b');
+    const rec = { el, body, item, view: type.make(body, item) || {} };
+    els.set(item.id, rec);
+    if (editing) dress(rec);
+    size.observe(el);
+    rec.view.tick?.(new Date());
+    if (shown) rec.view.show?.();
+    return rec;
+  }
+  function unmount(id) {
+    const rec = els.get(id);
+    if (!rec) return;
+    rec.view.stop?.();
+    size.unobserve(rec.el);
+    undress(rec);
+    els.delete(id);
+    if (TYPES[rec.item.t].one) rec.el.hidden = true; else rec.el.remove();
+  }
+  function rebuild(id) {
+    const rec = els.get(id);
+    if (!rec) return;
+    const { item } = rec;
+    unmount(id);
+    mount(item);
+    soon();
+    pace();
+  }
+  function build() {
+    for (const id of [...els.keys()]) unmount(id);
+    for (const t of DEFAULT) builtin(t).hidden = true;
+    for (const item of itemsNow()) mount(item);
+    place();
+    pace();
+  }
+
+  // ---------- часы страницы ----------
+  // Просыпаемся раз в минуту, а раз в секунду — только если на странице есть, что показать.
+  let paceTimer;
+  function pace() {
+    clearTimeout(paceTimer);
+    if (!shown) return;
+    const step = [...els.values()].some((r) => r.view.every === 1) ? 1000 : 60000;
+    paceTimer = setTimeout(() => {
+      const now = new Date();
+      const whole = now.getSeconds() === 0 || step === 60000;
+      for (const r of els.values()) if (whole || r.view.every === 1) r.view.tick?.(now);
+      pace();
+    }, step - (Date.now() % step) + 20);
+  }
+
+  // ---------- места ----------
+  const natural = (rec) => ({ w: rec.el.offsetWidth, h: rec.el.offsetHeight });
+  const area = () => ({ w: page.clientWidth, h: page.clientHeight });
+  const GAP = 8;
+  function boxes(W, H) {
+    const out = [];
+    for (const rec of els.values()) {
+      const n = natural(rec);
+      const { item } = rec;
+      const w = n.w * item.k;
+      const h = n.h * item.k;
+      out.push({ rec, w, h, x: clamp(item.x * W - w / 2, GAP, Math.max(GAP, W - w - GAP)), y: clamp(item.y * H, GAP, Math.max(GAP, H - h - GAP)) });
+    }
+    return out;
+  }
+  const hit = (a, b, g = 0) => a.x < b.x + b.w + g && b.x < a.x + a.w + g && a.y < b.y + b.h + g && b.y < a.y + a.h + g;
+  function hits(list, W, H) {
+    const s = new Set();
+    list.forEach((a, i) => {
+      if (a.w > W - 2 * GAP + 1 || a.h > H - 2 * GAP + 1) s.add(a.rec.item.id);
+      for (let k = i + 1; k < list.length; k++) if (hit(a, list[k])) s.add(`${a.rec.item.id} ${list[k].rec.item.id}`);
+    });
+    return s;
+  }
+  function place() {
+    if (!shown) return;
+    const { w, h } = area();
+    if (!w || !h) return;
+    // Замеряем виджеты такими, какие они в свободной раскладке.
+    main.classList.toggle('free', !!layout);
+    scale = 0;
+    if (layout) {
+      // Что налезало и в исходном окне — так и задумано, остальное — тесно.
+      const meant = hits(boxes(layout.w, layout.h), layout.w, layout.h);
+      for (let s = 1; s >= 0.5; s = Math.round((s - 0.05) * 100) / 100) {
+        const now = hits(boxes(w / s, h / s), w / s, h / s);
+        if ([...now].every((p) => meant.has(p))) { scale = s; break; }
+      }
+      if (!scale && editing) scale = 0.5;
+    }
+    main.classList.toggle('free', !!scale);
+    if (!scale) {
+      // Столбик: сверху вниз, как стояли.
+      main.removeAttribute('style');
+      const order = [...els.values()];
+      if (layout) order.sort((a, b) => a.item.y - b.item.y || a.item.x - b.item.x);
+      order.forEach((r, i) => { r.el.removeAttribute('style'); r.el.style.order = i; });
+      return;
+    }
+    const [W, H] = [w / scale, h / scale];
+    Object.assign(main.style, { width: `${W}px`, height: `${H}px`, transform: scale === 1 ? '' : `scale(${scale})` });
+    for (const b of boxes(W, H)) put(b);
+    if (popFor) placePop();
+  }
+  function put(b) {
+    const { el, item } = b.rec;
+    el.style.order = '';
+    el.style.left = `${Math.round(b.x)}px`;
+    el.style.top = `${Math.round(b.y)}px`;
+    el.style.transform = item.k === 1 ? '' : `scale(${item.k})`;
+    el.style.setProperty('--nw-u', 1 / (item.k * scale));
+  }
+  let placing = 0;
+  function soon() {
+    if (placing) return;
+    placing = requestAnimationFrame(() => { placing = 0; if (!drag) place(); });
+  }
+  const size = new ResizeObserver(soon);
+  size.observe(page);
+
+  // Раскладка по умолчанию в долях: те же часы, поиск и плитки, что стояли столбиком.
+  function fromDefault() {
+    const { w, h } = area();
+    layout = { w, h, items: itemsNow() };
+    main.classList.add('free');
+    main.style.width = `${w}px`;
+    main.style.height = `${h}px`;
+    const list = layout.items.map((item) => { const r = els.get(item.id); r.item = item; return { item, h: natural(r).h }; });
+    const gap = clamp(h * 0.045, 14, 34);
+    const total = list.reduce((s, x) => s + x.h, 0) + gap * (list.length - 1);
+    // В низком окне столбик не влезает в полный рост: доли считаем для области, где влезает.
+    const H = Math.max(h, total + 100);
+    layout.h = H;
+    layout.w = Math.max(w, 640);
+    let y = Math.max(GAP, (H - total) / 2 - H * 0.03);
+    for (const x of list) { x.item.y = y / H; y += x.h + gap; }
+  }
+
+  // ---------- правка ----------
+  let editing = false;
+  let drag = null;
+  let popFor = null;
+  let sel = null;
+  let undo = [];
+  let lastPush = '';
+  const BG = ['bgKind', 'bgScene', 'bgPanels', 'bgNewtab', 'bgDim', 'bgImage'];
+  const wasDefault = { on: false };
+
+  const bar = document.createElement('div');
+  bar.className = 'nte-bar';
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', 'Настройка страницы');
+  bar.innerHTML = `<button class="btn ghost" data-e="widgets">${icon('plus')}<span>Виджеты</span></button><button class="btn ghost" data-e="bg">${icon('palette')}<span>Фон</span></button><i></i>`
+    + `<button class="btn ghost" data-e="undo" title="Отменить (Ctrl+Z)" aria-label="Отменить">${icon('undo')}</button><button class="btn ghost" data-e="reset"><span>Сбросить</span></button><button class="btn primary" data-e="done">Готово</button>`;
+  const side = document.createElement('aside');
+  side.className = 'nte-side';
+  const pop = document.createElement('div');
+  pop.className = 'nte-pop';
+  pop.setAttribute('role', 'dialog');
+  const guideX = document.createElement('i');
+  guideX.className = 'nte-gx';
+  const guideY = document.createElement('i');
+  guideY.className = 'nte-gy';
+  const file = document.createElement('input');
+  file.type = 'file';
+  file.accept = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp';
+  file.hidden = true;
+  const openBtn = document.createElement('button');
+  openBtn.className = 'nt-hist nt-tune';
+  openBtn.title = 'Настроить страницу: виджеты и фон';
+  openBtn.innerHTML = `${icon('sliders')}<span>Настроить</span>`;
+  openBtn.addEventListener('click', () => edit('widgets'));
+  if (!incognito) page.append(openBtn, bar, side, pop, guideX, guideY, file);
+
+  // Запомнить, как было, перед правкой. Подряд идущие правки одного (tag) — один шаг.
+  function push(tag = '') {
+    if (tag && tag === lastPush) return;
+    lastPush = tag;
+    undo.push(JSON.stringify({ l: layout, bg: Object.fromEntries(BG.map((k) => [k, ax.A[k]])) }));
+    if (undo.length > 60) undo.shift();
+    sync();
+  }
+  function back() {
+    const was = undo.pop();
+    lastPush = '';
+    if (!was) return;
+    const s = JSON.parse(was);
+    layout = s.l;
+    Object.assign(ax.A, s.bg);
+    closePop();
+    build();
+    ax.applyAppearance();
+    store();
+    sync();
+  }
+  // После правки: новая область отсчёта, запись, места.
+  function changed() {
+    const { w, h } = area();
+    // Доли не меняются, а область — та, что на экране: в ней теперь и задумано.
+    if (scale) { layout.w = w / scale; layout.h = h / scale; }
+    store();
+    place();
+    sync();
+  }
+
+  function dress(rec) {
+    const t = TYPES[rec.item.t];
+    rec.body.inert = true;
+    const h = document.createElement('div');
+    h.className = 'nwe';
+    h.tabIndex = 0;
+    h.setAttribute('role', 'group');
+    h.setAttribute('aria-label', `${t.name}. Стрелки двигают, плюс и минус меняют размер, Delete убирает`);
+    h.innerHTML = `<span class="nwe-t">${t.opts ? `<button data-o title="Настройки виджета" aria-label="Настройки виджета">${icon('sliders')}</button>` : ''}<button data-rm title="Убрать" aria-label="Убрать">${icon('x')}</button></span><i class="nwe-s" title="Потяните, чтобы изменить размер. Двойной щелчок — обычный"></i>`;
+    rec.el.append(h);
+  }
+  function undress(rec) {
+    rec.body.inert = false;
+    rec.el.querySelector('.nwe')?.remove();
+  }
+
+  function edit(what) {
+    if (incognito || !shown) return;
+    if (!editing) {
+      flush();
+      editing = true;
+      undo = [];
+      lastPush = '';
+      wasDefault.on = !layout;
+      wasDefault.bytes = '';
+      page.scrollTop = 0;
+      page.classList.add('edit');
+      if (document.activeElement && page.contains(document.activeElement)) document.activeElement.blur();
+      for (const r of els.values()) dress(r);
+      if (!layout) fromDefault();
+      wasDefault.bytes = JSON.stringify(layout);
+      place();
+    }
+    openSide(what || null);
+    sync();
+  }
+  function done() {
+    if (!editing) return;
+    closePop();
+    openSide(null);
+    editing = false;
+    drag = null;
+    page.classList.remove('edit');
+    for (const r of els.values()) undress(r);
+    // Ничего не двигали — страница остаётся столбиком по умолчанию.
+    if (wasDefault.on && layout && JSON.stringify(layout) === wasDefault.bytes) {
+      layout = null;
+      seen = 'null';
+      if (ax.A.ntLayout) { ax.A.ntLayout = null; dirty = true; }
+      build();
+    }
+    flush();
+    place();
+    ax.done();
+  }
+  function reset() {
+    push();
+    // Заметки и дела со страницы пропадают вместе с виджетами; «Отменить» их вернёт.
+    layout = null;
+    build();
+    fromDefault();
+    Object.assign(ax.A, { bgKind: 'theme', bgPanels: true, bgNewtab: true });
+    ax.applyAppearance();
+    changed();
+    if (sideWhat === 'bg') drawBg();
+  }
+
+  function sync() {
+    bar.querySelector('[data-e=undo]').disabled = !undo.length;
+    for (const b of bar.querySelectorAll('[data-e=widgets],[data-e=bg]')) b.classList.toggle('on', b.dataset.e === sideWhat);
+    if (sideWhat === 'widgets') {
+      for (const b of side.querySelectorAll('[data-add]')) {
+        const t = b.dataset.add;
+        const n = layout.items.filter((i) => i.t === t).length;
+        b.classList.toggle('has', n > 0);
+        b.querySelector('em').innerHTML = TYPES[t].one && n ? icon('check') : n ? String(n) : icon('plus');
+        b.title = TYPES[t].one && n ? 'Уже на странице: щелчок уберёт' : 'Поставить на страницу';
+      }
+    }
+  }
+
+  // ---------- панель справа: виджеты и фон ----------
+  let sideWhat = null;
+  function openSide(what) {
+    sideWhat = what;
+    side.classList.toggle('on', !!what);
+    side.inert = !what;
+    if (what === 'widgets') drawWidgets();
+    else if (what === 'bg') drawBg();
+    sync();
+  }
+  const sideHead = (title, note) => `<div class="nte-h"><span><b>${title}</b><small>${note}</small></span><button class="ib sm" data-e="close" title="Закрыть" aria-label="Закрыть">${icon('x')}</button></div>`;
+  function drawWidgets() {
+    side.setAttribute('aria-label', 'Виджеты');
+    side.innerHTML = sideHead('Виджеты', 'Щёлкните, чтобы поставить. На странице их можно таскать мышью и растягивать за угол')
+      + `<div class="nte-list">${Object.entries(TYPES).map(([t, d]) => `<button class="nte-w" data-add="${t}"><span class="nte-ic">${d.emoji ? `<i>${d.emoji}</i>` : icon(d.icon)}</span><span><b>${d.name}</b><small>${d.note}</small></span><em></em></button>`).join('')}</div>`;
+  }
+  // Что показано выбранным: перерисовываем панель, только когда поменялось именно это.
+  let bgKey = '';
+  const bgNow = () => ['bgKind', 'bgScene', 'bgImage', 'bgNewtab'].map((k) => ax.A[k]).join();
+  function drawBg() {
+    const { A } = ax;
+    bgKey = bgNow();
+    const at = side.querySelector('.nte-list')?.scrollTop || 0;
+    side.setAttribute('aria-label', 'Фон');
+    const kind = A.bgNewtab === false ? 'theme' : A.bgKind;
+    const thumb = (id, name, on, css) => `<button class="nte-bg${on ? ' on' : ''}" data-bg="${id}" aria-pressed="${on}"><i ${css}></i><span>${name}</span></button>`;
+    const own = +A.bgImage > 0;
+    side.innerHTML = sideHead('Фон', 'Все фоны нарисованы внутри Bastion и ничего не качают из сети')
+      + `<div class="nte-list"><div class="nte-grid">${thumb('theme', 'Как в теме', kind === 'theme' || !kind, 'class="glow"')}${thumb('image', own ? 'Своя картинка' : 'Своя картинка…', kind === 'image' && own, own ? `style="background-image:url('wallpaper.jpg?v=${Math.round(+A.bgImage)}')"` : 'class="none"')}</div>`
+      + `<div class="nte-row"><button class="btn" data-e="pick">${own ? 'Выбрать другую картинку…' : 'Выбрать картинку…'}</button><button class="btn ghost" data-e="colors">Свой цвет</button></div>`
+      + `<label class="nte-f"${kind === 'theme' ? ' hidden' : ''}><span>Затемнение</span><input type="range" min="0" max="0.8" step="0.05" data-bgk="bgDim" value="${num(+A.bgDim, 0.25)}"></label>`
+      + `<label class="nte-f"${kind === 'theme' ? ' hidden' : ''}><span>И за вкладками с адресной строкой</span><input type="checkbox" class="tg" data-bgk="bgPanels"${A.bgPanels !== false ? ' checked' : ''}></label>`
+      + Backdrops.groups.map((g) => `<h5>${g.name}</h5><div class="nte-grid">${g.items.map((i) => thumb(i.id, i.name, kind === 'scene' && A.bgScene === i.id, '')).join('')}</div>`).join('') + '</div>';
+    // Картинки рисуем по очереди, чтобы панель открылась сразу.
+    const list = side.querySelector('.nte-list');
+    list.scrollTop = at;
+    const wait = [...side.querySelectorAll('[data-bg]')].filter((b) => Backdrops.has(b.dataset.bg));
+    const next = () => {
+      const until = performance.now() + 10;
+      while (wait.length && performance.now() < until) { const b = wait.shift(); b.firstChild.style.backgroundImage = Backdrops.css(b.dataset.bg); }
+      if (wait.length && list.isConnected) requestAnimationFrame(next);
+    };
+    next();
+    fill(list.querySelector('[data-bgk=bgDim]'));
+  }
+  const fill = (r) => r.style.setProperty('--fill', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);
+  // Фон, выбранный здесь, — фон этой страницы: за панели окна он сам не заходит,
+  // если раньше у окна своего фона не было.
+  function pageOnly() {
+    if (ax.A.bgKind === 'theme' || ax.A.bgNewtab === false) ax.A.bgPanels = false;
+    ax.A.bgNewtab = true;
+  }
+  function pickBg(id) {
+    if (id === 'image' && !(+ax.A.bgImage > 0)) { file.click(); return; }
+    push();
+    if (id === 'theme') Object.assign(ax.A, { bgKind: 'theme' });
+    else {
+      pageOnly();
+      ax.A.bgKind = id === 'image' ? 'image' : 'scene';
+      if (id !== 'image') ax.A.bgScene = id;
+    }
+    ax.applyAppearance();
+    ax.saveSettings();
+    drawBg();
+  }
+  file.addEventListener('change', () => {
+    const f = file.files?.[0];
+    file.value = '';
+    if (!f) return;
+    push();
+    // Настройки фона поменяются, когда картинка ляжет в профиль (settings.js, onWallpaper).
+    ax.pickWallpaper(f, pageOnly);
+  });
+
+  // ---------- добавить и убрать ----------
+  function add(t) {
+    const def = TYPES[t];
+    if (def.one && els.has(t)) { remove(t); return; }
+    if (layout.items.length >= MAX) { ax.toast(`На странице уже ${MAX} виджета: уберите лишние`); return; }
+    push();
+    const item = { id: def.one ? t : `${t}-${Date.now().toString(36)}`, t, x: 0.5, y: 0.5, k: 1, o: {} };
+    layout.items.push(item);
+    const rec = mount(item);
+    const { w, h } = area();
+    const [W, H] = [w / scale, h / scale];
+    const list = boxes(W, H);
+    const me = list.find((b) => b.rec === rec);
+    // Свободное место поближе к середине; панель справа и полоса снизу его закрывают.
+    // Не нашлось — под панелью тоже место: её закроют.
+    let best = null;
+    const look = (right) => {
+      for (let y = 24; y + me.h < H - 80; y += 16) for (let x = 24; x + me.w < right - 16; x += 16) {
+        const at = { x, y, w: me.w, h: me.h };
+        if (list.some((b) => b !== me && hit(at, b, 20))) continue;
+        const d = Math.hypot(x + me.w / 2 - W / 2, y + me.h / 2 - H * 0.45);
+        if (!best || d < best.d) best = { x, y, d };
+      }
+    };
+    look(W - 350 / scale);
+    if (!best) look(W);
+    if (best) { item.x = (best.x + me.w / 2) / W; item.y = best.y / H; }
+    changed();
+    pace();
+    rec.el.classList.add('in');
+    rec.el.addEventListener('animationend', () => rec.el.classList.remove('in'), { once: true });
+    select(rec);
+    if (t === 'weather') openPop(rec);
+  }
+  function remove(id) {
+    if (!els.has(id)) return;
+    push();
+    if (popFor?.item.id === id) closePop();
+    unmount(id);
+    layout.items = layout.items.filter((i) => i.id !== id);
+    changed();
+    pace();
+  }
+  function select(rec) {
+    sel?.el.classList.remove('sel');
+    sel = rec;
+    rec?.el.classList.add('sel');
+  }
+
+  // ---------- мышь: двигать и растягивать ----------
+  const recOf = (target) => { const el = target.closest?.('.ntw'); return el ? els.get(el.dataset.id) : null; };
+  function lines(rec, W, H) {
+    const xs = [W / 2];
+    const ys = [H / 2];
+    for (const b of boxes(W, H)) {
+      if (b.rec === rec) continue;
+      xs.push(b.x, b.x + b.w / 2, b.x + b.w);
+      ys.push(b.y, b.y + b.h / 2, b.y + b.h);
+    }
+    return { xs, ys };
+  }
+  // Ближайшая линия к одному из краёв или к середине: [сдвиг, линия].
+  function snap(list, at) {
+    let best = null;
+    for (const l of list) for (const a of at) if (Math.abs(l - a) < 7 && (!best || Math.abs(l - a) < Math.abs(best[0]))) best = [l - a, l];
+    return best;
+  }
+  function guides(x, y) {
+    guideX.style.cssText = x == null ? '' : `display:block;left:${x * scale}px`;
+    guideY.style.cssText = y == null ? '' : `display:block;top:${y * scale}px`;
+  }
+  main.addEventListener('pointerdown', (e) => {
+    if (!editing || e.button !== 0 || e.target.closest('button')) return;
+    const rec = recOf(e.target);
+    if (!rec) { select(null); closePop(); return; }
+    e.preventDefault();
+    rec.el.querySelector('.nwe').focus({ preventScroll: true });
+    select(rec);
+    const { w, h } = area();
+    const [W, H] = [w / scale, h / scale];
+    const b = boxes(W, H).find((x) => x.rec === rec);
+    drag = { rec, b, W, H, id: e.pointerId, x0: e.clientX, y0: e.clientY, k0: rec.item.k, n: natural(rec), size: !!e.target.closest('.nwe-s'), moved: false, ...lines(rec, W, H) };
+    rec.el.setPointerCapture(e.pointerId);
+  });
+  main.addEventListener('pointermove', (e) => {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = (e.clientX - d.x0) / scale;
+    const dy = (e.clientY - d.y0) / scale;
+    if (!d.moved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      push();
+      d.moved = true;
+      closePop();
+      page.classList.add('dragging');
+      d.rec.el.classList.add('lift');
+    }
+    const { item } = d.rec;
+    if (d.size) {
+      // Верхний край и середина на месте, угол идёт за мышью.
+      const from = d.b.w / 2 + d.b.h;
+      let k = d.k0 * Math.max(0.1, (from + dx + dy) / from);
+      if (Math.abs(k - 1) < 0.05) k = 1;
+      const most = Math.min(2.5, (d.W - 2 * GAP) / d.n.w, (d.H - 2 * GAP) / d.n.h);
+      item.k = Math.round(clamp(k, 0.5, Math.max(0.5, most)) * 100) / 100;
+      put(boxes(d.W, d.H).find((b) => b.rec === d.rec));
+      return;
+    }
+    let x = clamp(d.b.x + dx, GAP, Math.max(GAP, d.W - d.b.w - GAP));
+    let y = clamp(d.b.y + dy, GAP, Math.max(GAP, d.H - d.b.h - GAP));
+    let sx = null;
+    let sy = null;
+    // Alt — без прилипания.
+    if (!e.altKey) {
+      sx = snap(d.xs, [x, x + d.b.w / 2, x + d.b.w]);
+      sy = snap(d.ys, [y, y + d.b.h / 2, y + d.b.h]);
+      if (sx) x += sx[0];
+      if (sy) y += sy[0];
+    }
+    guides(sx?.[1], sy?.[1]);
+    item.x = (x + d.b.w / 2) / d.W;
+    item.y = y / d.H;
+    put({ rec: d.rec, x, y });
+  });
+  function drop(e) {
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    drag = null;
+    guides();
+    page.classList.remove('dragging');
+    d.rec.el.classList.remove('lift');
+    if (d.moved) changed();
+    // Щелчок без движения — настройки виджета.
+    else if (e.type === 'pointerup' && !d.size && TYPES[d.rec.item.t].opts) { if (popFor === d.rec) closePop(); else openPop(d.rec); }
+  }
+  main.addEventListener('pointerup', drop);
+  main.addEventListener('pointercancel', drop);
+  main.addEventListener('dblclick', (e) => {
+    const rec = editing && e.target.closest('.nwe-s') ? recOf(e.target) : null;
+    if (!rec || rec.item.k === 1) return;
+    push();
+    rec.item.k = 1;
+    changed();
+  });
+  main.addEventListener('click', (e) => {
+    if (!editing) return;
+    const rec = recOf(e.target);
+    if (rec && e.target.closest('[data-rm]')) remove(rec.item.id);
+    else if (rec && e.target.closest('[data-o]')) { if (popFor === rec) closePop(); else openPop(rec); }
+  });
+
+  // ---------- окошко настроек виджета ----------
+  function openPop(rec) {
+    closePop();
+    popFor = rec;
+    select(rec);
+    const { item } = rec;
+    const def = TYPES[item.t];
+    pop.setAttribute('aria-label', def.name);
+    const field = (o) => {
+      const v = item.o[o.k];
+      const note = o.note ? `<small>${o.note}</small>` : '';
+      if (o.type === 'check') return `<label class="nte-f"><span>${o.label}</span><input type="checkbox" class="tg" data-k="${o.k}"${!!v !== !!o.not ? ' checked' : ''}></label>`;
+      if (o.type === 'seg') return `<div class="ntp-f"><span>${o.label}</span><span class="seg" data-k="${o.k}">${o.of.map(([id, name]) => `<button data-v="${id}" class="${(v || '') === id ? 'on' : ''}">${name}</button>`).join('')}</span></div>`;
+      if (o.type === 'select') return `<label class="ntp-f"><span>${o.label}</span><select data-k="${o.k}">${o.of.map(([id, name]) => `<option value="${id}"${(v || o.d) === id ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
+      const type = { num: `type="number" min="${o.min}" max="${o.max}"`, date: 'type="date"' }[o.type] || `type="text" maxlength="${o.max}" placeholder="${esc(o.ph || '')}" spellcheck="false" autocomplete="off"`;
+      return `<label class="ntp-f"><span>${o.label}</span><input ${type} data-k="${o.k}" value="${esc(v ?? o.d ?? '')}">${note}</label>`;
+    };
+    pop.innerHTML = `<b>${def.name}</b>${def.opts.map(field).join('')}`;
+    pop.classList.add('on');
+    placePop();
+    pop.querySelector('input:not([type=checkbox])')?.focus({ preventScroll: true });
+  }
+  function placePop() {
+    const r = popFor.el.getBoundingClientRect();
+    const p = page.getBoundingClientRect();
+    const [w, h] = [pop.offsetWidth, pop.offsetHeight];
+    const right = r.right - p.left + 12;
+    const left = right + w < p.width - 8 ? right : r.left - p.left - 12 - w >= 8 ? r.left - p.left - 12 - w : clamp(r.left - p.left + r.width / 2 - w / 2, 8, Math.max(8, p.width - w - 8));
+    const top = left === right || left < r.left - p.left - w ? r.top - p.top : r.bottom - p.top + 10;
+    Object.assign(pop.style, { left: `${Math.round(left)}px`, top: `${Math.round(clamp(top, 8, Math.max(8, p.height - h - 8)))}px` });
+  }
+  function closePop() {
+    if (!popFor) return;
+    popFor = null;
+    if (pop.contains(document.activeElement)) document.activeElement.blur();
+    pop.classList.remove('on');
+  }
+  // Текст применяется, когда допечатали: погода не спрашивает прогноз на каждую букву.
+  let optTimer;
+  let optRun = null;
+  function setOpt(k, v, later) {
+    const rec = popFor;
+    if (!rec) return;
+    push(`${rec.item.id} ${k}`);
+    clearTimeout(optTimer);
+    optRun = () => {
+      optRun = null;
+      if (!els.has(rec.item.id)) return;
+      const { item } = els.get(rec.item.id);
+      if (!setData(item, { [k]: v })) return;
+      const open = popFor?.item.id === item.id;
+      const id = item.id;
+      rebuild(id);
+      if (open) { popFor = els.get(id); select(popFor); }
+    };
+    if (later) optTimer = setTimeout(() => optRun?.(), later); else optRun();
+  }
+  pop.addEventListener('input', (e) => {
+    const { k } = e.target.dataset;
+    const o = popFor && TYPES[popFor.item.t].opts.find((x) => x.k === k);
+    if (!o) return;
+    if (o.type === 'check') setOpt(k, e.target.checked !== !!o.not);
+    else if (o.type === 'num') setOpt(k, clamp(Math.round(+e.target.value) || o.d, o.min, o.max), 300);
+    else if (o.type === 'select' || o.type === 'date') setOpt(k, e.target.value);
+    else setOpt(k, e.target.value, k === 'city' ? 900 : 200);
+  });
+  pop.addEventListener('click', (e) => {
+    const b = e.target.closest('.seg button');
+    if (!b) return;
+    for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
+    setOpt(b.parentElement.dataset.k, b.dataset.v);
+  });
+  pop.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('input')) return;
+    e.preventDefault();
+    clearTimeout(optTimer);
+    optRun?.();
+    closePop();
+  });
+
+  // ---------- кнопки и клавиши правки ----------
+  page.addEventListener('click', (e) => {
+    if (!editing) return;
+    const a = e.target.closest('[data-e]')?.dataset.e;
+    const t = e.target.closest('[data-add]')?.dataset.add;
+    const bg = e.target.closest('[data-bg]')?.dataset.bg;
+    if (t) add(t);
+    else if (bg) pickBg(bg);
+    else if (a === 'widgets' || a === 'bg') openSide(sideWhat === a ? null : a);
+    else if (a === 'close') openSide(null);
+    else if (a === 'undo') { back(); if (sideWhat === 'bg') drawBg(); }
+    else if (a === 'reset') reset();
+    else if (a === 'done') done();
+    else if (a === 'pick') file.click();
+    else if (a === 'colors') { done(); ax.openSettings('look'); }
+  });
+  side.addEventListener('input', (e) => {
+    const k = e.target.dataset.bgk;
+    if (!k) return;
+    push(k);
+    ax.A[k] = e.target.type === 'checkbox' ? e.target.checked : +e.target.value;
+    if (e.target.type === 'range') fill(e.target);
+    ax.applyAppearance();
+    ax.saveSettings();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!editing || ax.blocked()) return;
+    const typing = e.target.matches?.('input:not([type=checkbox],[type=range]),textarea,select');
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (e.key === 'Escape') { stop(); if (popFor) closePop(); else if (sideWhat) openSide(null); else done(); return; }
+    if (typing) return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { stop(); back(); if (sideWhat === 'bg') drawBg(); return; }
+    const rec = e.target.classList?.contains('nwe') ? recOf(e.target) : null;
+    if (!rec || e.ctrlKey || e.metaKey || e.altKey) return;
+    const { item } = rec;
+    const step = e.shiftKey ? 32 : 8;
+    const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (move) {
+      stop();
+      push(`move ${item.id}`);
+      const { w, h } = area();
+      const [W, H] = [w / scale, h / scale];
+      const b = boxes(W, H).find((x) => x.rec === rec);
+      item.x = (clamp(b.x + move[0], GAP, Math.max(GAP, W - b.w - GAP)) + b.w / 2) / W;
+      item.y = clamp(b.y + move[1], GAP, Math.max(GAP, H - b.h - GAP)) / H;
+      changed();
+    } else if (['+', '=', '-'].includes(e.key)) {
+      stop();
+      push(`size ${item.id}`);
+      item.k = Math.round(clamp(item.k + (e.key === '-' ? -0.1 : 0.1), 0.5, 2.5) * 100) / 100;
+      changed();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') { stop(); remove(item.id); }
+    else if (e.key === 'Enter' && TYPES[item.t].opts) { stop(); openPop(rec); }
+  }, true);
+  // Уходим из окна или закрываем его: недописанное — в настройки сразу.
+  addEventListener('blur', flush);
+  main.addEventListener('focusout', (e) => { if (e.target.closest?.('.ntw')) flush(); });
+
+  // ---------- снаружи ----------
+  // Настройки пришли (или поменялись в другом окне).
+  function apply() {
+    if (incognito) return;
+    // Своё ещё не ушло в Rust: пришедшее старше.
+    if (dirty || editing) { ax.A.ntLayout = clone(layout); return; }
+    const next = read(ax.A.ntLayout);
+    const json = JSON.stringify(next);
+    if (json === seen) return;
+    seen = json;
+    layout = next;
+    build();
+  }
+  function render(on) {
+    if (on === shown) return;
+    if (!on) { done(); flush(); }
+    shown = on;
+    if (on) {
+      const now = new Date();
+      for (const r of els.values()) { r.view.tick?.(now); r.view.show?.(); }
+      place();
+    }
+    pace();
+  }
+  function onWeather(m) {
+    const wait = weatherAsk.get(m.city);
+    weatherAsk.delete(m.city);
+    if (wait) for (const v of wait) v.answer(m);
+  }
+
+  build();
+  return {
+    apply, render, edit, onWeather,
+    editing: () => editing,
+    has: (t) => els.has(t),
+    // Картинка легла в профиль или настройки фона поменялись не здесь.
+    onLook() { if (editing && sideWhat === 'bg' && bgKey !== bgNow()) drawBg(); },
+  };
+}
