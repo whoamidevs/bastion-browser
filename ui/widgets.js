@@ -97,22 +97,54 @@ function createWidgets(ax) {
   const zoneTime = (zone, now, opt) => { try { return now.toLocaleTimeString('ru-RU', { timeZone: zone, ...opt }); } catch { return '—'; } };
   // Коды погоды WMO: [коды, рисунок, подпись, рисунок ночью].
   const WEATHER = [[[0], 'sun', 'Ясно', 'moon'], [[1], 'part', 'Почти ясно', 'night'], [[2], 'part', 'Переменная облачность', 'night'], [[3], 'cloud', 'Пасмурно'], [[45, 48], 'fog', 'Туман'], [[51, 53, 55, 56, 57], 'drizzle', 'Морось'], [[61, 63, 65, 66, 67], 'rain', 'Дождь'], [[71, 73, 75, 77], 'snow', 'Снег'], [[80, 81, 82], 'rain', 'Ливень'], [[85, 86], 'snow', 'Снегопад'], [[95, 96, 99], 'storm', 'Гроза']];
+  const CLOUD = 'M9.5 20a5 5 0 0 1-.6-9.96A7 7 0 0 1 22.4 9.2a5.4 5.4 0 0 1 .4 10.8Z';
   // Заливки рисунков лежат в одном месте страницы: повторять их в каждом значке нельзя,
   // номера у одинаковых заливок совпали бы.
   document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${[
     ['wg-sun', 'r', '.38 .32 .75', '#fff3a0', '#ffd21f .45', '#ff9f0a'], ['wg-halo', 'r', '.5 .5 .5', '#ffd43b/.55 .45', '#ffc21a/0'],
     ['wg-c1', 'l', '', '#fff .35', '#dbe6f5 .8', '#b9cae2'], ['wg-c2', 'l', '', '#d5e0f0', '#93a8c6'], ['wg-c3', 'l', '', '#c3cddb', '#7a889e'], ['wg-puff', 'r', '.42 .28 .62', '#fff', '#fff/.7 .5', '#fff/0'],
+    ['wg-mn', 'r', '.36 .3 .8', '#fffef8', '#f4ecd6 .55', '#d8c8a2'], ['wg-mgrey', 'r', '.36 .3 .8', '#fbfbfd', '#d3d6de .55', '#9da2b0'], ['wg-mgold', 'r', '.36 .3 .8', '#fff3bd', '#ffcf4d .55', '#e2951a'], ['wg-mblue', 'r', '.36 .3 .8', '#f4f9ff', '#b4d1ff .55', '#6794e6'], ['wg-mpink', 'r', '.36 .3 .8', '#fff4f8', '#ffb9d4 .55', '#e2719f'],
     ['wg-moon', 'r', '.3 .35 .8', '#fffbe8', '#f6e3a4 .6', '#cfae62'], ['wg-drop', 'l', '', '#9fe3ff', '#1f9dff'], ['wg-bolt', 'l', '', '#fff08a', '#ffb300'], ['wg-flake', 'r', '.4 .35 .7', '#fff', '#c5e4ff'],
     ['wg-die', 'l', '', '#fff/.75', '#fff/0 .4', '#000/.1'], ['wg-pip', 'l', '', '#000/.55', '#000/0 .6', '#fff/.3'],
   ].map(([id, kind, at, ...stops]) => {
     const [x, y, r] = at.split(' ');
     const body = stops.map((q, i) => { const [c, o] = q.split(' '); const [hex, op] = c.split('/'); return `<stop offset="${o || (i ? 1 : 0)}" stop-color="${hex}" stop-opacity="${op || 1}"/>`; }).join('');
     return kind === 'r' ? `<radialGradient id="${id}" cx="${x}" cy="${y}" r="${r}">${body}</radialGradient>` : `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${body}</linearGradient>`;
-  }).join('')}</defs></svg>`);
-  const WX = (() => {
+  }).join('')}<mask id="wg-ml"><path fill="#fff" d="M-9-9h50v50h-50z"/><path d="${CLOUD}" transform="translate(0 5)" stroke="#000" stroke-width="4.6"/></mask></defs></svg>`);
+  // Плоские значки: c — облако, sun, moon, rain, snow — цвета остального, dim — видимость солнца за облаком.
+  function wxFlat({ c, sun: sc, moon: mc, rain, snow, dim = 1 }) {
+    const cloud = (y = 0) => `<path d="${CLOUD}" fill="${c}" transform="translate(0 ${y})"/>`;
+    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${sc}"/><g stroke="${sc}" stroke-width="2" stroke-linecap="round">${Array.from({ length: 8 }, (_, i) => `<path d="M${x} ${y - r - 2.6}v-2" transform="rotate(${i * 45} ${x} ${y})"/>`).join('')}</g>`;
+    const moon = (k) => `<path d="M23 18.6A9 9 0 1 1 13.4 6.2 7.2 7.2 0 0 0 23 18.6Z" fill="${mc}" transform="${k}"/>`;
+    const back = (x) => (dim < 1 ? `<g mask="url(#wg-ml)" opacity="${dim}">${x}</g>` : x);
+    const fall = (d) => `<g stroke="${rain}" stroke-width="2" stroke-linecap="round">${d.map((x) => `<path d="M${x} 23.5l-1.6 4"/>`).join('')}</g>`;
+    return {
+      sun: sun(16, 16, 6.4), moon: moon(''), part: back(sun(21, 11.5, 4.8)) + cloud(5), night: back(moon('translate(9 -2) scale(.7)')) + cloud(5), cloud: cloud(2.5),
+      fog: `${cloud(-3)}<g stroke="${dim < 1 ? c : '#d1d1d6'}" stroke-width="2" stroke-linecap="round"><path d="M7 22h18M10 26.5h12"/></g>`,
+      drizzle: cloud(-1) + fall([13, 20]), rain: cloud(-1) + fall([11, 16.5, 22]),
+      snow: `${cloud(-1)}<g fill="${snow}"><circle cx="10.5" cy="24" r="1.5"/><circle cx="16" cy="27" r="1.5"/><circle cx="21.5" cy="24" r="1.5"/></g>`,
+      storm: `${cloud(-1)}<path d="M17 20l-4.5 6h3.4l-1.4 4.6 5.3-6.6h-3.5l1.7-4Z" fill="${sc}"${dim < 1 ? ' stroke="#0008" stroke-width=".5"' : ''}/>`,
+    };
+  }
+  // Тонкие линии; солнце и месяц за облаком обрезаны маской.
+  function wxLine() {
+    const g = (x) => `<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${x}</g>`;
+    const cloud = (y = 0) => `<path d="${CLOUD}" transform="translate(0 ${y})"/>`;
+    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>${Array.from({ length: 8 }, (_, i) => `<path d="M${x} ${y - r - 2.6}v-2" transform="rotate(${i * 45} ${x} ${y})"/>`).join('')}`;
+    const moon = (k) => `<path d="M23 18.6A9 9 0 1 1 13.4 6.2 7.2 7.2 0 0 0 23 18.6Z" transform="${k}"/>`;
+    const back = (x) => `<g mask="url(#wg-ml)">${x}</g>`;
+    const all = {
+      sun: sun(16, 16, 5.8), moon: moon(''), part: back(sun(21, 11.5, 4.6)) + cloud(5), night: back(moon('translate(9 -2) scale(.7)')) + cloud(5), cloud: cloud(2.5),
+      fog: `${cloud(-3)}<path d="M7 21.5h18M10 26h12"/>`, drizzle: `${cloud(-1.5)}<path d="M13 23l-1.4 3.6M20 23l-1.4 3.6"/>`, rain: `${cloud(-1.5)}<path d="M11 23l-1.6 4M16.5 23l-1.6 4M22 23l-1.6 4"/>`,
+      snow: `${cloud(-1.5)}<path d="M10.5 24v.01M16 27v.01M21.5 24v.01" stroke-width="3"/>`, storm: `${cloud(-3)}<path d="M16.8 20.4l-3.4 4.4h4.4l-3 4.4"/>`,
+    };
+    return Object.fromEntries(Object.entries(all).map(([k, x]) => [k, g(x)]));
+  }
+  // Объёмные; soft — без бликов и ореола.
+  function wxDeep(soft) {
     const puff = 'M8.6 21.5a5.1 5.1 0 0 1-.5-10.17 4.3 4.3 0 0 1 4.9-3.1 6.7 6.7 0 0 1 12 3.35 5 5 0 0 1-.6 9.92Z';
-    const cloud = (y = 0, c = 1, x = 0, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="${puff}" fill="url(#wg-c${c})"/><g fill="url(#wg-puff)" opacity="${c === 1 ? 0.95 : 0.4}"><circle cx="18.6" cy="11.4" r="6"/><circle cx="12.3" cy="12.4" r="4.2"/><circle cx="24" cy="16.6" r="4.4"/><circle cx="8.4" cy="16.4" r="4.4"/></g></g>`;
-    const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r * 1.9}" fill="url(#wg-halo)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#wg-sun)"/>`;
+    const cloud = (y = 0, c = 1, x = 0, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="${puff}" fill="url(#wg-c${c})"/>${soft ? '' : `<g fill="url(#wg-puff)" opacity="${c === 1 ? 0.95 : 0.4}"><circle cx="18.6" cy="11.4" r="6"/><circle cx="12.3" cy="12.4" r="4.2"/><circle cx="24" cy="16.6" r="4.4"/><circle cx="8.4" cy="16.4" r="4.4"/></g>`}</g>`;
+    const sun = (x, y, r) => `${soft ? '' : `<circle cx="${x}" cy="${y}" r="${r * 1.9}" fill="url(#wg-halo)"/>`}<circle cx="${x}" cy="${y}" r="${r}" fill="url(#wg-sun)"/>`;
     const rays = `<g fill="#ffc82e">${Array.from({ length: 8 }, (_, i) => `<rect x="14.9" y="2" width="2.2" height="4.4" rx="1.1" transform="rotate(${i * 45} 16 16)"/>`).join('')}</g>`;
     const moon = (k) => `<path d="M25.5 19.6A10.6 10.6 0 1 1 13 5.7 8.7 8.7 0 0 0 25.5 19.6Z" fill="url(#wg-moon)" transform="${k}"/>`;
     const drops = (d, k = 1) => d.map(([x, y]) => `<path d="M0 -2.9C1.1 -1.1 1.7 -.1 1.7 1A1.7 1.7 0 0 1-1.7 1C-1.7-.1-1.1-1.1 0-2.9Z" fill="url(#wg-drop)" transform="translate(${x} ${y}) rotate(14) scale(${k})"/>`).join('');
@@ -125,18 +157,27 @@ function createWidgets(ax) {
       snow: cloud(-3, 1) + flakes,
       storm: `${cloud(-3, 3)}<path d="M17.9 16.5l-6.2 8.1h4.1l-1.9 6 7-8.6h-4.3l2.4-5.5Z" fill="url(#wg-bolt)"/>`,
     };
-  })();
-  const wx = (name) => `<svg class="w-wx" viewBox="0 0 32 32" aria-hidden="true">${WX[name] || WX.cloud}</svg>`;
-  const sky = (code, day = true) => { const x = WEATHER.find(([codes]) => codes.includes(code)); return x ? [wx(day ? x[1] : x[3] || x[1]), x[2]] : [wx('cloud'), '']; };
+  }
+  const EMOJI = { sun: '☀️', moon: '🌙', part: '⛅', night: '☁️', cloud: '☁️', fog: '🌫️', drizzle: '🌦️', rain: '🌧️', snow: '🌨️', storm: '⛈️' };
+  const WX = {
+    '': wxFlat({ c: '#fff', sun: '#ffd60a', moon: '#ffe9a8', rain: '#64d2ff', snow: '#fff' }),
+    soft: wxDeep(true), vol: wxDeep(false),
+    pastel: wxFlat({ c: '#dfe3ff', sun: '#ffcf8a', moon: '#ffdfb8', rain: '#a5c8ff', snow: '#f6e6ff' }),
+    mono: wxFlat({ c: 'currentColor', sun: 'currentColor', moon: 'currentColor', rain: 'currentColor', snow: 'currentColor', dim: 0.6 }),
+    line: wxLine(),
+    emoji: Object.fromEntries(Object.entries(EMOJI).map(([k, x]) => [k, `<text fill="#000" x="16" y="25" text-anchor="middle" font-size="25">${x}</text>`])),
+  };
+  const wx = (name, p) => { const set = Object.hasOwn(WX, p || '') ? WX[p || ''] : WX['']; return `<svg class="w-wx" viewBox="0 0 32 32" aria-hidden="true">${set[name] || set.cloud}</svg>`; };
+  const sky = (code, day = true, p = '') => { const x = WEATHER.find(([codes]) => codes.includes(code)); return x ? [wx(day ? x[1] : x[3] || x[1], p), x[2]] : [wx('cloud', p), '']; };
   const deg = (v) => { const n = Math.round(v); return `${n < 0 ? '−' : ''}${Math.abs(n)}°`; };
   let lastForecast = null;
   // Для миниатюр, пока настоящего прогноза ещё нет.
   const DEMO_WEATHER = { place: 'Ваш город', temp: 21, feels: 20, code: 2, is_day: true, wind: 3, days: [0, 1, 2, 3].map((i) => { const d = new Date(Date.now() + i * 864e5); return { date: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, code: [2, 0, 61, 3][i], min: 12 + i, max: 21 + i }; }) };
-  function paintWeather(body, f) {
-    const [ic, text] = sky(f.code, f.is_day);
+  function paintWeather(body, f, p) {
+    const [ic, text] = sky(f.code, f.is_day, p);
     const [lo, hi] = [Math.min(...f.days.map((d) => d.min)), Math.max(...f.days.map((d) => d.max))];
     const pos = (v) => Math.round(((v - lo) / (hi - lo || 1)) * 100);
-    const days = f.days.map((d, i) => `<span title="${esc(sky(d.code)[1])}"><small>${i ? esc(new Date(`${d.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'short' })) : 'Сегодня'}</small><i>${sky(d.code)[0]}</i><small class="lo">${deg(d.min)}</small><u><s style="left:${pos(d.min)}%;right:${100 - pos(d.max)}%"></s></u><b>${deg(d.max)}</b></span>`).join('');
+    const days = f.days.map((d, i) => `<span title="${esc(sky(d.code)[1])}"><small>${i ? esc(new Date(`${d.date}T12:00`).toLocaleDateString('ru-RU', { weekday: 'short' })) : 'Сегодня'}</small><i>${sky(d.code, true, p)[0]}</i><small class="lo">${deg(d.min)}</small><u><s style="left:${pos(d.min)}%;right:${100 - pos(d.max)}%"></s></u><b>${deg(d.max)}</b></span>`).join('');
     const today = f.days[0];
     // Небо на карточке: ночь, ясно, пасмурно, дождь, снег.
     body.dataset.sky = !f.is_day ? 'night' : f.code <= 2 ? 'clear' : [71, 73, 75, 77, 85, 86].includes(f.code) ? 'snow' : f.code >= 51 ? 'rain' : 'cloud';
@@ -283,15 +324,17 @@ function createWidgets(ax) {
     weather: {
       name: 'Погода', group: 'Под рукой', icon: 'weather', hue: '#2f8fe8', note: 'Прогноз на 4 дня для вашего города', card: true,
       views: [['', 'Прогноз', 'm'], ['now', 'Сейчас', 's'], ['days', 'Дни списком', 'l'], ['big', 'Подробная', 'l'], ['line', 'Строкой', 'p'], ['mini', 'Только градусы', 'p']],
+      pics: () => [['', 'Цветные'], ['soft', 'Мягкие'], ['vol', 'Объёмные'], ['pastel', 'Пастельные'], ['mono', 'Одним цветом'], ['line', 'Контуром'], ['emoji', 'Эмодзи']],
+      pic: (p) => wx('part', p) + wx('rain', p),
       opts: [{ k: 'city', type: 'text', label: 'Город', ph: 'Например, Киев', max: 80, note: 'Название города уходит в сервис прогнозов Open-Meteo' }],
       make(body, item, preview) {
         body.classList.add('w-card', 'w-weather');
-        if (preview) { paintWeather(body, lastForecast || DEMO_WEATHER); return {}; }
+        if (preview) { paintWeather(body, lastForecast || DEMO_WEATHER, item.o.p); return {}; }
         const city = String(item.o.city || '').trim();
         let at = 0;
-        const hint = (text) => { body.innerHTML = `<div class="w-hint"><span>${wx('part')}</span><p>${text}</p></div>`; };
+        const hint = (text) => { body.innerHTML = `<div class="w-hint"><span>${wx('part', item.o.p)}</span><p>${text}</p></div>`; };
         if (!city) {
-          body.innerHTML = `<div class="w-hint"><span>${wx('part')}</span><p>Погода в каком городе?</p></div><input type="text" maxlength="80" placeholder="Например, Киев" aria-label="Город" spellcheck="false" autocomplete="off">`;
+          body.innerHTML = `<div class="w-hint"><span>${wx('part', item.o.p)}</span><p>Погода в каком городе?</p></div><input type="text" maxlength="80" placeholder="Например, Киев" aria-label="Город" spellcheck="false" autocomplete="off">`;
           body.querySelector('input').addEventListener('keydown', (e) => {
             const v = e.target.value.trim();
             if (e.key === 'Enter' && !e.isComposing && v && setData(item, { city: v })) rebuild(item.id);
@@ -319,7 +362,7 @@ function createWidgets(ax) {
               soon();
               return;
             }
-            paintWeather(body, f);
+            paintWeather(body, f, item.o.p);
             body.querySelector('.w-src')?.addEventListener('click', () => ax.send({ cmd: 'new_tab', input: 'https://open-meteo.com/' }));
             soon();
           },
@@ -502,7 +545,8 @@ function createWidgets(ax) {
     const known = (list, x) => (x && list?.some(([id]) => id === x) ? x : '');
     item.o.v = known(def.views, item.o.v);
     const skin = def.card ? known(SKINS, item.o.s) : '';
-    body.className = `nw-b${item.o.v ? ` v-${item.o.v}` : ''}${skin ? ` s-${skin}` : ''}${def.card ? ` z-${def.views.find(([id]) => id === item.o.v)[2] || 's'}` : ''}`;
+    const pic = def.pics ? known(def.pics(item.o.v || ''), item.o.p) : '';
+    body.className = `nw-b${item.o.v ? ` v-${item.o.v}` : ''}${pic ? ` p-${pic}` : ''}${skin ? ` s-${skin}` : ''}${def.card ? ` z-${def.views.find(([id]) => id === item.o.v)[2] || 's'}` : ''}`;
     const c = COLOR.test(item.o.ac) ? item.o.ac : '';
     for (const [k, x] of [['--acc', c], ['--acc-fg', c && ax.fgFor(c)]]) if (x) body.style.setProperty(k, x); else body.style.removeProperty(k);
     body.classList.toggle('tinted', !!c);
@@ -1047,11 +1091,13 @@ function createWidgets(ax) {
       return `<label class="ntp-f"><span>${o.label}</span><input ${type} data-k="${o.k}" value="${esc(v ?? o.d ?? '')}">${note}</label>`;
     };
     pop.innerHTML = `<b>${def.name}</b>${(def.opts || []).map(field).join('')}`
+      + (def.pics ? `<div class="nte-pics"></div>` : '')
       + `<h5>Вид</h5><div class="nte-views">${def.views.map(([id, name]) => `<button class="nte-v${(item.o.v || '') === id ? ' on' : ''}" data-view="${id}" aria-pressed="${(item.o.v || '') === id}"><span class="nte-pv" inert></span><em>${name}</em></button>`).join('')}</div>`
       + (def.card ? `${field({ k: 's', type: 'seg', label: 'Подложка', of: SKINS })}<button class="btn nte-all" data-all>Такую подложку всем виджетам</button>` : '')
       + `<div class="ntp-f"><span>Цвет</span><span class="nte-cols"><button data-col="" class="auto${item.o.ac ? '' : ' on'}" title="Как в теме" aria-label="Как в теме"></button>${COLORS.map((c) => `<button data-col="${c}" class="${item.o.ac === c ? 'on' : ''}" style="--sw:${c}" title="${c}" aria-label="Цвет ${c}"></button>`).join('')}<label class="own${item.o.ac && !COLORS.includes(item.o.ac) ? ' on' : ''}" title="Свой цвет"><input type="color" data-own value="${COLOR.test(item.o.ac) ? item.o.ac : '#8b9cff'}" aria-label="Свой цвет"></label></span></div>`;
     pop.classList.add('on');
     pop.scrollTop = 0;
+    drawPics();
     drawViews();
     placePop();
     pop.querySelector('input:not([type=checkbox],[type=color])')?.focus({ preventScroll: true });
@@ -1064,6 +1110,18 @@ function createWidgets(ax) {
     const left = right + w < p.width - 8 ? right : r.left - p.left - 12 - w >= 8 ? r.left - p.left - 12 - w : clamp(r.left - p.left + r.width / 2 - w / 2, 8, Math.max(8, p.width - w - 8));
     const top = left === right || left < r.left - p.left - w ? r.top - p.top : r.bottom - p.top + 10;
     Object.assign(pop.style, { left: `${Math.round(left)}px`, top: `${Math.round(clamp(top, 8, Math.max(8, p.height - h - 80)))}px` });
+  }
+  // Рисунки на выбор: у кубика и монеты наборы разные, поэтому зависят от вида.
+  function drawPics() {
+    const { item } = popFor;
+    const def = TYPES[item.t];
+    const box = pop.querySelector('.nte-pics');
+    if (!box) return;
+    const v = item.o.v || '';
+    const list = def.pics(v);
+    const on = list.some(([id]) => id === item.o.p) ? item.o.p : '';
+    box.innerHTML = list.length ? `<h5>Рисунок</h5><div>${list.map(([id, name]) => `<button data-pic="${id}" class="${id === on ? 'on' : ''}" aria-pressed="${id === on}"><span class="p-${id || 'first'}" inert>${def.pic(id, v)}</span><em>${name}</em></button>`).join('')}</div>` : '';
+    def.painted?.(box);
   }
   // Миниатюры видов: тот же виджет с тем же содержимым, уменьшенный до карточки.
   function drawViews() {
@@ -1139,10 +1197,11 @@ function createWidgets(ax) {
       changed();
       return;
     }
-    const b = e.target.closest('.seg button,[data-view],[data-col]');
+    const b = e.target.closest('.seg button,[data-view],[data-col],[data-pic]');
     if (!b) return;
     for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
-    if (b.dataset.view != null) setOpt('v', b.dataset.view);
+    if (b.dataset.view != null) { setOpt('v', b.dataset.view); if (popFor) drawPics(); }
+    else if (b.dataset.pic != null) setOpt('p', b.dataset.pic);
     else if (b.dataset.col != null) setOpt('ac', b.dataset.col);
     else setOpt(b.parentElement.dataset.k, b.dataset.v);
     // Подложка и цвет меняются и на миниатюрах.

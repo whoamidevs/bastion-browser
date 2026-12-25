@@ -100,8 +100,26 @@ function moreWidgets(k) {
     moons.set(key, cv);
     return cv;
   }
-  const moonTag = (a, n) => `<canvas class="w-moon" width="${n}" height="${n}" data-a="${a.toFixed(3)}" aria-hidden="true"></canvas>`;
-  const moonPaint = (box) => moonReady().then((im) => box.querySelectorAll('.w-moon').forEach((c) => c.getContext('2d').drawImage(moonDraw(im, +c.dataset.a, c.width), 0, 0))).catch(() => { moonMap = null; });
+  // Рисунки Луны на выбор: заливка светлой стороны, цвет тёмной, пятна.
+  const MOON = { '': ['url(#wg-mn)', '#2a2f45'], flat: ['#f1ead6', '#2b3044', 1], glow: ['#fff', '#fff2'], grey: ['url(#wg-mgrey)', '#33363f', 2], gold: ['url(#wg-mgold)', '#3a2a12'], blue: ['url(#wg-mblue)', '#16264a'], pink: ['url(#wg-mpink)', '#3a1a3c'] };
+  const SPOTS = [[-14, -12, 9], [15, 6, 6], [-6, 20, 7], [18, -20, 4], [-27, 9, 4], [5, -30, 3.4]];
+  function moonHtml(a, p, n) {
+    if (p === 'photo') return `<canvas class="w-moon" width="${n}" height="${n}" data-a="${a.toFixed(3)}" aria-hidden="true"></canvas>`;
+    const svg = (inner) => `<svg class="w-moon" viewBox="-50 -50 100 100" aria-hidden="true">${inner}</svg>`;
+    if (p === 'emoji') return svg(`<text text-anchor="middle" y="29" font-size="80">${['🌑', '🌒', '🌓', '🌔', '🌕', '🌖', '🌗', '🌘'][Math.round(a * 8) % 8]}</text>`);
+    // Половина диска и половина эллипса — граница тени. at + 0.5 даёт тёмную часть.
+    const part = (at) => {
+      const c = Math.cos(at * 2 * Math.PI);
+      const right = at % 1 < 0.5;
+      const rx = Math.round(Math.abs(c) * 450) / 10;
+      return `M0 -45A45 45 0 0 ${right ? 1 : 0} 0 45A${rx} 45 0 0 ${(c > 0) === right ? 0 : 1} 0 -45Z`;
+    };
+    if (p === 'line') return svg(`<circle r="45" fill="none" stroke="currentColor" stroke-width="3.5"/><path d="${part(a)}" fill="currentColor"/>`);
+    const [light, dark, spots] = MOON[p] || MOON[''];
+    const dots = !spots ? '' : spots === 1 ? `<g opacity=".09">${SPOTS.slice(0, 4).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>` : SPOTS.map(([x, y, r]) => `<circle cx="${x + 0.7}" cy="${y + 1}" r="${r}" fill="#fff" opacity=".55"/><circle cx="${x}" cy="${y}" r="${r}" fill="#a3a8b5"/>`).join('');
+    return svg(p === 'glow' ? `<circle r="45" fill="${dark}"/><path d="${part(a)}" fill="${light}"/>` : `<circle r="45" fill="${light}"/>${dots}<path d="${part(a + 0.5)}" fill="${dark}"/>`);
+  }
+  const moonPaint = (box) => box.querySelector('canvas.w-moon') && moonReady().then((im) => box.querySelectorAll('canvas.w-moon').forEach((c) => c.getContext('2d').drawImage(moonDraw(im, +c.dataset.a, c.width), 0, 0))).catch(() => { moonMap = null; });
 
   const watches = new Map();
   const clockText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`);
@@ -300,6 +318,9 @@ function moreWidgets(k) {
     moon: {
       name: 'Луна', icon: 'moon', hue: '#3a3f73', note: 'Какая сегодня фаза', card: true, group: 'Время',
       views: [['', 'Карточка', 's'], ['week', 'На неделю', 'm'], ['big', 'Крупная', 'l'], ['line', 'Строкой', 'p']],
+      pics: () => [['', 'Гладкая'], ['flat', 'Простая'], ['grey', 'Кратеры'], ['glow', 'Белая'], ['gold', 'Золотая'], ['blue', 'Голубая'], ['pink', 'Розовая'], ['line', 'Контуром'], ['emoji', 'Эмодзи'], ['photo', 'Настоящая']],
+      pic: (p) => moonHtml(0.36, p, 96),
+      painted: moonPaint,
       make(body, item) {
         body.classList.add('w-card', 'w-lun');
         let shown = '';
@@ -312,9 +333,10 @@ function moreWidgets(k) {
             const date = new Date(+now + left * 864e5);
             const today = dayKey(date) === dayKey(now) || dayKey(new Date(+date - MONTH * 864e5)) === dayKey(now);
             const full = today ? 'сегодня ночью' : `${name === 'Полнолуние' && left > 3 ? 'следующее' : 'полнолуние'} ${date.toLocaleDateString('ru-RU', { day: 'numeric', month: item.o.v === 'big' ? 'long' : 'short' })}`;
+            const { p } = item.o;
             const html = item.o.v === 'week'
-              ? Array.from({ length: 7 }, (_, i) => { const d = new Date(+now + i * 864e5); return `<span><small>${i ? d.toLocaleDateString('ru-RU', { weekday: 'short' }) : 'сегодня'}</small>${moonTag(moonAge(d), 96)}</span>`; }).join('')
-              : `${moonTag(a, { big: 460, line: 96 }[item.o.v] || 220)}<span><b>${name}</b><small>${full}</small>${item.o.v === 'big' ? `<small>освещена на ${lit}%</small>` : ''}</span>`;
+              ? Array.from({ length: 7 }, (_, i) => { const d = new Date(+now + i * 864e5); return `<span><small>${i ? d.toLocaleDateString('ru-RU', { weekday: 'short' }) : 'сегодня'}</small>${moonHtml(moonAge(d), p, 96)}</span>`; }).join('')
+              : `${moonHtml(a, p, { big: 460, line: 96 }[item.o.v] || 220)}<span><b>${name}</b><small>${full}</small>${item.o.v === 'big' ? `<small>освещена на ${lit}%</small>` : ''}</span>`;
             if (html === shown) return;
             shown = html;
             body.innerHTML = html;
@@ -352,6 +374,8 @@ function moreWidgets(k) {
     luck: {
       name: 'Случай решит', icon: 'dice', hue: '#30b350', note: 'Кубик, монета, число, да или нет', card: true, group: 'Украшения',
       views: [['', 'Кубик'], ['two', 'Два кубика'], ['coin', 'Монета'], ['num', 'Число'], ['yes', 'Да или нет']],
+      pics: (v) => (v === 'coin' ? [['', 'Золотая'], ['vol', 'Чеканная'], ['blue', 'Серебряная'], ['red', 'Медная'], ['dark', 'Чёрная'], ['line', 'Контуром']] : v === 'num' || v === 'yes' ? [] : [['', 'Белый'], ['vol', 'Объёмный'], ['dark', 'Чёрный'], ['red', 'Красный'], ['blue', 'Синий'], ['gold', 'Золотой'], ['line', 'Контуром']]),
+      pic: (p, v) => (v === 'coin' ? '<b class="w-coin"></b>' : die(5)),
       opts: [{ k: 'max', type: 'num', label: 'Число: от 1 до', min: 2, max: 1000000, d: 100 }],
       make(body, item) {
         body.classList.add('w-card', 'w-luck');
@@ -374,6 +398,8 @@ function moreWidgets(k) {
     breath: {
       name: 'Дыхание', icon: 'wind', hue: '#2cc4b8', note: 'Минутка, чтобы выдохнуть', card: true, group: 'Украшения',
       views: [['', 'Цветок'], ['round', 'Круг'], ['square', 'Квадрат']],
+      pics: () => [['', 'Мягкий'], ['vol', 'Объёмный'], ['aurora', 'Сияние'], ['sunset', 'Закат'], ['rings', 'Контуром'], ['solid', 'Ровный']],
+      pic: (p, v) => `<span class="w-breath${v ? ` v-${v}` : ''}"><i>${!v ? '<u></u>'.repeat(6) : '<u></u>'}</i></span>`,
       opts: [{ k: 'r', type: 'seg', label: 'Ритм', of: [['', '4 и 6'], ['box', '4-4-4-4'], ['deep', '4-7-8']] }],
       make(body, item) {
         body.classList.add('w-card', 'w-breath');
