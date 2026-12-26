@@ -59,7 +59,7 @@ jobs:
           {
             awk -v head="## ${TAG#v} — " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' ../CHANGELOG.md
             echo
-            echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. \`Bastion-windows-x64.exe\` нужен для обновления с версии 0.8.3 и старше."
+            echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. Он же обновляет любую прежнюю версию. \`Bastion-windows-x64.exe\` нужен для обновления с версии 0.8.3 и старше."
             echo
             echo "Установщик пока без цифровой подписи, поэтому SmartScreen может предупредить о неизвестном издателе. Сборку проверил Microsoft Defender, сверить файл можно по \`SHA256SUMS.txt\`."
           } > ../notes.md
