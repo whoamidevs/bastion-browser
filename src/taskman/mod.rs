@@ -52,6 +52,10 @@ pub enum Part {
     /// Процессы страниц без вкладки: запасной, фоновые скрипты сайтов. На Linux — все
     /// процессы страниц (чей из них чей, WebKitGTK не говорит).
     Pages,
+    /// Сеть Tor: `tor` и его мосты.
+    Tor,
+    /// WARP: клиент `usque` и обход DPI.
+    Warp,
     /// Прочие потомки Bastion (например, сборщик отчётов о вылетах).
     Other,
 }
@@ -284,7 +288,11 @@ fn by_name(name: &str) -> Part {
     } else if name.starts_with("WebKitGPU") {
         Part::Gpu
     } else {
-        Part::Other
+        match name.trim_end_matches(".exe") {
+            "tor" | "lyrebird" => Part::Tor,
+            "usque" | "ciadpi" => Part::Warp,
+            _ => Part::Other,
+        }
     }
 }
 
@@ -409,6 +417,9 @@ mod tests {
             p(2, 1, 300, 0, "WebKitWebProces"),
             p(3, 1, 200, 0, "WebKitWebProces"),
             p(4, 1, 40, 0, "WebKitNetworkPr"),
+            p(5, 1, 30, 0, "tor"),
+            p(6, 5, 10, 0, "lyrebird"),
+            p(7, 1, 20, 0, "usque.exe"),
         ];
         let view = Sampler::default().measure(&tree, &[], &HashMap::new(), Instant::now());
         assert!(!view.per_tab && view.tabs.is_empty());
@@ -419,6 +430,8 @@ mod tests {
         );
         assert_eq!(part(Part::Utility).map(|u| u.memory), Some(40 * MB));
         assert_eq!(part(Part::App).map(|u| u.memory), Some(90 * MB));
-        assert_eq!(view.total.memory, 630 * MB);
+        assert_eq!(part(Part::Tor).map(|u| u.memory), Some(40 * MB));
+        assert_eq!(part(Part::Warp).map(|u| u.memory), Some(20 * MB));
+        assert_eq!(view.total.memory, 690 * MB);
     }
 }

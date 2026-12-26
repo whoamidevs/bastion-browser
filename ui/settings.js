@@ -143,7 +143,7 @@ function createPanels(ax) {
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
     { id: 'translate', icon: 'translate', title: 'Перевод', desc: 'Страницы на других языках — в пару кликов.' },
     { id: 'webapps', icon: 'sideApps', title: 'Мини-приложения', desc: 'Telegram, музыка или любой сайт рядом со страницей.' },
-    { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
+    { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Сколько берёт каждая функция и когда вкладки засыпают.' },
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
     { id: 'proxy', icon: 'net', title: 'Tor, WARP и прокси', desc: 'Вкладки и панель ИИ — через сеть Tor, Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
@@ -175,6 +175,8 @@ function createPanels(ax) {
   let section = 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
   const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
+  // Сколько памяти берёт каждая функция: подписи в строках и список в «Памяти» (ui/memcost.js).
+  const mem = createMemCost(ax, { sheet, jump: (el) => helper.showRow(el, show) });
   // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
   function helperPanel(box, opt) {
     if (!built) build();
@@ -438,7 +440,8 @@ function createPanels(ax) {
         <div class="card">
           ${row('Диспетчер задач', 'Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё', '<button class="btn" data-act="tasks">Открыть · Shift+Esc</button>', 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
         </div>
-        <div class="card">
+        ${mem.sectionHtml()}
+        <h4>Сон вкладок</h4><div class="card">
           ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
@@ -558,6 +561,7 @@ function createPanels(ax) {
     if (s.id === 'look') syncLook(sheet);
     if (s.id === 'proxy') syncProxy(sheet);
     if (s.id === 'helper') helper.opened();
+    mem.watch();
   }
 
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
@@ -635,6 +639,7 @@ function createPanels(ax) {
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
       ax.webApps.syncSheet();
+      mem.sync();
       helper.mirror();
     }
   }
@@ -1986,6 +1991,7 @@ function createPanels(ax) {
     if (sheet.classList.contains('on')) return;
     sheet.classList.add('on');
     $('#setBtn').classList.add('on');
+    mem.watch();
     fillScenes();
     requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
   }
@@ -2275,5 +2281,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

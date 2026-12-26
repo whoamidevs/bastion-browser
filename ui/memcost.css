@@ -1,0 +1,25 @@
+/* Сколько памяти берёт функция: подпись под строкой настройки и список в «Памяти» (memcost.js). */
+.mc{display:inline-flex;align-items:center;gap:3px;margin-top:3px;font-size:11.5px;line-height:1.4;color:var(--t3);font-variant-numeric:tabular-nums}
+.mc::after{content:attr(data-t);margin-left:4px}
+.mc i{flex:none;width:4px;height:9px;border-radius:2px;background:color-mix(in oklab,var(--t3) 28%,transparent)}
+.mc,.mc-v{--mc:#4fb477}
+.mc[data-lv="2"],.mc-v[data-lv="2"]{--mc:#e0a030}
+.mc[data-lv="3"],.mc-v[data-lv="3"]{--mc:#e5604d}
+.mc:not([data-lv="0"]) i:first-child,.mc:is([data-lv="2"],[data-lv="3"]) i:nth-child(2),.mc[data-lv="3"] i:nth-child(3){background:var(--mc)}
+.mc:is([data-lv="2"],[data-lv="3"])::after{color:var(--t2)}
+.mc-off .mc{display:none}
+
+.mc-list{padding:4px}
+.mc-row{display:grid;grid-template-columns:minmax(0,1fr) auto 128px;align-items:center;gap:16px;width:100%;min-height:52px;padding:7px 12px;border-radius:calc(var(--r)*.75);text-align:left;color:var(--t2);transition:background-color var(--d1)}
+.mc-row:hover{background:var(--s2)}
+.mc-row:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.mc-n{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mc-n b{font-weight:500;color:var(--t1)}
+.mc-n small{color:var(--t3);font-size:12px;line-height:1.35}
+.mc-s{color:var(--t3);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mc-row.on .mc-s{color:var(--acc)}
+.mc-v{display:flex;flex-direction:column;gap:5px}
+.mc-v b{font-weight:500;color:var(--t1);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mc-v>i{display:block;height:4px;border-radius:99px;background:color-mix(in oklab,var(--t3) 22%,transparent);overflow:hidden}
+.mc-v>i>i{display:block;height:100%;border-radius:99px;background:var(--mc)}
+@media (max-width:720px){.mc-row{grid-template-columns:minmax(0,1fr) 104px;gap:10px}.mc-s{display:none}}

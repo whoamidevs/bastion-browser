@@ -993,7 +993,7 @@ function createHelper(ax, h) {
   }
 
   return {
-    sectionHtml, bind, mount, fits, mirror, think, quick,
+    sectionHtml, bind, mount, fits, mirror, think, quick, showRow,
     ask: (t) => inSheet?.ask(t),
     // Ответ Rust на вопрос к ИИ (`agent_reply`).
     agentReply: (m) => agent?.reply(m),

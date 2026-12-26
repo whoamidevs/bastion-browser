@@ -48,6 +48,8 @@ function createTasks(ax) {
     ai: { ic: 'sparkles', name: 'Панель ИИ', note: 'Google AI Mode' },
     web_apps: { ic: 'sideApps', name: 'Мини-приложения', note: 'Сайты в панели рядом со страницей: открытый и те, что ещё не уснули' },
     pages: { ic: 'file', name: 'Фоновые процессы страниц', note: 'Запасной процесс и фоновые скрипты сайтов', linux: ['Страницы сайтов', 'Все открытые вкладки вместе: какая сколько, WebKitGTK не говорит'] },
+    tor: { ic: 'net', name: 'Tor', note: 'Сеть Tor и мосты' },
+    warp: { ic: 'net', name: 'WARP', note: 'Клиент Cloudflare WARP' },
     other: { ic: 'cpu', name: 'Прочее', note: 'Служебные процессы движка' },
   };
   const SORTS = { mem: 'Память', cpu: 'Процессор', order: 'Как на панели' };

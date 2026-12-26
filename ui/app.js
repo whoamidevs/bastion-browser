@@ -86,6 +86,8 @@
     colTab: '', colOmni: '', colText: '', colIcons: '',
     // Быстрый поиск по Ctrl+Shift+A и история в нём.
     quickSearch: true, quickHistory: true,
+    // Подписи «сколько памяти» у настроек (ui/memcost.js).
+    memCost: true,
     // Панель (ui/barkit.js): что на ней и в каком порядке; null — как всегда. barOrder и
     // actsOrder — прежний порядок групп: из него собирается панель, пока свою не настроили.
     bar: null, barHide: [], sideOmniLow: false,
@@ -2713,7 +2715,7 @@
     front(m) { Live.front(m); },
     weather(m) { newtab.onWeather(m); },
     history(m) { hist.onPage(m); },
-    tasks(m) { tk.onData(m); tmem.onData(m); },
+    tasks(m) { tk.onData(m); tmem.onData(m); panels.onTasks(m); },
     quick(m) { qs.onResults(m); },
     history_count(m) { hist.onCount(m); },
     bookmarks(m) { bm.onList(m); },
