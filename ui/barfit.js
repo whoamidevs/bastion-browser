@@ -1,20 +1,21 @@
 'use strict';
-// Кнопки справа на панели (#acts) в узком окне. Место в ряду делится так: кнопки окна
-// и «Назад, Вперёд, Обновить» — всегда целиком; вкладки ужимаются до TABS_MIN, адресная
-// строка — до своих значков и FIELD_MIN под адрес; остальное — кнопкам справа. Что в это
+// Кнопки на панели (ряды #nav, #mid и #acts, см. ui/barkit.js) в узком окне. Место в ряду делится так: кнопки окна
+// — всегда целиком; вкладки ужимаются до TABS_MIN, адресная
+// строка — до своих значков и FIELD_MIN под адрес; остальное — кнопкам. Что в это
 // место не влезло, уходит в меню «»» в конце панели, как у панели закладок: сначала
-// плашки («Что нового», «Обновить», «Вам ответили»…), потом значки расширений, потом
-// остальные кнопки — справа налево, то есть в порядке «Раскладка → Кнопки справа».
+// промежутки (их просто нет), потом плашки («Что нового», «Обновить», «Вам ответили»…),
+// значки расширений, остальные кнопки справа налево и последними — «Назад, Вперёд, Обновить».
 // Значков расширений на панели не больше, чем влезает в EXT_MAX (и в четверть окна),
 // остальные — тоже в «»». Вкладки сбоку: кнопкам — вся ширина боковой панели.
 //
-// Свёрнутая кнопка (.fold) остаётся в панели — невидимой, на месте «»»: окошки, которые
+// Свёрнутая кнопка (.fold) остаётся в своём ряду — невидимой, на месте «»»: окошки, которые
 // открываются у своей кнопки (загрузки, WARP, обновление, расширение), встают у «»», а
 // пункт меню просто нажимает её (click()). Кнопки окна от этого никогда не уезжают за
 // край и не перекрываются.
 function createBarFit(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   const acts = $('#acts');
+  const RUNS = [$('#nav'), $('#mid'), acts];
   const more = $('#moreBtn');
   const omni = $('#omni');
   const TABS_MIN = 120;
@@ -28,19 +29,22 @@ function createBarFit(ax) {
   menu.setAttribute('aria-label', 'Ещё кнопки панели');
   document.getElementById('app').append(menu);
 
-  const shown = (el) => !el.hidden && getComputedStyle(el).display !== 'none';
-  // Что стоит в #acts, по порядку; значки расширений — каждый сам по себе.
+  // Спрятанная (hidden) кнопка в правке панели видна (ui/barkit.css), поэтому — по display.
+  const shown = (el) => getComputedStyle(el).display !== 'none';
+  // Что стоит в рядах, по порядку; значки расширений — каждый сам по себе. Убранные с панели
+  // (.gone) места не занимают. Сбоку в «»» уходят только кнопки внизу панели.
+  const runsNow = () => RUNS.filter((r) => r.parentElement === acts.parentElement && shown(r));
   function items() {
     const out = [];
-    for (const el of acts.children) {
-      if (el === more || !shown(el)) continue;
+    for (const el of runsNow().flatMap((r) => Array.from(r.children))) {
+      if (el === more || el.classList.contains('gone') || !shown(el)) continue;
       if (el.id === 'extensionActions') out.push(...Array.from(el.children).filter(shown));
       else out.push(el);
     }
     return out;
   }
-  // 0 — плашки, 1 — значки расширений, 2 — остальные кнопки.
-  const tier = (el) => (el.classList.contains('upd') ? 0 : el.classList.contains('extension-action') ? 1 : 2);
+  // -1 — промежутки, 0 — плашки, 1 — значки расширений, 2 — остальные кнопки, 3 — навигация.
+  const tier = (el) => (el.matches('.bk-sp,.bk-ln') ? -1 : el.classList.contains('upd') ? 0 : el.classList.contains('extension-action') ? 1 : el.dataset.act ? 3 : 2);
   // Минимум адресной строки: её значки (щит, звезда, двойной поиск…) и FIELD_MIN под адрес,
   // но не больше её обычной ширины: в одну строку с вкладками она шире не становится
   // (flex-grow 0). В фокусе строка раздаётся — берём ширину без фокуса.
@@ -77,7 +81,7 @@ function createBarFit(ax) {
     let mins = 0;
     const has = { tabs: false, omni: 0 };
     for (const c of kids) {
-      if (c === acts) continue;
+      if (RUNS.includes(c)) { const p = getComputedStyle(c); fixed += (parseFloat(p.paddingLeft) || 0) + (parseFloat(p.paddingRight) || 0); continue; }
       if (c.id === 'tabs') { has.tabs = true; mins += TABS_MIN; } else if (c === omni) { has.omni = omniMin(); mins += has.omni; } else fixed += c.offsetWidth;
     }
     return { free: inner - fixed - mins, inner, fixed, ...has };
@@ -96,13 +100,14 @@ function createBarFit(ax) {
     const list = items();
     const gap = parseFloat(getComputedStyle(acts).columnGap) || 0;
     const w = new Map(list.map((el) => [el, outer(el)]));
-    const moreW = more.offsetWidth || 28;
+    const moreW = more.offsetWidth || list.find((el) => tier(el) === 2)?.offsetWidth || 28;
     const fold = new Set();
+    const real = () => [...fold].some((el) => tier(el) >= 0);
     const width = () => {
       let sum = 0;
-      let n = 0;
+      let n = 1 - runsNow().length;
       for (const el of list) if (!fold.has(el)) { sum += w.get(el); n++; }
-      if (fold.size) { sum += moreW; n++; }
+      if (real()) { sum += moreW; n++; }
       return sum + gap * Math.max(0, n - 1);
     };
     // Значки расширений: сколько влезает в свою полосу.
@@ -111,18 +116,22 @@ function createBarFit(ax) {
     const cap = Math.min(EXT_MAX, innerWidth / 4);
     for (let i = exts.length - 1; i >= 0 && extW > cap + 0.5; i--) { fold.add(exts[i]); extW -= w.get(exts[i]) + gap; }
     const r = room();
-    const order = [0, 1, 2].flatMap((t) => list.filter((el) => tier(el) === t).reverse());
+    const order = [-1, 0, 1, 2, 3].flatMap((t) => list.filter((el) => tier(el) === t).reverse());
     for (const el of order) {
       if (width() <= r.free + 0.5) break;
       fold.add(el);
     }
     for (const el of list) el.classList.toggle('fold', fold.has(el));
-    more.hidden = !fold.size;
-    folded = list.filter((el) => fold.has(el));
-    if (fold.size) {
-      // Свёрнутые стоят на месте «»» (справа по его правому краю, по высоте — посередине ряда).
-      const right = acts.clientWidth - (more.offsetLeft + more.offsetWidth);
-      if (acts.style.getPropertyValue('--fold-r') !== `${right}px`) acts.style.setProperty('--fold-r', `${right}px`);
+    folded = list.filter((el) => fold.has(el) && tier(el) >= 0);
+    more.hidden = !folded.length;
+    for (const r of RUNS) r.classList.toggle('void', !(r === acts && folded.length) && !list.some((el) => r.contains(el) && !fold.has(el)));
+    // Свёрнутые и убранные кнопки стоят на месте «»», а без него — у правого края ряда.
+    const last = folded.length ? more : list.filter((el) => acts.contains(el) && !fold.has(el)).pop() || acts;
+    const host = acts.parentElement.getBoundingClientRect();
+    const at = last.getBoundingClientRect();
+    const pos = { '--fold-r': `${Math.round(host.right - at.right)}px`, '--fold-y': `${Math.round(at.top + at.height / 2 - host.top)}px` };
+    for (const [k, v] of Object.entries(pos)) if (acts.parentElement.style.getPropertyValue(k) !== v) acts.parentElement.style.setProperty(k, v);
+    if (folded.length) {
       more.classList.toggle('dot', folded.some((el) => tier(el) === 0));
       const title = `Ещё ${folded.length}`;
       if (more.title !== title) more.title = title;
@@ -144,9 +153,9 @@ function createBarFit(ax) {
   // Кнопка, плашка или значок появились, пропали или сменили надпись — посчитать заново
   // до отрисовки (наблюдатель срабатывает раньше кадра): кнопки окна не дёргаются.
   const watch = new MutationObserver(fit);
-  watch.observe(acts, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'disabled', 'aria-pressed', 'title'] });
+  for (const r of RUNS) watch.observe(r, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'class', 'disabled', 'aria-pressed', 'title'] });
   // Классы окна: без «Назад/Вперёд», без кнопки ИИ и т. п.
-  watch.observe(document.getElementById('app'), { attributes: true, attributeFilter: ['class', 'data-layout', 'data-bar'] });
+  watch.observe(document.getElementById('app'), { attributes: true, attributeFilter: ['class', 'data-layout', 'data-bar', 'data-bk-size', 'data-bk-btns', 'data-bk-win', 'data-bk-hide', 'data-bk-ow'] });
   // Значки в адресной строке: от них зависит её минимум.
   watch.observe(omni, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
   addEventListener('resize', fit);

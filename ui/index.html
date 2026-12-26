@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
 <link rel="stylesheet" href="webapps.css">
+<link rel="stylesheet" href="barkit.css">
 <style id="userCss"></style>
 </head>
 <body>
@@ -157,6 +158,8 @@
     <button class="ib" data-act="forward" title="Вперёд (Alt+→)" data-i="fwd"></button>
     <button class="ib" data-act="reload" title="Обновить (F5)" data-i="reload"></button>
   </div>
+  <!-- Свои кнопки между вкладками и адресной строкой (ui/barkit.js) -->
+  <div class="nav" id="mid"></div>
   <div class="tabs" id="tabs" data-drag>
     <div class="tablist" id="tablist" role="tablist" data-drag></div>
     <button class="ib nt-btn" id="newTabBtn" title="Новая вкладка (Ctrl+T)"><span data-i="plus"></span><span class="nt-label">Новая вкладка</span></button>
@@ -253,6 +256,7 @@
 <script src="warp.js"></script>
 <script src="webapps.js"></script>
 <script src="barfit.js"></script>
+<script src="barkit.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

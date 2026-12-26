@@ -61,7 +61,8 @@ function createTabMenu(ax) {
   function barItems() {
     const down = ax.barDown();
     return [
-      { a: 'bar-move', ic: down ? 'up' : 'down', t: down ? 'Перенести панель наверх' : 'Перенести панель вниз' },
+      ...(ax.barSide() ? [] : [{ a: 'bar-move', ic: down ? 'up' : 'down', t: down ? 'Перенести панель наверх' : 'Перенести панель вниз' }]),
+      ...(ax.barTune ? [{ a: 'bar-tune', ic: 'sliders', t: 'Настроить панель…' }] : []),
       { a: 'bar-layout', ic: 'layout', t: 'Раскладка…' },
       { a: 'bar-tasks', ic: 'cpu', t: 'Диспетчер задач', k: 'Shift+Esc' },
       ...(spaces() ? [{ a: 'bar-space', ic: 'layers', t: 'Новое пространство' }] : []),
