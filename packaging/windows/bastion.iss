@@ -6,6 +6,10 @@
 ; а обновления на месте работают как обычно. Ярлык в меню «Пуск» и регистрацию
 ; браузера делает и убирает сам Bastion: --install и --uninstall.
 ;
+; Обновляет любую прежнюю версию: поставленную установщиком, кнопкой «Установить»
+; или обновлённую на месте. Открытый Bastion закрывает сам, даже если он запущен
+; из другой папки (RegisterExtraCloseApplicationsResources). Проверка — upgrade.ps1.
+;
 ; Рядом кладёт Tor (src/net/tor.rs): перед сборкой его скачивает packaging\tor\fetch.ps1.
 
 #define Bundle "..\..\target\tor-bundle"
@@ -15,6 +19,8 @@
 [Setup]
 ; Не менять: по AppId Windows узнаёт уже установленную копию.
 AppId={{6B0B7C6E-52A5-4B0E-9C0B-6E1B3E0C7A41}
+; Отдельный браузер «Bastion Tor»: был, пока Tor не вошёл в сам Bastion.
+#define TorEdition "{2D9A6F14-8C37-4E5B-A1D2-7F40C95B3E68}"
 AppName=Bastion
 AppVersion={#Version}
 AppVerName=Bastion {#Version}
@@ -32,7 +38,9 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-CloseApplications=yes
+; Сначала просит закрыться по-хорошему (вкладки сохраняются), не ответил — закрывает.
+CloseApplications=force
+RestartApplications=no
 LicenseFile=..\..\LICENSE
 SetupIconFile=..\..\assets\bastion.ico
 UninstallDisplayIcon={app}\bastion.exe
@@ -47,8 +55,14 @@ OutputBaseFilename=Bastion-Setup-x64
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+ru.RemoveTorEdition=Удалить отдельный браузер Bastion Tor: теперь Tor есть в самом Bastion
+en.RemoveTorEdition=Remove the separate Bastion Tor browser: Tor is now part of Bastion
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
+; Профиль Bastion Tor (история, закладки) остаётся на диске.
+Name: "removetor"; Description: "{cm:RemoveTorEdition}"; Check: HasTorEdition
 
 [Files]
 Source: "{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -112,4 +126,37 @@ begin
       Break;
     Sleep(500);
   end;
+end;
+
+{ Кто держит эти файлы открытыми, того установщик и закроет. instance.lock держит
+  открытый Bastion, откуда бы его ни запустили: иначе новая версия отдала бы
+  адреса старому окну и закрылась (src/instance.rs). }
+procedure RegisterExtraCloseApplicationsResources;
+begin
+  RegisterExtraCloseApplicationsResource(False, ExpandConstant('{localappdata}\Bastion\data\instance.lock'));
+  if WizardIsTaskSelected('removetor') then
+    RegisterExtraCloseApplicationsResource(False, ExpandConstant('{localappdata}\Bastion Tor\data\instance.lock'));
+end;
+
+function TorEditionUninstaller: String;
+begin
+  Result := '';
+  RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#TorEdition}_is1',
+    'UninstallString', Result);
+  Result := RemoveQuotes(Result);
+end;
+
+{ Обновление из самого браузера идёт молча: чужого согласия не спросить — не трогаем. }
+function HasTorEdition: Boolean;
+begin
+  Result := not Relaunch and FileExists(TorEditionUninstaller);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('removetor') then
+    if not Exec(TorEditionUninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code <> 0) then
+      Log(Format('Bastion Tor не удалился: %d', [Code]));
 end;
