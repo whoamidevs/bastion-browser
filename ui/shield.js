@@ -43,7 +43,8 @@ function createShield(ax) {
   // ---------- замеченное ----------
   const KINDS = {
     record: ['Запись действий', 'Мышь, щелчки, прокрутка и набранное'],
-    actions: ['Следит за мышью и клавишами', 'Скрипт слушает всю страницу'],
+    replay: ['Запись страницы', 'Скрипт следит за каждым изменением страницы: так записывают всё, что на ней происходит'],
+    actions: ['Следит за мышью и клавишами', 'Скрипт другого сайта слушает всю страницу'],
     canvas: ['Отпечаток картинки', 'Рисует невидимый текст и читает точки'],
     gpu: ['Модель видеокарты', ''],
     audio: ['Отпечаток звука', ''],
@@ -64,7 +65,7 @@ function createShield(ax) {
   const PRINT = ['canvas', 'gpu', 'audio', 'fonts'];
   const alarming = (t) => {
     const items = list(t).filter((i) => !i.hidden);
-    return items.some((i) => i.kind === 'record' || i.kind === 'canvas' || i.kind === 'audio')
+    return items.some((i) => i.kind === 'record' || i.kind === 'replay' || i.kind === 'canvas' || i.kind === 'audio')
       || new Set(items.filter((i) => PRINT.includes(i.kind)).map((i) => i.kind)).size > 1;
   };
   const enabled = () => ax.B.shield !== false;

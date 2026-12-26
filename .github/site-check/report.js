@@ -14,11 +14,11 @@ const bag = () => { const m = new Map(); m.put = (k, v) => { if (!m.has(k)) m.se
 const live = rows.filter((r) => r.watch.status > 0 && r.watch.status < 400 && (r.watch.text > 300 || r.watch.nodes > 200));
 console.log(`сайтов ${rows.length}, открылось ${live.length}; не открылись: ${rows.filter((r) => !live.includes(r)).map((r) => `${r.site}:${r.watch.status || r.watch.fail || '?'}`.slice(0, 40)).join(' ')}`);
 const noted = (v) => v.noted.flatMap(([, , m]) => m.k);
-const kinds = bag(); const actions = bag(); const records = bag();
+const kinds = bag(); const actions = bag(); const records = bag(); const replays = bag();
 const marks = bag(); const wrapped = bag(); const listeners = bag(); const missed = bag(); const extra = bag(); const facts = bag(); const fonts = bag();
 for (const r of live) {
   const seen = noted(r.watch);
-  for (const [kind, by] of seen) { kinds.put(kind, r.site); if (kind === 'actions') actions.put(by, r.site); if (kind === 'record') records.put(by, r.site); }
+  for (const [kind, by] of seen) { kinds.put(kind, r.site); if (kind === 'actions') actions.put(by, r.site); if (kind === 'record') records.put(by, r.site); if (kind === 'replay') replays.put(by, r.site); }
   for (const [u, m] of Object.entries(r.watch.marks)) for (const n of m) marks.put(`${n}  ${host(u)}`, r.site);
   const truth = {};
   const by = new Map();
@@ -38,7 +38,7 @@ for (const r of live) {
     if (!truth[t] && has(k)) extra.put(k, r.site);
   }
 }
-table('виды у щита', kinds); table('«следит за мышью» — кто', actions); table('программы записи у щита', records);
+table('виды у щита', kinds); table('«следит за мышью» — кто', actions); table('запись страницы у щита', replays); table('программы записи у щита', records);
 table('приметы записи в скриптах', marks); table('кто оборачивает addEventListener', wrapped); table('скрипты с мышью и клавишами', listeners);
 table('щит пропустил', missed); table('щит придумал', extra); table('все факты', facts); table('шрифты', fonts);
 const broke = bag();

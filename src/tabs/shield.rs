@@ -5,7 +5,8 @@
 //! - замечает, что спросили: часовой пояс, рисунок и звук для отпечатка, видеокарту,
 //!   шрифты, процессор, экран, языки, WebRTC, — и сайт скрипта, который спросил;
 //! - узнаёт известные программы записи действий ([`RECORDERS`]: Вебвизор, Hotjar,
-//!   Clarity…) и незнакомый скрипт, который слушает и мышь, и клавиатуру всей страницы;
+//!   Clarity…), незнакомую — по слежке за каждым изменением страницы, и чужой скрипт,
+//!   который слушает и мышь, и клавиатуру всей страницы;
 //! - отвечает подменёнными значениями, если так выбрано в настройках ([`Prefs`]).
 //!
 //! Сами программы записи не пускает в сеть блокировщик рекламы: их адреса — ещё один
@@ -19,7 +20,9 @@
 //! и [`clean`] пропускает лишь известные виды и похожее на имя сайта.
 //!
 //! Чего нет: в воркерах сайта значения настоящие (скрипты документа туда не попадают),
-//! а отпечаток шрифтов по размерам элементов скрипт не видит.
+//! а перебор шрифтов скрипт только замечает.
+//!
+//! Точность проверена на сотнях сайтов: `.github/site-check`.
 
 use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
 
@@ -89,8 +92,12 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
     ("Quantum Metric", &["quantummetric.com"]),
     ("Decibel", &["decibelinsight.net"]),
     ("Crazy Egg", &["crazyegg.com"]),
-    ("Glassbox", &["glassboxdigital.io", "glassboxcloud.com"]),
+    (
+        "Glassbox",
+        &["glassboxdigital.io", "glassboxcloud.com", "glassboxcdn.com"],
+    ),
     ("PostHog", &["posthog.com"]),
+    ("Heap", &["heapanalytics.com", "heap-api.com"]),
     ("Plerdy", &["plerdy.com"]),
     ("SessionStack", &["sessionstack.com"]),
     ("OpenReplay", &["openreplay.com"]),
@@ -293,8 +300,8 @@ pub struct Item {
 }
 
 const KINDS: &[&str] = &[
-    "record", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device", "battery",
-    "screen", "lang", "rtc", "voices", "media", "browser",
+    "record", "replay", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device",
+    "battery", "screen", "lang", "rtc", "voices", "media", "browser",
 ];
 
 #[derive(Default)]

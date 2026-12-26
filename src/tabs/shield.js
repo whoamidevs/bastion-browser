@@ -111,6 +111,25 @@
     return p.slice(-n).join('.');
   };
   const own = base(top);
+  // Свой ли это скрипт: того же сайта, с похожим именем (chase.com и chasecdn.com) или с
+  // адреса, откуда сайт грузит почти всё (github.githubassets.com). Счётчиков и рекламы с
+  // одного адреса — от силы пять-шесть.
+  const MANY = 8;
+  const alike = (a, b) => a.length > 3 && b.startsWith(a);
+  const isOwn = (host) => {
+    const b = base(host);
+    const name = b.split('.')[0];
+    for (const mine of [own, base(here.hostname)]) {
+      const short = mine.split('.')[0];
+      if (b === mine || alike(short, name) || alike(name, short)) return true;
+    }
+    if (C.recorders.some((r) => under(host, r[1]))) return false;
+    let n = 0;
+    try {
+      for (const e of performance.getEntriesByType('resource')) if (e.initiatorType === 'script' && base(new URL(e.name).hostname) === b && ++n >= MANY) return true;
+    } catch { /* адрес без сайта */ }
+    return false;
+  };
 
   // Число от имени сайта: на одном сайте подмена всегда та же, на разных — разная,
   // а после перезапуска Bastion — новая.
@@ -160,14 +179,16 @@
     if (n === undefined) {
       wraps.set(now, 0);
       depth = 0;
+      const outer = stack().length;
       try { apply(now, new EventTarget(), ['message', () => {}]); } catch { /* замена ждёт окно */ }
-      n = depth;
+      n = Math.max(0, depth - outer);
       depth = -1;
       wraps.set(now, n);
     }
     return n;
   };
-  // Мышь, клавиши и ещё что-то на всей странице от одного скрипта — это он следит.
+  // Мышь, клавиши и ещё что-то на всей странице от одного чужого скрипта — это он следит.
+  // Свои скрипты сайта слушают то же ради меню и горячих клавиш, о них молчим.
   const heard = new Map();
   let looked = 0;
   method(EventTarget.prototype, 'addEventListener', (native) => (self, a) => {
@@ -176,16 +197,36 @@
     if (group && (self == null || self === win || self === doc || self === doc.documentElement || self === doc.body)
       && (C.deaf || looked < 400)) {
       looked++;
-      const by = hostIn(stack()[wrapped(self)]);
-      const drop = C.deaf && group < 4 && base(by) !== own;
-      const all = (heard.get(by) || 0) | group;
-      heard.set(by, all);
-      if ((all & 3) === 3 && all > 3) push('actions', by, drop);
+      const url = (stack()[wrapped(self)] || '').replace(/[?#].*|(:\d+){1,2}$/g, '');
+      const by = hostIn(url);
+      const drop = C.deaf && group < 4 && !isOwn(by);
+      const before = heard.get(url) || 0;
+      const all = before | group;
+      heard.set(url, all);
+      // Что адрес «свой», видно, когда страница загрузилась.
+      const full = (v) => (v & 3) === 3 && v > 3;
+      if (full(all) && !full(before)) {
+        if (drop) push('actions', by, true);
+        else later(() => { if (!isOwn(by)) push('actions', by, false); }, 2500);
+      }
       if (drop) return undefined;
     }
     return apply(native, self, a);
   });
   ours = EventTarget.prototype.addEventListener;
+
+  // Незнакомая программа записи: следит за каждым изменением страницы и хочет знать, что
+  // было до него. Из 270 проверенных сайтов так делали только они (.github/site-check).
+  method(proto('MutationObserver'), 'observe', (native) => (self, a) => {
+    const [t, o] = a;
+    const r = apply(native, self, a);
+    if (o && o.characterDataOldValue && o.childList && o.subtree && o.attributes !== false && !o.attributeFilter
+      && (o.attributes || o.attributeOldValue) && (t === doc || t === doc.documentElement || t === doc.body)) {
+      const by = hostIn(stack()[0]);
+      if (!C.recorders.some((x) => under(by, x[1]))) push('replay', by, false);
+    }
+    return r;
+  });
 
   // ---------- «ушёл со вкладки» ----------
   if (C.stay) {

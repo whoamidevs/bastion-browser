@@ -29,7 +29,7 @@ run() { # имя, настройки защиты
   "$BIN" "$PAGE?$1" >"$OUT/$1.log" 2>&1 &
   local pid=$!
   for _ in $(seq 40); do grep -q "spy.html?$1" "$OUT/http.log" && break; sleep 0.5; done
-  sleep 6
+  sleep 7
   import -window root "$OUT/$1.png"
   kill "$pid" 2>/dev/null
   sleep 1
@@ -62,7 +62,7 @@ need(spoof["lang"].startswith("de-DE") and spoof["accept"].startswith("de-DE"), 
 need(spoof["rtc"] == "undefined", "WebRTC")
 need(all(r["native"] for r in reports), "подмена видна сайту")
 log = open(f"{out}/watch.log").read()
-for kind in ("actions", "canvas", "timezone", "audio", "device"):
+for kind in ("actions", "replay", "canvas", "timezone", "audio", "device"):
     need(f'kind: "{kind}"' in log, f"не замечено: {kind}")
 need('kind:' not in open(f"{out}/off.log").read(), "выключенная защита что-то замечает")
 if bad:

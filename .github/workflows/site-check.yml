@@ -29,6 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: npm install --prefix "$RUNNER_TEMP/pw" --no-save --ignore-scripts playwright-core@1.56.1
+      - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" node .github/site-check/cases.js
+        if: matrix.part == 0
       - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/site-check/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/12
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -46,7 +48,15 @@ jobs:
           pattern: part-*
           path: parts
           merge-multiple: true
-      - run: cat parts/*.jsonl > sites.jsonl && wc -l sites.jsonl
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: code
+      - run: |
+          cat parts/*.jsonl > sites.jsonl
+          node code/.github/site-check/report.js sites.jsonl 40 | tee report.txt
+          for t in 'сайтов' '== виды у щита' '== «следит' '== запись страницы' '== программы записи' '== щит пропустил' '== щит придумал' '== ошибки'; do
+            awk -v t="$t" 'index($0, t) == 1 {on = 1} on && /^$/ {exit} on' report.txt | cut -c1-200 | awk 'BEGIN {printf "::notice title=Сайты::"} {printf "%s%%0A", $0} END {print ""}'
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sites
