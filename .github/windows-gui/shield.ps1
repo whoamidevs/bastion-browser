@@ -22,7 +22,7 @@ function Visit($name, $extra, $card) {
       # Второй раз — когда правила блокировщика уже собраны.
       & $Exe 'http://spy.localhost:8011/spy.html?again'; Start-Sleep 5
       # Щит — первый значок справа в адресной строке; место зависит от ширины окна.
-      Click ($r.Rt - 372) ($r.T + 28) 2
+      Click ($r.Rt - 400) ($r.T + 28) 2
     }
     [void](Shot $r "$Out\$name.png")
   } finally {
