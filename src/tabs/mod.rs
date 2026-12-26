@@ -17,6 +17,7 @@ pub mod passwords;
 pub mod permissions;
 pub mod popups;
 pub mod script;
+pub mod shield;
 pub mod sleep;
 pub mod snapshot;
 pub mod sound;

@@ -386,6 +386,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
         super::zoom::set(webview, spec.zoom);
     }
     enable_autofill(webview, !spec.private);
+    super::shield::install(webview, id);
     super::identity::install(webview);
     // Последним: видит, какие переходы отменили обработчики выше.
     super::tools::watch_navigation(webview, id, events.clone());

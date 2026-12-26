@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Проверка слежки</title>
+<style>body{font:16px system-ui;margin:24px}pre{white-space:pre-wrap}</style>
+<h1>Сайт, который следит</h1>
+<p>Страница делает то же, что скрипты отпечатков и записи действий, и отчитывается, что увидела.</p>
+<pre id="out"></pre>
+<script src="https://static.hotjar.com/c/hotjar-1.js"></script>
+<script>
+(async () => {
+  const hash = (s) => [...s].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 0);
+  document.addEventListener('mousemove', () => {});
+  document.addEventListener('keydown', () => {});
+  document.addEventListener('click', () => {});
+  const c = document.createElement('canvas');
+  c.width = 220; c.height = 60;
+  const x = c.getContext('2d');
+  x.fillStyle = '#f60'; x.fillRect(100, 1, 62, 20);
+  x.fillStyle = '#069'; x.font = '15px sans-serif'; x.fillText('Cwm fjordbank, съешь', 2, 25);
+  const url = c.toDataURL();
+  const out = {
+    canvas: hash(url), again: hash(c.toDataURL()) === hash(url),
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    offset: new Date(1782000000000).getTimezoneOffset(),
+    date: String(new Date(1782000000000)),
+    cores: navigator.hardwareConcurrency, screen: [screen.width, screen.height, screen.availWidth, screen.availHeight, screen.colorDepth].join('x'),
+    lang: navigator.languages.join(','), rtc: typeof RTCPeerConnection,
+    native: Date.prototype.getHours.toString().includes('[native code]') && Function.prototype.toString.toString().includes('[native code]'),
+  };
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    const e = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    out.gpu = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : '';
+  } catch { out.gpu = ''; }
+  try {
+    const a = new OfflineAudioContext(1, 5000, 44100);
+    const o = a.createOscillator(); o.connect(a.destination); o.start();
+    out.audio = (await a.startRendering()).getChannelData(0).reduce((s, v) => s + Math.abs(v), 0);
+  } catch { out.audio = 0; }
+  out.accept = await fetch('/accept').then((r) => r.ok ? r.text() : '').catch(() => '');
+  const f = document.createElement('iframe');
+  document.body.append(f);
+  out.frame = f.contentWindow.Intl.DateTimeFormat().resolvedOptions().timeZone;
+  document.getElementById('out').textContent = JSON.stringify(out, null, 1);
+  fetch('/report?' + encodeURIComponent(JSON.stringify(out))).catch(() => {});
+})();
+</script>

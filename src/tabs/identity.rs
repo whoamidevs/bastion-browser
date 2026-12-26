@@ -91,13 +91,31 @@ pub struct Prefs {
     pub referer: Referer,
     /// Свой адрес (для `Referer::Custom`), уже очищенный [`clean_referer`].
     pub referer_custom: String,
+    /// Защита от слежки: её скрипт ставится вместе с нашим.
+    pub shield: super::shield::Prefs,
 }
 
 impl Prefs {
-    /// Нужны ли перехват запросов и скрипт на странице.
+    /// Нужен ли перехват запросов.
     fn hooks(&self) -> bool {
         cfg!(any(windows, target_os = "linux"))
-            && (self.agent != Agent::Default || self.referer != Referer::Default)
+            && (self.agent != Agent::Default
+                || self.referer != Referer::Default
+                || (cfg!(windows) && self.language()))
+    }
+
+    /// Сайтам называем другой язык (на Windows — и заголовком `Accept-Language`).
+    fn language(&self) -> bool {
+        self.shield.enabled && !self.shield.language.is_empty()
+    }
+
+    /// Скрипт страницы: подмена `navigator` и защита от слежки.
+    fn script(&self) -> Option<String> {
+        let shield = super::shield::page_script(&self.shield, crate::net::tor_on());
+        match (page_script(self), shield) {
+            (Some(own), Some(shield)) => Some(own + "\n" + &shield),
+            (own, shield) => own.or(shield),
+        }
     }
 }
 
@@ -108,6 +126,17 @@ static PREFS: RwLock<Prefs> = RwLock::new(Prefs {
     agent_custom: String::new(),
     referer: Referer::Default,
     referer_custom: String::new(),
+    shield: super::shield::Prefs {
+        enabled: false,
+        timezone: String::new(),
+        canvas: super::shield::Canvas::Default,
+        device: super::shield::Device::Default,
+        language: String::new(),
+        no_webrtc: false,
+        stay: false,
+        deaf: false,
+        sites: Vec::new(),
+    },
 });
 
 /// User-Agent движка без подмены: с него берём версию Chrome и к нему возвращаемся.
@@ -175,7 +204,8 @@ const FALLBACK_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWeb
 /// Грузить ли страницу новой вкладки только после [`install`]: иначе первый
 /// документ ушёл бы без подмены Referer и без скрипта.
 pub fn defer_load() -> bool {
-    prefs().hooks()
+    let prefs = prefs();
+    prefs.hooks() || prefs.shield.enabled
 }
 
 /// Строки всех пресетов — показать в настройках, что именно увидят сайты.
@@ -436,7 +466,7 @@ fn page_script(prefs: &Prefs) -> Option<String> {
 pub fn install(webview: &wry::WebView) {
     platform::install(webview);
     let prefs = prefs();
-    if prefs.hooks() {
+    if prefs.hooks() || prefs.shield.enabled {
         platform::apply(webview, &prefs, None);
     }
 }
@@ -602,7 +632,7 @@ mod platform {
                     .AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
             }
         }
-        set_script(&core, super::page_script(prefs));
+        set_script(&core, prefs.script());
     }
 
     fn set_user_agent(webview: &WebView, ua: &str) {
@@ -718,7 +748,7 @@ mod platform {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let agent = prefs.agent != Agent::Default;
-        if !agent && prefs.referer == Referer::Default {
+        if !agent && prefs.referer == Referer::Default && !prefs.language() {
             return Ok(());
         }
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -728,6 +758,21 @@ mod platform {
             for name in HINTS {
                 // SAFETY: как выше; убрать заголовок, которого нет, — не ошибка.
                 let _ = unsafe { headers.RemoveHeader(name) };
+            }
+        }
+        if prefs.language() {
+            let page = core.map_or_else(String::new, |core| {
+                let mut raw = PWSTR::null();
+                // SAFETY: core — отправитель события, указатель на локальную переменную.
+                match unsafe { core.Source(&mut raw) } {
+                    Ok(()) => take_pwstr(raw),
+                    Err(_) => String::new(),
+                }
+            });
+            if let Some(lang) = prefs.shield.language_for(&page) {
+                let value = HSTRING::from(super::super::shield::accept_language(lang));
+                // SAFETY: как выше; значение проверено `valid_language`.
+                unsafe { headers.SetHeader(w!("Accept-Language"), &value)? };
             }
         }
         let switched = core.and_then(|core| SWITCHED.with(|s| s.borrow().get(&key(core)).cloned()));
@@ -851,12 +896,28 @@ mod platform {
         );
     }
 
+    /// Язык для сайтов: заголовок `Accept-Language` WebKit составляет сам из языков
+    /// окружения. Пусто — языки системы.
+    fn set_languages(context: &WebContext, prefs: &Prefs) {
+        let system: Vec<glib::GString> = glib::language_names()
+            .into_iter()
+            .filter(|l| !l.contains('.') && !l.contains('@') && l != "C" && l != "POSIX")
+            .collect();
+        let list: Vec<&str> = if prefs.language() {
+            vec![&prefs.shield.language]
+        } else {
+            system.iter().map(glib::GString::as_str).collect()
+        };
+        context.set_preferred_languages(&list);
+    }
+
     /// Новый выбор — всем веб-процессам, где могут быть вкладки.
     pub fn changed(prefs: &Prefs) {
         CONTEXTS.with(|c| {
             c.borrow_mut().retain(|weak| match weak.upgrade() {
                 Some(context) => {
                     send_referer(&context, prefs);
+                    set_languages(&context, prefs);
                     true
                 }
                 None => false,
@@ -898,7 +959,11 @@ mod platform {
                 context.set_web_extensions_initialization_user_data(&init_data());
             });
             // А этот запустился раньше — ему сообщением.
-            send_referer(&context, &super::prefs());
+            let prefs = super::prefs();
+            send_referer(&context, &prefs);
+            if prefs.language() {
+                set_languages(&context, &prefs);
+            }
         }
         send(&context, "bastion-tab", &(id,).to_variant());
     }
@@ -914,7 +979,7 @@ mod platform {
     /// Referer меняет расширение: выбор ему уже отправил [`changed`].
     pub fn apply(webview: &WebView, prefs: &Prefs, ua: Option<Option<&str>>) {
         set_user_agent(webview, ua);
-        set_script(webview, super::page_script(prefs));
+        set_script(webview, prefs.script());
     }
 
     fn set_user_agent(webview: &WebView, ua: Option<Option<&str>>) {

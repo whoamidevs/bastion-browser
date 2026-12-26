@@ -10,6 +10,7 @@ use crate::{
     tabs::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
+        shield::{self, Canvas, Device},
         sleep,
     },
     web_apps::{self, WebApp},
@@ -181,6 +182,27 @@ pub struct Settings {
     pub discord_text: String,
     /// Показывать, сколько времени открыт Bastion.
     pub discord_time: bool,
+    /// Защита от слежки: замечать, что сайты выспрашивают, и подменять (см. `tabs::shield`).
+    pub shield: bool,
+    /// Не загружать программы записи действий: Вебвизор, Hotjar, Clarity…
+    pub shield_recorders: bool,
+    /// Часовой пояс для сайтов: пусто — настоящий, `random` — свой на каждом сайте.
+    pub shield_timezone: String,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_canvas: Canvas,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_device: Device,
+    /// Язык для сайтов (`en-US`): пусто — настоящий.
+    pub shield_language: String,
+    /// Убрать у страниц WebRTC.
+    pub shield_webrtc: bool,
+    /// Не говорить сайту, что человек ушёл на другую вкладку.
+    pub shield_stay: bool,
+    /// Не давать чужим скриптам слушать мышь и клавиатуру всей страницы.
+    pub shield_deaf: bool,
+    /// Сайты, на которых защита от слежки молчит.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub shield_sites: Vec<String>,
     /// Каким браузером вкладки представляются сайтам.
     #[serde(deserialize_with = "identity::lenient")]
     pub user_agent: Agent,
@@ -246,6 +268,16 @@ impl Default for Settings {
             discord_show: crate::discord::Show::App,
             discord_text: String::new(),
             discord_time: true,
+            shield: true,
+            shield_recorders: true,
+            shield_timezone: String::new(),
+            shield_canvas: Canvas::Default,
+            shield_device: Device::Default,
+            shield_language: String::new(),
+            shield_webrtc: false,
+            shield_stay: false,
+            shield_deaf: false,
+            shield_sites: Vec::new(),
             user_agent: Agent::Default,
             user_agent_custom: String::new(),
             referer: Referer::Default,
@@ -405,6 +437,34 @@ impl Settings {
         if let Some(on) = incoming.discord_time {
             self.discord_time = on;
         }
+        if let Some(on) = incoming.shield {
+            self.shield = on;
+        }
+        if let Some(on) = incoming.shield_recorders {
+            self.shield_recorders = on;
+        }
+        if let Some(zone) = incoming.shield_timezone {
+            self.shield_timezone = zone;
+        }
+        if let Some(canvas) = incoming.shield_canvas {
+            self.shield_canvas = canvas;
+        }
+        if let Some(device) = incoming.shield_device {
+            self.shield_device = device;
+        }
+        if let Some(language) = incoming.shield_language {
+            self.shield_language = language;
+        }
+        if let Some(on) = incoming.shield_webrtc {
+            self.shield_webrtc = on;
+        }
+        if let Some(on) = incoming.shield_stay {
+            self.shield_stay = on;
+        }
+        if let Some(on) = incoming.shield_deaf {
+            self.shield_deaf = on;
+        }
+        self.fix_shield();
         if let Some(agent) = incoming.user_agent {
             self.user_agent = agent;
         }
@@ -429,17 +489,39 @@ impl Settings {
             // сама качает файлы, для поведенческих антивирусов похожа на троян.
             updates: self.adblock_updates && self.onboarded,
             cookies: self.adblock_cookies,
+            recorders: self.shield && self.shield_recorders,
             sites: self.adblock_sites.clone(),
         }
     }
 
-    /// Подмена User-Agent и Referer для вкладок.
+    /// Подмена User-Agent и Referer для вкладок и защита от слежки.
     pub fn identity(&self) -> identity::Prefs {
         identity::Prefs {
             agent: self.user_agent,
             agent_custom: self.user_agent_custom.clone(),
             referer: self.referer,
             referer_custom: self.referer_custom.clone(),
+            shield: shield::Prefs {
+                enabled: self.shield,
+                timezone: self.shield_timezone.clone(),
+                canvas: self.shield_canvas,
+                device: self.shield_device,
+                language: self.shield_language.clone(),
+                no_webrtc: self.shield_webrtc,
+                stay: self.shield_stay,
+                deaf: self.shield_deaf,
+                sites: self.shield_sites.clone(),
+            },
+        }
+    }
+
+    /// Негодные пояс и язык — как есть.
+    fn fix_shield(&mut self) {
+        if !shield::valid_zone(&self.shield_timezone) {
+            self.shield_timezone.clear();
+        }
+        if !shield::valid_language(&self.shield_language) {
+            self.shield_language.clear();
         }
     }
 
@@ -512,6 +594,8 @@ impl Settings {
         self.web_apps = web_apps::clean(&self.web_apps);
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
+        self.shield_sites = sleep::clean_sites(&self.shield_sites);
+        self.fix_shield();
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».
         if !std::path::Path::new(self.download_dir.trim()).is_absolute() {

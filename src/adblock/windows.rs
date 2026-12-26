@@ -140,6 +140,7 @@ fn subscribe(
     // начались: косметика спросит уже про него.
     let loading = ContentLoadingEventHandler::create(Box::new(move |sender, _| {
         super::reset(tab);
+        crate::tabs::shield::reset(tab);
         if let Some(core) = sender {
             let mut raw = PWSTR::null();
             // SAFETY: core — отправитель события, указатель на локальную переменную.
@@ -315,6 +316,9 @@ fn on_message(
     // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
     unsafe { args.WebMessageAsJson(&mut raw)? };
     let json = take_pwstr(raw);
+    if crate::tabs::shield::on_message(tab, &json) {
+        return Ok(None);
+    }
     if json.len() > MAX_MESSAGE || !json.contains("\"axab\"") {
         return Ok(None);
     }
