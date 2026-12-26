@@ -24,6 +24,7 @@ impl App {
         self.send(&ToUi::Shield {
             sites: &self.settings.shield_sites,
             tor: crate::net::tor_on(),
+            recorders: shield::recorder_names(),
         });
     }
 

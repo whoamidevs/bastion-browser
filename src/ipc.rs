@@ -266,6 +266,26 @@ pub struct SettingsIn {
     pub shield: Option<bool>,
     #[serde(default)]
     pub shield_recorders: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_allowed: Option<Vec<String>>,
+    #[serde(default)]
+    pub shield_replay: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_ignore: Option<Vec<String>>,
+    #[serde(default)]
+    pub shield_dot: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_audio: Option<crate::tabs::shield::Canvas>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_gpu: Option<u8>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_cores: Option<u8>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_memory: Option<u8>,
+    #[serde(default)]
+    pub shield_screen: Option<String>,
+    #[serde(default)]
+    pub shield_voices: Option<bool>,
     #[serde(default)]
     pub shield_timezone: Option<String>,
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
@@ -621,7 +641,7 @@ pub enum UiCmd {
     /// Быстрый поиск закрыли с клавиатуры: она снова у страницы активной вкладки.
     QuickClosed,
     SaveSettings {
-        settings: SettingsIn,
+        settings: Box<SettingsIn>,
     },
     ThemeColors {
         window: String,
@@ -1241,6 +1261,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             if let Some(zone) = &settings.shield_timezone {
                 short(zone, 64, "shield_timezone")?;
             }
+            if let Some(screen) = &settings.shield_screen {
+                short(screen, 16, "shield_screen")?;
+            }
             if let Some(lang) = &settings.shield_language {
                 short(lang, 16, "shield_language")?;
             }
@@ -1752,6 +1775,8 @@ pub enum ToUi<'a> {
     Shield {
         sites: &'a [String],
         tor: bool,
+        /// Известные программы записи действий.
+        recorders: Vec<&'static str>,
     },
     /// Замечено на странице вкладки.
     Watched {
@@ -2997,7 +3022,7 @@ mod tests {
         if let Ok(UiCmd::SaveSettings { settings }) = parse(
             r#"{"cmd":"save_settings","settings":{"appearance":{},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3,"crash_reports":false}}"#,
         ) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.crash_reports);
     }
@@ -3012,7 +3037,7 @@ mod tests {
         };
         let mut s = crate::settings::Settings::default();
         assert!(s.discord, "включён, пока не выключат");
-        s.apply(parse_in(
+        s.apply(*parse_in(
             r#","discord":true,"discord_show":"page","discord_text":" Привет\n всем ","discord_time":false"#,
         ));
         let on = s.clone();
@@ -3020,10 +3045,10 @@ mod tests {
         assert_eq!(s.discord_show, crate::discord::Show::Page);
         assert_eq!(s.discord_text, "Привет всем");
         // Интерфейс без этих полей их не трогает.
-        s.apply(parse_in(""));
+        s.apply(*parse_in(""));
         assert_eq!(s, on);
         assert!(!s.discord_chosen);
-        s.apply(parse_in(r#","discord":false"#));
+        s.apply(*parse_in(r#","discord":false"#));
         assert!(!s.discord && s.discord_chosen);
     }
 
@@ -3038,16 +3063,16 @@ mod tests {
         let mut s = crate::settings::Settings::default();
         assert!(s.usage_stats, "по умолчанию включено");
         if let Some(settings) = parse_in(r#","usage_stats":false"#) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.usage_stats);
         // Интерфейс без переключателя поле не шлёт — выключенное так и остаётся.
         if let Some(settings) = parse_in("") {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.usage_stats);
         if let Some(settings) = parse_in(r#","usage_stats":true"#) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(s.usage_stats);
     }

@@ -29,14 +29,14 @@ run() { # имя, настройки защиты
   "$BIN" "$PAGE?$1" >"$OUT/$1.log" 2>&1 &
   local pid=$!
   for _ in $(seq 40); do grep -q "spy.html?$1" "$OUT/http.log" && break; sleep 0.5; done
-  sleep 6
+  sleep 7
   import -window root "$OUT/$1.png"
   kill "$pid" 2>/dev/null
   sleep 1
   kill -9 "$pid" 2>/dev/null
 }
 run watch ''
-run spoof ',"shield_timezone":"Asia/Tokyo","shield_canvas":"noise","shield_device":"common","shield_language":"de-DE","shield_webrtc":true'
+run spoof ',"shield_timezone":"Asia/Tokyo","shield_canvas":"noise","shield_device":"custom","shield_cores":12,"shield_screen":"2560x1440","shield_language":"de-DE","shield_webrtc":true'
 run off ',"shield":false'
 
 python3 - "$OUT" <<'PY'
@@ -57,12 +57,12 @@ need(watch["zone"] == "Europe/Moscow", "настоящий пояс")
 need(spoof["zone"] == spoof["frame"] == "Asia/Tokyo" and spoof["offset"] == -540 and "GMT+0900" in spoof["date"], "пояс не подменён")
 need(spoof["canvas"] != off["canvas"] and spoof["again"], "отпечаток картинки")
 need(spoof["audio"] != off["audio"], "отпечаток звука")
-need(spoof["cores"] == 8, "процессор")
+need(spoof["cores"] == 12 and spoof["screen"].startswith("2560x1440x"), "свой компьютер")
 need(spoof["lang"].startswith("de-DE") and spoof["accept"].startswith("de-DE"), "язык")
 need(spoof["rtc"] == "undefined", "WebRTC")
 need(all(r["native"] for r in reports), "подмена видна сайту")
 log = open(f"{out}/watch.log").read()
-for kind in ("actions", "canvas", "timezone", "audio", "device"):
+for kind in ("actions", "replay", "canvas", "timezone", "audio", "device"):
     need(f'kind: "{kind}"' in log, f"не замечено: {kind}")
 need('kind:' not in open(f"{out}/off.log").read(), "выключенная защита что-то замечает")
 if bad:

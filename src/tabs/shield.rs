@@ -5,7 +5,8 @@
 //! - замечает, что спросили: часовой пояс, рисунок и звук для отпечатка, видеокарту,
 //!   шрифты, процессор, экран, языки, WebRTC, — и сайт скрипта, который спросил;
 //! - узнаёт известные программы записи действий ([`RECORDERS`]: Вебвизор, Hotjar,
-//!   Clarity…) и незнакомый скрипт, который слушает и мышь, и клавиатуру всей страницы;
+//!   Clarity…), незнакомую — по слежке за каждым изменением страницы, и чужой скрипт,
+//!   который слушает и мышь, и клавиатуру всей страницы;
 //! - отвечает подменёнными значениями, если так выбрано в настройках ([`Prefs`]).
 //!
 //! Сами программы записи не пускает в сеть блокировщик рекламы: их адреса — ещё один
@@ -19,7 +20,9 @@
 //! и [`clean`] пропускает лишь известные виды и похожее на имя сайта.
 //!
 //! Чего нет: в воркерах сайта значения настоящие (скрипты документа туда не попадают),
-//! а отпечаток шрифтов по размерам элементов скрипт не видит.
+//! а перебор шрифтов скрипт только замечает.
+//!
+//! Точность проверена на сотнях сайтов: `.github/site-check`.
 
 use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
 
@@ -44,6 +47,22 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
         &[
             "mc.yandex.ru",
             "mc.yandex.com",
+            "mc.yandex.az",
+            "mc.yandex.by",
+            "mc.yandex.co.il",
+            "mc.yandex.com.am",
+            "mc.yandex.com.ge",
+            "mc.yandex.com.tr",
+            "mc.yandex.ee",
+            "mc.yandex.fr",
+            "mc.yandex.kg",
+            "mc.yandex.kz",
+            "mc.yandex.lt",
+            "mc.yandex.lv",
+            "mc.yandex.md",
+            "mc.yandex.tj",
+            "mc.yandex.tm",
+            "mc.yandex.uz",
             "mc.webvisor.org",
             "mc.webvisor.com",
         ],
@@ -61,6 +80,8 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
             "lr-in.com",
             "lr-in-prod.com",
             "lr-intake.com",
+            "lgrckt-in.com",
+            "intake-lr.com",
         ],
     ),
     ("Mouseflow", &["mouseflow.com"]),
@@ -72,8 +93,12 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
     ("Quantum Metric", &["quantummetric.com"]),
     ("Decibel", &["decibelinsight.net"]),
     ("Crazy Egg", &["crazyegg.com"]),
-    ("Glassbox", &["glassboxdigital.io", "glassboxcloud.com"]),
+    (
+        "Glassbox",
+        &["glassboxdigital.io", "glassboxcloud.com", "glassboxcdn.com"],
+    ),
     ("PostHog", &["posthog.com"]),
+    ("Heap", &["heapanalytics.com", "heap-api.com"]),
     ("Plerdy", &["plerdy.com"]),
     ("SessionStack", &["sessionstack.com"]),
     ("OpenReplay", &["openreplay.com"]),
@@ -120,6 +145,18 @@ const GPUS: &[(&str, &str)] = &[
         "Google Inc. (AMD)",
         "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
     ),
+    (
+        "Google Inc. (Intel)",
+        "ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
+    (
+        "Google Inc. (NVIDIA)",
+        "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001F82) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
+    (
+        "Google Inc. (NVIDIA)",
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 (0x00002882) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
 ];
 
 /// Что отвечать на чтение рисунка и звука.
@@ -146,6 +183,58 @@ pub enum Device {
     Common,
     /// На каждом сайте свой компьютер.
     Random,
+    /// Собранный человеком в настройках ([`Machine`]).
+    Custom,
+}
+
+/// Свой компьютер для [`Device::Custom`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Machine {
+    /// Номер в [`GPUS`].
+    pub gpu: u8,
+    pub cores: u8,
+    /// ГБ.
+    pub memory: u8,
+    /// `1920x1080`.
+    pub screen: String,
+}
+
+impl Machine {
+    pub const fn new() -> Self {
+        Self {
+            gpu: 0,
+            cores: 8,
+            memory: 8,
+            screen: String::new(),
+        }
+    }
+
+    /// Негодное — как у обычного ноутбука.
+    pub fn clean(mut self) -> Self {
+        if usize::from(self.gpu) >= GPUS.len() {
+            self.gpu = 0;
+        }
+        if !(1..=64).contains(&self.cores) {
+            self.cores = 8;
+        }
+        if !self.memory.is_power_of_two() || self.memory > 32 {
+            self.memory = 8;
+        }
+        let fits = self.screen.split_once('x').is_some_and(|(w, h)| {
+            let side = |s: &str| s.parse::<u16>().is_ok_and(|n| (600..=7680).contains(&n));
+            side(w) && side(h)
+        });
+        if !fits {
+            self.screen = "1920x1080".into();
+        }
+        self
+    }
+}
+
+impl Default for Machine {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Выбор из настроек.
@@ -157,7 +246,10 @@ pub struct Prefs {
     /// иначе имя пояса ([`valid_zone`]).
     pub timezone: String,
     pub canvas: Canvas,
+    pub audio: Canvas,
     pub device: Device,
+    /// Для [`Device::Custom`].
+    pub machine: Machine,
     /// Язык для сайтов: пусто — настоящий, иначе `en-US` ([`valid_language`]).
     pub language: String,
     /// Убрать у страниц WebRTC.
@@ -166,6 +258,10 @@ pub struct Prefs {
     pub stay: bool,
     /// Не давать скриптам чужих сайтов слушать мышь и клавиатуру всей страницы.
     pub deaf: bool,
+    /// Не давать незнакомым программам записывать страницу.
+    pub no_replay: bool,
+    /// Не показывать список установленных голосов.
+    pub no_voices: bool,
     /// Сайты, на которых защита молчит (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -208,14 +304,42 @@ impl Prefs {
     }
 }
 
-/// Правила блокировщика против программ записи (синтаксис Adblock Plus). На своём же
-/// сайте (`hotjar.com`) они не действуют.
-pub fn recorder_rules() -> String {
+/// Какие программы записи не загружать: по биту на строку [`RECORDERS`], кроме
+/// разрешённых (по именам).
+pub fn recorder_set(allowed: &[String]) -> u32 {
+    const { assert!(RECORDERS.len() <= 32) };
+    RECORDERS
+        .iter()
+        .enumerate()
+        .filter(|(_, (name, _))| !allowed.iter().any(|a| a == name))
+        .fold(0, |set, (i, _)| set | 1 << i)
+}
+
+/// Правила блокировщика против программ записи из набора [`recorder_set`] (синтаксис
+/// Adblock Plus). На своём же сайте (`hotjar.com`) они не действуют.
+pub fn recorder_rules(set: u32) -> String {
     let mut rules = String::from("[Adblock Plus 2.0]\n");
-    for domain in RECORDERS.iter().flat_map(|(_, domains)| domains.iter()) {
-        rules.push_str(&format!("||{domain}^$third-party\n"));
+    for (i, (_, domains)) in RECORDERS.iter().enumerate() {
+        for domain in domains.iter().filter(|_| set & (1 << i) != 0) {
+            rules.push_str(&format!("||{domain}^$third-party\n"));
+        }
     }
     rules
+}
+
+/// Имена программ записи — для настроек.
+pub fn recorder_names() -> Vec<&'static str> {
+    RECORDERS.iter().map(|(name, _)| *name).collect()
+}
+
+/// Известные виды замеченного и программы записи: чужие строки из настроек — вон.
+pub fn clean_names(kinds: &mut Vec<String>, recorders: &mut Vec<String>) {
+    kinds.retain(|k| KINDS.contains(&k.as_str()));
+    kinds.sort();
+    kinds.dedup();
+    recorders.retain(|r| RECORDERS.iter().any(|(name, _)| name == r));
+    recorders.sort();
+    recorders.dedup();
 }
 
 /// Случайное на время работы Bastion: зерно подмены и имя события (Linux).
@@ -252,11 +376,15 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
         "zones": ZONES,
         "lang": prefs.language,
         "canvas": prefs.canvas,
+        "audio": prefs.audio,
         "device": prefs.device,
+        "machine": prefs.machine,
         "gpus": GPUS,
         "rtc": prefs.no_webrtc,
         "stay": prefs.stay,
         "deaf": prefs.deaf,
+        "replay": prefs.no_replay,
+        "voices": prefs.no_voices,
         "sites": prefs.sites,
         "skip": SKIP,
         "recorders": RECORDERS,
@@ -276,8 +404,8 @@ pub struct Item {
 }
 
 const KINDS: &[&str] = &[
-    "record", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device", "battery",
-    "screen", "lang", "rtc",
+    "record", "replay", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device",
+    "battery", "screen", "lang", "rtc", "voices", "media", "browser",
 ];
 
 #[derive(Default)]
@@ -463,6 +591,37 @@ mod tests {
         let mut prefs = on();
         prefs.timezone = "Asia/Tokyo".into();
         assert!(page_script(&prefs, true).is_some_and(|js| js.contains(r#""tz":"Asia/Tokyo""#)));
+    }
+
+    #[test]
+    fn own_machine_and_names() {
+        let wild = Machine {
+            gpu: 200,
+            cores: 0,
+            memory: 7,
+            screen: "1x1".into(),
+        };
+        let plain = wild.clean();
+        assert_eq!((plain.gpu, plain.cores, plain.memory), (0, 8, 8));
+        assert_eq!(plain.screen, "1920x1080");
+        let mine = Machine {
+            gpu: 2,
+            cores: 16,
+            memory: 32,
+            screen: "2560x1440".into(),
+        };
+        assert_eq!(mine.clone().clean(), mine);
+
+        let (mut kinds, mut names) = (
+            vec!["lang".into(), "nope".into(), "lang".into()],
+            vec!["Hotjar".into(), "<b>".into()],
+        );
+        clean_names(&mut kinds, &mut names);
+        assert_eq!((kinds.len(), names.len()), (1, 1));
+        let all = recorder_rules(recorder_set(&[]));
+        let some = recorder_rules(recorder_set(&names));
+        assert!(all.contains("||hotjar.com^") && !some.contains("hotjar"));
+        assert!(some.contains("||clarity.ms^"));
     }
 
     #[test]

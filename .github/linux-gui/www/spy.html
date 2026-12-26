@@ -6,12 +6,10 @@
 <p>Страница делает то же, что скрипты отпечатков и записи действий, и отчитывается, что увидела.</p>
 <pre id="out"></pre>
 <script src="https://static.hotjar.com/c/hotjar-1.js"></script>
+<script src="http://tracker.localhost:8011/tracker.js"></script>
 <script>
 (async () => {
   const hash = (s) => [...s].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0) | 0, 0);
-  document.addEventListener('mousemove', () => {});
-  document.addEventListener('keydown', () => {});
-  document.addEventListener('click', () => {});
   const c = document.createElement('canvas');
   c.width = 220; c.height = 60;
   const x = c.getContext('2d');

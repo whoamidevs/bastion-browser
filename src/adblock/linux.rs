@@ -76,8 +76,8 @@ fn fingerprint(dir: &Path, extra: Extra) -> String {
         sha.update(len.to_le_bytes());
         sha.update(written.to_le_bytes());
     }
-    if extra.recorders {
-        sha.update(crate::tabs::shield::recorder_rules());
+    if extra.recorders != 0 {
+        sha.update(crate::tabs::shield::recorder_rules(extra.recorders));
     }
     format!("{:x}", sha.finalize())
 }
@@ -379,15 +379,15 @@ mod tests {
 
     const ALL: Extra = Extra {
         cookies: true,
-        recorders: true,
+        recorders: u32::MAX,
     };
     const NO_COOKIES: Extra = Extra {
         cookies: false,
-        recorders: true,
+        recorders: u32::MAX,
     };
     const NO_RECORDERS: Extra = Extra {
         cookies: true,
-        recorders: false,
+        recorders: 0,
     };
 
     #[test]

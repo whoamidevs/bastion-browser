@@ -77,27 +77,32 @@
   const noted = new Set();
   let queue = [];
   const send = () => { const k = queue; queue = []; post({ axsh: 1, k }); };
+  // Отпечаток часто снимают во фрейме, который тут же убирают вместе с его таймерами:
+  // из фреймов сообщаем сразу.
+  const framed = win !== win.top;
   const push = (kind, by, hid) => {
-    const key = `${kind}|${by}`;
+    const key = `${kind}|${by}|${hid ? 1 : 0}`;
     if (noted.has(key) || noted.size > 60) return;
     noted.add(key);
-    if (!queue.length) later(send, 200);
+    if (!queue.length && !framed) later(send, 200);
     queue.push([kind, by, hid ? 1 : 0]);
+    if (framed) send();
   };
-  // Адрес скрипта, который нас позвал: первый http(s) в стеке.
-  const caller = () => {
+  // Адреса скриптов в стеке, от того, кто нас позвал.
+  const stack = () => {
     const old = NError.stackTraceLimit;
     try {
       NError.stackTraceLimit = 25;
-      const m = /https?:\/\/([^\s/:)?#]+)/.exec(new NError().stack || '');
-      return m ? m[1].toLowerCase() : here.hostname || top;
-    } catch { return here.hostname || top; } finally { NError.stackTraceLimit = old; }
+      return (new NError().stack || '').match(/https?:\/\/[^\s)]+/g) || [];
+    } catch { return []; } finally { NError.stackTraceLimit = old; }
   };
+  const hostIn = (url) => { const m = /^https?:\/\/([^\s/:)?#]+)/.exec(url || ''); return m ? m[1].toLowerCase() : here.hostname || top; };
   const asked = new Set();
   const note = (kind, hid) => {
-    if (asked.has(kind)) return;
-    asked.add(kind);
-    push(kind, caller(), hid);
+    const key = hid ? kind : `${kind}!`;
+    if (asked.has(key)) return;
+    asked.add(key);
+    push(kind, hostIn(stack()[0]), hid);
   };
   // Сайт без поддомена: a.b.example.co.uk → example.co.uk.
   const base = (host) => {
@@ -106,6 +111,25 @@
     return p.slice(-n).join('.');
   };
   const own = base(top);
+  // Свой ли это скрипт: того же сайта, с похожим именем (chase.com и chasecdn.com) или с
+  // адреса, откуда сайт грузит почти всё (github.githubassets.com). Счётчиков и рекламы с
+  // одного адреса — от силы пять-шесть.
+  const MANY = 8;
+  const alike = (a, b) => a.length > 3 && b.startsWith(a);
+  const isOwn = (host) => {
+    const b = base(host);
+    const name = b.split('.')[0];
+    for (const mine of [own, base(here.hostname)]) {
+      const short = mine.split('.')[0];
+      if (b === mine || alike(short, name) || alike(name, short)) return true;
+    }
+    if (C.recorders.some((r) => under(host, r[1]))) return false;
+    let n = 0;
+    try {
+      for (const e of performance.getEntriesByType('resource')) if (e.initiatorType === 'script' && base(new URL(e.name).hostname) === b && ++n >= MANY) return true;
+    } catch { /* адрес без сайта */ }
+    return false;
+  };
 
   // Число от имени сайта: на одном сайте подмена всегда та же, на разных — разная,
   // а после перезапуска Bastion — новая.
@@ -133,8 +157,9 @@
     if (name && !under(here.hostname, C.recorders.find((r) => r[0] === name)[1])) push('record', name, e.type === 'error');
   };
   const listen = EventTarget.prototype.addEventListener;
-  apply(listen, win, ['load', watchScript, true]);
-  apply(listen, win, ['error', watchScript, true]);
+  // На документ, а не на окно: `load` элементов до окна не доходит.
+  apply(listen, doc, ['load', watchScript, true]);
+  apply(listen, doc, ['error', watchScript, true]);
 
   const GROUP = {
     mousemove: 1, pointermove: 1, touchmove: 1,
@@ -142,20 +167,66 @@
     click: 4, mousedown: 4, pointerdown: 4, touchstart: 4,
     scroll: 8, wheel: 8, copy: 8, visibilitychange: 8,
   };
-  // Мышь, клавиши и ещё что-то на всей странице от одного скрипта — это он следит.
+  // Защита от роботов и отчёты об ошибках заменяют addEventListener своим: верхний в
+  // стеке тогда всегда их скрипт. Зовём замену сами и считаем её строки в стеке.
+  let ours;
+  let depth = -1;
+  const wraps = new WeakMap();
+  const wrapped = (self) => {
+    const now = (self || win).addEventListener;
+    if (now === ours || typeof now !== 'function') return 0;
+    let n = wraps.get(now);
+    if (n === undefined) {
+      wraps.set(now, 0);
+      depth = 0;
+      const outer = stack().length;
+      try { apply(now, new EventTarget(), ['message', () => {}]); } catch { /* замена ждёт окно */ }
+      n = Math.max(0, depth - outer);
+      depth = -1;
+      wraps.set(now, n);
+    }
+    return n;
+  };
+  // Мышь, клавиши и ещё что-то на всей странице от одного чужого скрипта — это он следит.
+  // Свои скрипты сайта слушают то же ради меню и горячих клавиш, о них молчим.
   const heard = new Map();
   let looked = 0;
   method(EventTarget.prototype, 'addEventListener', (native) => (self, a) => {
+    if (depth === 0) { depth = stack().length; return undefined; }
     const group = GROUP[a[0]];
     if (group && (self == null || self === win || self === doc || self === doc.documentElement || self === doc.body)
       && (C.deaf || looked < 400)) {
       looked++;
-      const by = caller();
-      const drop = C.deaf && group < 4 && base(by) !== own;
-      const all = (heard.get(by) || 0) | group;
-      heard.set(by, all);
-      if ((all & 3) === 3 && all > 3) push('actions', by, drop);
+      const url = (stack()[wrapped(self)] || '').replace(/[?#].*|(:\d+){1,2}$/g, '');
+      const by = hostIn(url);
+      const drop = C.deaf && group < 4 && !isOwn(by);
+      const before = heard.get(url) || 0;
+      const all = before | group;
+      heard.set(url, all);
+      // Что адрес «свой», видно, когда страница загрузилась.
+      const full = (v) => (v & 3) === 3 && v > 3;
+      if (full(all) && !full(before)) {
+        if (drop) push('actions', by, true);
+        else later(() => { if (!isOwn(by)) push('actions', by, false); }, 2500);
+      }
       if (drop) return undefined;
+    }
+    return apply(native, self, a);
+  });
+  ours = EventTarget.prototype.addEventListener;
+
+  // Незнакомая программа записи: следит за каждым изменением страницы и хочет знать, что
+  // было до него. На проверенных сайтах (.github/site-check) это почти всегда запись:
+  // Sentry, Amplitude, Glassbox, Datadog; изредка — замена блоков страницы на лету.
+  method(proto('MutationObserver'), 'observe', (native) => (self, a) => {
+    const [t, o] = a;
+    if (o && o.characterDataOldValue && o.childList && o.subtree && o.attributes !== false && !o.attributeFilter
+      && (o.attributes || o.attributeOldValue) && (t === doc || t === doc.documentElement || t === doc.body)) {
+      const by = hostIn(stack()[0]);
+      if (!C.recorders.some((x) => under(by, x[1]))) {
+        push('replay', by, C.replay);
+        if (C.replay) return undefined;
+      }
     }
     return apply(native, self, a);
   });
@@ -368,8 +439,29 @@
   const HC = proto('HTMLCanvasElement');
   const OC = proto('OffscreenCanvas');
   const written = new WeakSet();
+  // Столько разных семейств страница для себя не меряет: это перебор установленных.
+  const FONTS = 20;
   const fonts = new Set();
   let lastFont = '';
+  const tried = (family) => {
+    if (fonts.size >= FONTS) return;
+    fonts.add(family);
+    if (fonts.size === FONTS) note('fonts', false);
+  };
+  // То же по размерам элементов. Размеры читают часто, поэтому смотрим первые чтения,
+  // а потом возвращаем родное свойство.
+  for (const n of ['offsetWidth', 'offsetHeight']) {
+    const E = HTMLElement.prototype;
+    const native = descOf(E, n);
+    let left = 20000;
+    let mine;
+    getter(E, n, (v, self) => {
+      if (left-- > 0 && fonts.size < FONTS) { const f = self.style.fontFamily; if (f) tried(f); }
+      else if (descOf(E, n).get === mine) define(E, n, native);
+      return v;
+    });
+    mine = descOf(E, n).get;
+  }
   const readData = new Map();
   for (const X of [C2D, O2D]) {
     if (!X) continue;
@@ -379,12 +471,11 @@
     }
     method(X, 'measureText', (native) => (self, a) => {
       const r = apply(native, self, a);
-      if (fonts.size < 40) {
+      if (fonts.size < FONTS) {
         const f = self.font;
         if (f !== lastFont) {
           lastFont = f;
-          fonts.add(f.replace(/^.*?\d[\d.]*px\S*\s*/, ''));
-          if (fonts.size === 40) note('fonts', false);
+          tried(f.replace(/^.*?\d[\d.]*px\S*\s*/, ''));
         }
       }
       return r;
@@ -449,10 +540,11 @@
     });
   }
 
-  // ---------- видеокарта (WebGL) ----------
+  // ---------- видеокарта (WebGL, WebGPU) ----------
   const fixed = C.device !== 'default';
   const GPUS = C.gpus;
-  const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[0];
+  const mine = C.device === 'custom' ? C.machine : { gpu: 0, cores: 8, memory: 8, screen: '1920x1080' };
+  const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[mine.gpu];
   for (const G of [proto('WebGLRenderingContext'), proto('WebGL2RenderingContext')]) {
     if (!G) continue;
     method(G, 'getParameter', (native) => (self, a) => {
@@ -476,23 +568,32 @@
     }
   }
 
+  method(proto('GPU'), 'requestAdapter', (native) => (self, a) => { note('gpu', fixed); return apply(native, self, a); });
+  if (fixed) {
+    const I = proto('GPUAdapterInfo');
+    getter(I, 'vendor', (v) => v && (/NVIDIA|AMD/.exec(gpu[0]) || ['intel'])[0].toLowerCase());
+    for (const n of ['architecture', 'device', 'description']) getter(I, n, () => '');
+  }
+
   // ---------- звук (OfflineAudioContext) ----------
+  const hum = C.audio === 'noise';
+  const mute = C.audio === 'blank';
   const AB = proto('AudioBuffer');
   const natChannel = AB && AB.getChannelData;
   const mixed = new WeakSet();
   const soften = (buffer) => {
-    if (!buffer || mixed.has(buffer) || !(noisy || blank)) return buffer;
+    if (!buffer || mixed.has(buffer) || !(hum || mute)) return buffer;
     mixed.add(buffer);
     for (let c = 0; c < buffer.numberOfChannels; c++) {
       const d = apply(natChannel, buffer, [c]);
-      if (blank) d.fill(0);
+      if (mute) d.fill(0);
       else for (let i = seed % STEP; i < d.length; i += STEP) d[i] *= 1 + ((seed >>> 8) % 1000 + 1) * 1e-8;
     }
     return buffer;
   };
   for (const n of ['OfflineAudioContext', 'webkitOfflineAudioContext']) {
     method(proto(n), 'startRendering', (native) => (self, a) => {
-      note('audio', noisy || blank);
+      note('audio', hum || mute);
       const r = apply(native, self, a);
       return r && typeof r.then === 'function' ? r.then(soften) : r;
     });
@@ -500,9 +601,9 @@
   getter(proto('OfflineAudioCompletionEvent'), 'renderedBuffer', soften);
 
   // ---------- процессор, память, батарея, экран ----------
-  const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : 8;
+  const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : mine.cores;
   getter(NAV, 'hardwareConcurrency', (v) => { note('device', fixed); return fixed ? cores : v; });
-  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? (C.device === 'random' ? pick([4, 8], 'mem') : 8) : v; });
+  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? (C.device === 'random' ? pick([4, 8], 'mem') : mine.memory) : v; });
   method(NAV, 'getBattery', (native) => (self, a) => { note('battery', fixed); return apply(native, self, a); });
   if (fixed) {
     const B = proto('BatteryManager');
@@ -513,7 +614,7 @@
   }
   const S = proto('Screen');
   // Экран не может быть меньше окна: большому окну — настоящий.
-  const size = C.device === 'random' ? pick([[1920, 1080], [2560, 1440], [1536, 864]], 'scr') : [1920, 1080];
+  const size = C.device === 'random' ? pick([[1920, 1080], [2560, 1440], [1536, 864]], 'scr') : mine.screen.split('x').map(Number);
   const fits = () => win.outerWidth <= size[0] && win.outerHeight <= size[1];
   const sides = new Set();
   const screenOf = (n, value) => getter(S, n, (v) => {
@@ -526,6 +627,11 @@
   screenOf('availHeight', size[1] - 48);
   screenOf('colorDepth', 24);
   screenOf('pixelDepth', 24);
+
+  // ---------- голоса, камеры, точная версия браузера ----------
+  method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', C.voices); const r = apply(native, self, a); return C.voices ? [] : r; });
+  method(proto('MediaDevices'), 'enumerateDevices', (native) => (self, a) => { note('media', false); return apply(native, self, a); });
+  method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => { note('browser', false); return apply(native, self, a); });
 
   // ---------- WebRTC ----------
   if (C.rtc) {

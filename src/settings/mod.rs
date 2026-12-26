@@ -186,12 +186,35 @@ pub struct Settings {
     pub shield: bool,
     /// Не загружать программы записи действий: Вебвизор, Hotjar, Clarity…
     pub shield_recorders: bool,
+    /// Какие из них всё же загружать (имена из `shield::RECORDERS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_allowed: Vec<String>,
+    /// Не давать незнакомым программам записывать страницу.
+    pub shield_replay: bool,
+    /// Какие признаки слежки не показывать (виды из `shield::KINDS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_ignore: Vec<String>,
+    /// Оранжевая точка на щите, когда сайт собирает отпечаток или записывает действия.
+    pub shield_dot: bool,
     /// Часовой пояс для сайтов: пусто — настоящий, `random` — свой на каждом сайте.
     pub shield_timezone: String,
     #[serde(deserialize_with = "identity::lenient")]
     pub shield_canvas: Canvas,
+    /// Звук; `None` (настройки прежних сборок) — как картинки.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_audio: Option<Canvas>,
     #[serde(deserialize_with = "identity::lenient")]
     pub shield_device: Device,
+    /// Свой компьютер для `Device::Custom` (см. `shield::Machine`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_gpu: u8,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_cores: u8,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_memory: u8,
+    pub shield_screen: String,
+    /// Не показывать сайтам список голосов.
+    pub shield_voices: bool,
     /// Язык для сайтов (`en-US`): пусто — настоящий.
     pub shield_language: String,
     /// Убрать у страниц WebRTC.
@@ -270,9 +293,19 @@ impl Default for Settings {
             discord_time: true,
             shield: true,
             shield_recorders: true,
+            shield_allowed: Vec::new(),
+            shield_replay: false,
+            shield_ignore: Vec::new(),
+            shield_dot: true,
             shield_timezone: String::new(),
             shield_canvas: Canvas::Default,
+            shield_audio: None,
             shield_device: Device::Default,
+            shield_gpu: 0,
+            shield_cores: 8,
+            shield_memory: 8,
+            shield_screen: "1920x1080".into(),
+            shield_voices: false,
             shield_language: String::new(),
             shield_webrtc: false,
             shield_stay: false,
@@ -443,6 +476,36 @@ impl Settings {
         if let Some(on) = incoming.shield_recorders {
             self.shield_recorders = on;
         }
+        if let Some(names) = incoming.shield_allowed {
+            self.shield_allowed = names;
+        }
+        if let Some(on) = incoming.shield_replay {
+            self.shield_replay = on;
+        }
+        if let Some(kinds) = incoming.shield_ignore {
+            self.shield_ignore = kinds;
+        }
+        if let Some(on) = incoming.shield_dot {
+            self.shield_dot = on;
+        }
+        if let Some(audio) = incoming.shield_audio {
+            self.shield_audio = Some(audio);
+        }
+        if let Some(gpu) = incoming.shield_gpu {
+            self.shield_gpu = gpu;
+        }
+        if let Some(cores) = incoming.shield_cores {
+            self.shield_cores = cores;
+        }
+        if let Some(memory) = incoming.shield_memory {
+            self.shield_memory = memory;
+        }
+        if let Some(screen) = incoming.shield_screen {
+            self.shield_screen = screen;
+        }
+        if let Some(on) = incoming.shield_voices {
+            self.shield_voices = on;
+        }
         if let Some(zone) = incoming.shield_timezone {
             self.shield_timezone = zone;
         }
@@ -489,7 +552,11 @@ impl Settings {
             // сама качает файлы, для поведенческих антивирусов похожа на троян.
             updates: self.adblock_updates && self.onboarded,
             cookies: self.adblock_cookies,
-            recorders: self.shield && self.shield_recorders,
+            recorders: if self.shield && self.shield_recorders {
+                shield::recorder_set(&self.shield_allowed)
+            } else {
+                0
+            },
             sites: self.adblock_sites.clone(),
         }
     }
@@ -505,18 +572,38 @@ impl Settings {
                 enabled: self.shield,
                 timezone: self.shield_timezone.clone(),
                 canvas: self.shield_canvas,
+                audio: self.shield_audio.unwrap_or(self.shield_canvas),
                 device: self.shield_device,
+                machine: self.shield_machine(),
                 language: self.shield_language.clone(),
                 no_webrtc: self.shield_webrtc,
                 stay: self.shield_stay,
                 deaf: self.shield_deaf,
+                no_replay: self.shield_replay,
+                no_voices: self.shield_voices,
                 sites: self.shield_sites.clone(),
             },
         }
     }
 
-    /// Негодные пояс и язык — как есть.
+    fn shield_machine(&self) -> shield::Machine {
+        shield::Machine {
+            gpu: self.shield_gpu,
+            cores: self.shield_cores,
+            memory: self.shield_memory,
+            screen: self.shield_screen.clone(),
+        }
+        .clean()
+    }
+
+    /// Негодные пояс и язык — как есть, негодный свой компьютер — обычный.
     fn fix_shield(&mut self) {
+        let machine = self.shield_machine();
+        self.shield_gpu = machine.gpu;
+        self.shield_cores = machine.cores;
+        self.shield_memory = machine.memory;
+        self.shield_screen = machine.screen;
+        shield::clean_names(&mut self.shield_ignore, &mut self.shield_allowed);
         if !shield::valid_zone(&self.shield_timezone) {
             self.shield_timezone.clear();
         }
