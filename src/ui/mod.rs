@@ -6,7 +6,10 @@ pub mod wallpaper;
 
 use std::borrow::Cow;
 
-use wry::http::{Request, Response, StatusCode, header::CONTENT_TYPE};
+use wry::http::{
+    HeaderValue, Request, Response, StatusCode,
+    header::{ACCEPT_RANGES, CONTENT_RANGE, CONTENT_TYPE, RANGE},
+};
 
 /// На Windows wry отдаёт свой протокол как `https://bastion.localhost/`.
 #[cfg(windows)]
@@ -58,8 +61,8 @@ pub fn is_ui_origin(url: &str) -> bool {
 /// создаёт только сама страница интерфейса.
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
                    img-src 'self' data: blob: https://*:*/favicon.ico http://*:*/favicon.ico; \
-                   media-src blob:; \
-                   font-src 'self'; connect-src 'none'; \
+                   media-src 'self' blob:; \
+                   font-src 'self'; connect-src 'self'; \
                    base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 struct Asset {
@@ -169,6 +172,11 @@ const ASSETS: &[Asset] = &[
         path: "/widgets-more.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/widgets-more.js"),
+    },
+    Asset {
+        path: "/live.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/live.js"),
     },
     Asset {
         path: "/widgets.js",
@@ -302,9 +310,20 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     if let Some((mime, bytes)) = crate::tabs::snapshot::serve(path) {
         return respond(StatusCode::OK, mime, Cow::Owned(bytes));
     }
-    // Своя картинка фона окна из профиля — тоже только интерфейсу.
-    if let Some((mime, bytes)) = wallpaper::serve(path) {
-        return respond(StatusCode::OK, mime, Cow::Owned(bytes));
+    // Своя картинка или видео фона из профиля — тоже только интерфейсу.
+    let range = request.headers().get(RANGE).and_then(|v| v.to_str().ok());
+    if let Some(file) = wallpaper::serve(path, range) {
+        let status = match file.range {
+            Some(_) => StatusCode::PARTIAL_CONTENT,
+            None => StatusCode::OK,
+        };
+        let mut answer = respond(status, file.mime, Cow::Owned(file.bytes));
+        let headers = answer.headers_mut();
+        headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        if let Some(range) = file.range.and_then(|r| HeaderValue::from_str(&r).ok()) {
+            headers.insert(CONTENT_RANGE, range);
+        }
+        return answer;
     }
     let Some(asset) = ASSETS.iter().find(|a| a.path == path) else {
         return respond(
@@ -378,7 +397,13 @@ mod tests {
             .split(';')
             .map(str::trim)
             .find(|d| d.starts_with("media-src"));
-        assert_eq!(media, Some("media-src blob:"));
+        assert_eq!(media, Some("media-src 'self' blob:"));
+        // Запросы скриптов — только к своим же файлам (видео обоев), в сеть их нет.
+        let connect = CSP
+            .split(';')
+            .map(str::trim)
+            .find(|d| d.starts_with("connect-src"));
+        assert_eq!(connect, Some("connect-src 'self'"));
     }
 
     #[test]

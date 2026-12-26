@@ -505,19 +505,25 @@ const Backdrops = (() => {
   // ---------- галерея ----------
   const [TW, TH] = [320, 180];
   const thumbs = new Map(); // id → адрес снимка
-  async function shoot(id, canvas) {
+  // Фон — на холст, во весь его размер (canvas той же формы 16:9).
+  async function sketch(id, canvas) {
+    const g = canvas.getContext('2d');
+    if (all.get(id).css) { g.fillStyle = '#0b1226'; g.fillRect(0, 0, canvas.width, canvas.height); return; }
     const url = draw(id);
     const im = new Image();
     try {
       im.src = url;
       await im.decode();
-      canvas.getContext('2d').drawImage(im, 0, 0, TW, TH);
-      const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.88));
-      if (blob && !thumbs.has(id)) thumbs.set(id, URL.createObjectURL(blob));
+      g.drawImage(im, 0, 0, canvas.width, canvas.height);
     } finally {
       im.src = '';
       URL.revokeObjectURL(url);
     }
+  }
+  async function shoot(id, canvas) {
+    await sketch(id, canvas);
+    const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.88));
+    if (blob && !thumbs.has(id)) thumbs.set(id, URL.createObjectURL(blob));
   }
   // Готовое ставим сразу, остальное снимаем по очереди, чтобы галерея открылась мгновенно.
   // Закрыли её — бросаем. list — [элемент, id].
@@ -538,5 +544,5 @@ const Backdrops = (() => {
   }
   // Случайный фон, но не тот, что уже стоит.
   const any = (not) => { const ids = [...all.keys()].filter((id) => id !== not); return ids[Math.floor(Math.random() * ids.length)]; };
-  return { groups, css, paint, any, has: (id) => all.has(id), tone: (id) => all.get(id)?.tone || '' };
+  return { groups, css, paint, any, sketch, has: (id) => all.has(id), tone: (id) => all.get(id)?.tone || '' };
 })();

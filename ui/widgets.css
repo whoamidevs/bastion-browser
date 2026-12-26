@@ -754,8 +754,7 @@
 .nte-bg.on i{box-shadow:0 0 0 2px var(--s1),0 0 0 4px var(--acc)}
 .nte-row{display:flex;flex-wrap:wrap;gap:6px;margin:12px 4px 2px}
 .nte-row .btn{padding:0 11px}
-.nte-row .btn{flex:1}
-.nte-row .btn:first-child{flex:1 0 100%}
+.nte-row .btn{flex:1 0 40%}
 .nte-f{display:flex;align-items:center;gap:12px;min-height:38px;margin:4px 6px 0;color:var(--t1)}
 .nte-f>span{flex:1}
 .nte-f input[type=range]{width:130px}

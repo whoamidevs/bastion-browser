@@ -1540,6 +1540,10 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .wall::before{content:"";position:absolute;inset:calc(var(--glass-blur,0px)*-2);background:var(--wall) center/cover no-repeat;filter:blur(var(--glass-blur,0px))}
 .wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--veil,1);transition:background-color var(--d3)}
 .nt-wall{position:absolute;inset:0;display:none;pointer-events:none;background:var(--wall) center/cover no-repeat fixed}
+.nt-wall{overflow:hidden}
+/* Живые обои (ui/live.js): холст или плеер поверх своего снимка. */
+.nt-wall>:is(canvas,video){position:absolute;object-fit:cover;opacity:0;transition:opacity .6s ease}
+.nt-wall>.on{opacity:1}
 .nt-wall::after{content:"";position:absolute;inset:0;background:var(--bg);opacity:var(--wall-dim,0)}
 [data-wall-nt] .nt-wall{display:block}
 [data-wall-nt] .nt-glow{display:none}

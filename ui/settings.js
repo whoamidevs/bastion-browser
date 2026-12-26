@@ -263,8 +263,13 @@ function createPanels(ax) {
         </div>
         <h4>Фон окна</h4><div class="card">
           <div class="srow col" data-kw="фон обои картинка изображение градиент wallpaper background фото"><span class="sl"><b>Фон</b><small>Виден за вкладками и адресной строкой, в отступах вокруг страницы и на новой вкладке. Сами сайты он не меняет</small></span>
-            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="scene">Галерея</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
+            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="scene">Галерея</button><button data-v="live">Живые</button><button data-v="video">Видео</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
           <div class="srow col" data-show="bgKind=scene" data-kw="галерея фоны обои пейзажи космос градиенты узоры"><div class="bgs" id="bgScenes"></div></div>
+          <div class="srow col" data-show="bgKind=live" data-kw="живые обои анимация анимированный фон движется снег дождь сияние"><div class="bgs" id="bgLives"></div></div>
+          ${row('Своё видео', 'MP4 или WebM до 200 МБ, играет без звука и по кругу. Лежит в профиле Bastion, в сеть не уходит', `<span class="wp"><span class="wp-thumb" id="wvThumb"></span><button class="btn" data-act="wv-pick" id="wvPick">Выбрать…</button><button class="ib sm" data-act="wv-clear" id="wvClear" title="Убрать видео" aria-label="Убрать видео">${icon('trash')}</button><input type="file" id="wvFile" hidden accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm"></span>`, 'data-show="bgKind=video" data-kw="живые обои видео ролик mp4 webm"')}
+          ${row('Скорость обоев', '', `${range('min="0.25" max="2" step="0.25" data-key="liveSpeed"')}<output data-out="liveSpeed"></output>`, 'data-show="bgKind=live|video" data-kw="живые обои скорость анимация"')}
+          ${row('Плавность обоев', '«Экономно» меньше нагружает видеокарту, «Максимум» — 60 кадров в секунду и полная чёткость', '<span class="seg" data-key="liveQuality"><button data-v="eco">Экономно</button><button data-v="normal">Обычно</button><button data-v="max">Максимум</button></span>', 'data-show="bgKind=live" data-kw="живые обои плавность fps кадры качество нагрузка"')}
+          ${row('Останавливать без фокуса', 'Обои замирают, когда вы работаете в другой программе. Если окно не видно совсем, они стоят всегда', toggle('data-key', 'liveIdle'), 'data-show="bgKind=live|video" data-kw="живые обои пауза фокус батарея экономия"')}
           ${row('Цвет фона', '', '<label class="cp big"><input type="color" data-key="bgColor" aria-label="Цвет фона"></label>', 'data-show="bgKind=color"')}
           ${row('Цвета градиента', 'Средний можно убрать крестиком', `<span class="cps"><label class="cp" title="Начало"><input type="color" data-key="bgFrom" aria-label="Начало градиента"></label>${colorPick('bgVia', 'Середина градиента', 'Без середины')}<label class="cp" title="Конец"><input type="color" data-key="bgTo" aria-label="Конец градиента"></label></span>`, 'data-show="bgKind=gradient"')}
           ${row('Направление', '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
@@ -684,17 +689,17 @@ function createPanels(ax) {
     $$('input[type=range]', box).forEach(syncRange);
     $$('[data-out]', box).forEach((el) => {
       const k = el.dataset.out;
-      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
+      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'liveSpeed' ? `×${A[k]}` : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
     });
     syncProxy(box);
     $$('[data-preset]', box).forEach((b) => b.classList.toggle('on', b.dataset.preset === A.preset));
     $$('[data-accent]', box).forEach((b) => b.classList.toggle('on', b.dataset.accent.toLowerCase() === String(A.accent).toLowerCase()));
     $$('[data-layout-pick]', box).forEach((b) => b.classList.toggle('on', b.dataset.layoutPick === A.layout));
-    // data-show="ключ=значение" — строка видна при этом значении, «ключ!=значение» — при любом другом.
+    // data-show="ключ=значение" — строка видна при этом значении (или одном из «а|б»), «ключ!=значение» — при любом другом.
     $$('[data-show]', box).forEach((el) => {
       const [k, v] = el.dataset.show.split('=');
       const not = k.endsWith('!');
-      el.hidden = (String(A[not ? k.slice(0, -1) : k]) === v) === not;
+      el.hidden = v.split('|').includes(String(A[not ? k.slice(0, -1) : k])) === not;
     });
     const bp = $('#bpos', box);
     if (bp && !bp.classList.contains('drag')) bp.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
@@ -734,6 +739,15 @@ function createPanels(ax) {
       $('#wpClear', box).hidden = !has;
       $('#wpPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
     }
+    const film = $('#wvThumb', box);
+    if (film) {
+      const has = +A.bgVideo > 0;
+      const still = has ? Live.videoStill(A.bgVideo) : '';
+      film.style.backgroundImage = still ? `url("${still}")` : '';
+      film.classList.toggle('none', !has);
+      $('#wvClear', box).hidden = !has;
+      if (!wpSend?.video) $('#wvPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
+    }
     fillScenes();
   }
   // Галерея рисуется, когда её открыли: в остальное время она не нужна.
@@ -746,6 +760,14 @@ function createPanels(ax) {
       }
       for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === ax.A.bgScene);
     }
+    const lives = $('#bgLives');
+    if (lives && ax.A.bgKind === 'live') {
+      if (!lives.firstChild && lives.parentElement.offsetParent) {
+        lives.innerHTML = Live.groups.map((g) => g.items.map((i) => `<button data-live="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
+        Live.paint([...lives.children].map((b) => [b, b.dataset.live]));
+      }
+      for (const b of lives.children) b.classList.toggle('on', b.dataset.live === ax.A.bgLive);
+    }
   }
 
   // Своя картинка фона. Интерфейс сам уменьшает её до размера экрана (не больше 3840 px по
@@ -756,6 +778,7 @@ function createPanels(ax) {
   // before — что поменять в виде, когда картинка готова (выбрали на новой вкладке).
   async function pickWallpaper(file, before) {
     if (!file) return;
+    if (wpSend) { ax.toast('Подождите: прошлый файл ещё сохраняется'); return; }
     if (!/^image\//.test(file.type)) { ax.toast('Это не картинка'); return; }
     const btn = $('#wpPick');
     btn?.classList.add('busy');
@@ -784,25 +807,57 @@ function createPanels(ax) {
     wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0, before };
     sendWallpaperChunk();
   }
-  function sendWallpaperChunk() {
-    const part = wpSend.bytes.subarray(wpSend.sent, wpSend.sent + WP_CHUNK);
-    wpSend.expect = wpSend.sent + part.length;
-    ax.send({ cmd: 'wallpaper_chunk', offset: wpSend.sent, data: b64(part) });
+  // Своё видео для живых обоев: файл как есть, читаем его с диска кусками.
+  async function pickVideo(file, before) {
+    if (!file) return;
+    if (wpSend) { ax.toast('Подождите: прошлый файл ещё сохраняется'); return; }
+    // Занимаем место сразу: пока файл проверяется, второй не выбрать.
+    const mine = { video: true, file, sent: 0, expect: 0, before };
+    wpSend = mine;
+    $('#wvPick')?.classList.add('busy');
+    const bad = await Live.check(file);
+    if (bad) { wpSend = null; $('#wvPick')?.classList.remove('busy'); ax.toast(bad); return; }
+    if (file.size > 20 * 1024 * 1024) ax.toast('Сохраняем видео, это займёт немного времени');
+    sendWallpaperChunk();
+  }
+  async function sendWallpaperChunk() {
+    const job = wpSend;
+    let part;
+    if (job.video) {
+      try { part = new Uint8Array(await job.file.slice(job.sent, job.sent + WP_CHUNK).arrayBuffer()); } catch {
+        // Файл убрали с диска посреди чтения.
+        wpSend = null;
+        $('#wvPick')?.classList.remove('busy');
+        ax.toast('Видео не прочиталось');
+        return;
+      }
+      const btn = $('#wvPick');
+      if (btn) btn.textContent = `${Math.floor(job.sent / job.file.size * 100)}%`;
+    } else part = job.bytes.subarray(job.sent, job.sent + WP_CHUNK);
+    job.expect = job.sent + part.length;
+    ax.send({ cmd: 'wallpaper_chunk', offset: job.sent, data: b64(part), video: !!job.video });
+  }
+  function clearVideo() {
+    ax.send({ cmd: 'wallpaper_clear', video: true });
+    Live.forget();
   }
   function onWallpaper(m) {
     if (!wpSend) return;
-    const done = () => { wpSend = null; $('#wpPick')?.classList.remove('busy'); };
+    const { video } = wpSend;
+    const done = () => { wpSend = null; $(video ? '#wvPick' : '#wpPick')?.classList.remove('busy'); };
     if (m.error) { done(); ax.toast(m.error); return; }
     if (m.done) {
       const { before } = wpSend;
       done();
-      ax.swap(() => { before?.(); ax.A.bgKind = 'image'; ax.A.bgImage = Date.now(); ax.applyAppearance(); });
+      if (video) Live.forget();
+      ax.swap(() => { before?.(); ax.A.bgKind = video ? 'video' : 'image'; ax.A[video ? 'bgVideo' : 'bgImage'] = Date.now(); ax.applyAppearance(); });
       ax.saveSettings();
       return;
     }
     if (m.size !== wpSend.expect) return;
     wpSend.sent = m.size;
-    if (wpSend.sent >= wpSend.bytes.length) ax.send({ cmd: 'wallpaper_commit' });
+    const size = video ? wpSend.file.size : wpSend.bytes.length;
+    if (wpSend.sent >= size) ax.send({ cmd: 'wallpaper_commit', video, size });
     else sendWallpaperChunk();
   }
 
@@ -1213,6 +1268,7 @@ function createPanels(ax) {
     const seg = b.closest('.seg');
     // «Картинка», а своей ещё нет — сразу выбор файла (щелчок человека: окно выбора откроется).
     if (seg?.dataset.key === 'bgKind' && b.dataset.v === 'image' && !(+ax.A.bgImage > 0)) $('#wpFile', sheet)?.click();
+    if (seg?.dataset.key === 'bgKind' && b.dataset.v === 'video' && !(+ax.A.bgVideo > 0)) $('#wvFile', sheet)?.click();
     if (seg?.dataset.key && b.dataset.v) {
       const key = seg.dataset.key;
       ax.swap(() => { ax.A[key] = b.dataset.v; if (key === 'mode') ax.A.preset = 'custom'; ax.applyAppearance(); }, e);
@@ -1220,6 +1276,7 @@ function createPanels(ax) {
       return;
     }
     if (b.dataset.scene) { ax.setA('bgScene', b.dataset.scene); return; }
+    if (b.dataset.live) { ax.setA('bgLive', b.dataset.live); return; }
     if (b.dataset.accent) { ax.setA('accent', b.dataset.accent); return; }
     if (b.dataset.engine) { pickEngine(b.dataset.engine); return; }
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
@@ -1271,17 +1328,24 @@ function createPanels(ax) {
       case 'px-apply': applyProxy(); break;
       // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP
       // и новая вкладка: там заметки и дела.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, webappsLast: undefined, netBtnKept: undefined, ntLayout: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, bgVideo: undefined, webappsLast: undefined, netBtnKept: undefined, ntLayout: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
         if (+ax.A.bgImage > 0) ax.send({ cmd: 'wallpaper_clear' });
+        if (+ax.A.bgVideo > 0) clearVideo();
         ax.swap(() => { ax.resetAppearance(); }, e); ax.saveSettings(); ax.toast('Настройки вида сброшены'); break;
       case 'col-clear': ax.setA(b.dataset.k, ''); break;
       case 'wp-pick': $('#wpFile', sheet).click(); break;
       case 'wp-clear':
         ax.send({ cmd: 'wallpaper_clear' });
         ax.swap(() => { ax.A.bgImage = 0; ax.A.bgKind = 'theme'; ax.applyAppearance(); }, e);
+        ax.saveSettings();
+        break;
+      case 'wv-pick': $('#wvFile', sheet).click(); break;
+      case 'wv-clear':
+        clearVideo();
+        ax.swap(() => { ax.A.bgVideo = 0; ax.A.bgKind = 'theme'; ax.applyAppearance(); }, e);
         ax.saveSettings();
         break;
       case 'nt-tune': ax.customizeNewtab(); break;
@@ -1817,8 +1881,8 @@ function createPanels(ax) {
     });
     sheet.addEventListener('pointerdown', dragBar);
     sheet.addEventListener('change', (e) => {
-      if (e.target.id !== 'wpFile') return;
-      pickWallpaper(e.target.files?.[0]);
+      if (e.target.id !== 'wpFile' && e.target.id !== 'wvFile') return;
+      (e.target.id === 'wvFile' ? pickVideo : pickWallpaper)(e.target.files?.[0]);
       e.target.value = '';
     });
     sheet.addEventListener('keydown', (e) => {
@@ -1931,6 +1995,7 @@ function createPanels(ax) {
     $('#setBtn').classList.remove('on');
     // Галерея фонов соберётся снова, когда настройки откроют.
     $('#bgScenes')?.replaceChildren();
+    $('#bgLives')?.replaceChildren();
   }
   // Переключились на другую вкладку: настройки прячутся сразу, как любая вкладка.
   function hide() {
@@ -2210,5 +2275,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, pickWallpaper, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }
