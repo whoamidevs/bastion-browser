@@ -445,9 +445,11 @@ function createWidgets(ax) {
             st.t = setTimeout(() => { st.end = 0; st.left = full(); ring(); ax.toast('Таймер: время вышло'); els.get(item.id)?.view.tick?.(new Date()); }, st.left * 1000);
           }
           draw();
+          pace();
         });
         body.querySelector('.w-reset').addEventListener('click', () => { clearTimeout(st.t); Object.assign(st, { end: 0, left: full(), of: full() }); draw(); });
-        return { every: 1, tick: draw };
+        // Стоящему таймеру просыпаться незачем.
+        return { get every() { return st.end ? 1 : 60; }, tick: draw };
       },
     },
     until: {
@@ -513,7 +515,7 @@ function createWidgets(ax) {
     },
   };
 
-  Object.assign(TYPES, moreWidgets({ esc, clamp, two, plural, ringSvg, setData, send: ax.send, toast: ax.toast }));
+  Object.assign(TYPES, moreWidgets({ esc, clamp, two, plural, ringSvg, setData, pace, send: ax.send, toast: ax.toast }));
   const GROUPS = ['Время', 'Под рукой', 'Дела', 'Украшения'];
 
   function ring() {
@@ -880,6 +882,8 @@ function createWidgets(ax) {
     sideWhat = what;
     side.classList.toggle('on', !!what);
     side.inert = !what;
+    // Закрытая панель не держит в памяти галерею: содержимое уходит, когда она уехала.
+    if (!what) setTimeout(() => { if (!sideWhat) side.replaceChildren(); }, 600);
     if (what === 'widgets') drawWidgets();
     else if (what === 'bg') drawBg();
     sync();
@@ -1170,6 +1174,8 @@ function createWidgets(ax) {
     popFor = null;
     if (pop.contains(document.activeElement)) document.activeElement.blur();
     pop.classList.remove('on');
+    // Миниатюры видов — целые виджеты: закрытому окошку они не нужны.
+    setTimeout(() => { if (!popFor) pop.replaceChildren(); }, 600);
   }
   // Текст применяется, когда допечатали: погода не спрашивает прогноз на каждую букву.
   let optTimer;

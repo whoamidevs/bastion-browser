@@ -479,22 +479,62 @@ const Backdrops = (() => {
   ].map(([name, items]) => ({ name, items: items.map(([id, title, tone, css]) => ({ id, name: title, tone, css })) }));
   const all = new Map(groups.flatMap((g) => g.items.map((it) => [it.id, it])));
 
-  // Готовое значение background-image. Картинку рисуем один раз, когда её впервые попросили.
+  // SVG-картинка для движка — целый документ со своей памятью, и живёт она, пока жив её адрес.
+  // Поэтому полный рисунок держим один — тот, что стоит фоном, а в галерее вместо рисунков
+  // маленькие снимки: на каждый — несколько килобайт.
+  function draw(id) {
+    gid = 0;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${scenes[id]()}</svg>`;
+    return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  }
+  let now = { id: '', url: '' };
+  // Готовое значение background-image для фона окна.
   function css(id) {
     const it = all.get(id);
     if (!it) return '';
-    if (!it.css) {
-      gid = 0;
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${scenes[id]()}</svg>`;
-      it.css = `url("${URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))}")`;
+    if (it.css) return it.css;
+    if (now.id !== id) {
+      const old = now.url;
+      now = { id, url: draw(id) };
+      // Прежний ещё на экране, пока не нарисовался новый.
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
     }
-    return it.css;
+    return `url("${now.url}")`;
   }
-  // Галерея: рисуем по очереди, по нескольку за кадр, чтобы она открылась сразу. list — [элемент, id].
-  function paint(list) {
-    const until = performance.now() + 10;
-    while (list.length && performance.now() < until) { const [el, id] = list.shift(); el.style.backgroundImage = css(id); }
-    if (list.length && list[0][0].isConnected) requestAnimationFrame(() => paint(list));
+
+  // ---------- галерея ----------
+  const [TW, TH] = [320, 180];
+  const thumbs = new Map(); // id → адрес снимка
+  async function shoot(id, canvas) {
+    const url = draw(id);
+    const im = new Image();
+    try {
+      im.src = url;
+      await im.decode();
+      canvas.getContext('2d').drawImage(im, 0, 0, TW, TH);
+      const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.88));
+      if (blob && !thumbs.has(id)) thumbs.set(id, URL.createObjectURL(blob));
+    } finally {
+      im.src = '';
+      URL.revokeObjectURL(url);
+    }
+  }
+  // Готовое ставим сразу, остальное снимаем по очереди, чтобы галерея открылась мгновенно.
+  // Закрыли её — бросаем. list — [элемент, id].
+  async function paint(list) {
+    const put = (el, id) => { el.style.backgroundImage = all.get(id).css || `url("${thumbs.get(id)}")`; };
+    const wait = [];
+    for (const [el, id] of list) if (all.get(id).css || thumbs.has(id)) put(el, id); else wait.push([el, id]);
+    if (!wait.length) return;
+    const canvas = Object.assign(document.createElement('canvas'), { width: TW, height: TH });
+    for (const [el, id] of wait) {
+      if (!el.isConnected) break;
+      try {
+        if (!thumbs.has(id)) await shoot(id, canvas);
+        if (thumbs.has(id)) put(el, id);
+      } catch { /* останется пустая карточка с названием */ }
+    }
+    canvas.width = 0;
   }
   // Случайный фон, но не тот, что уже стоит.
   const any = (not) => { const ids = [...all.keys()].filter((id) => id !== not); return ids[Math.floor(Math.random() * ids.length)]; };

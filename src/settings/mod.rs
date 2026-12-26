@@ -169,9 +169,12 @@ pub struct Settings {
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
-    /// Статус в Discord (см. `discord`, PRIVACY.md). Его видят другие люди, поэтому
-    /// сам не включается.
+    /// Статус в Discord (см. `discord`, PRIVACY.md). Включён, пока его не выключат;
+    /// до приветствия, где об этом сказано, не показывается (см. `App::sync_discord`).
     pub discord: bool,
+    /// Человек сам включал или выключал статус. Раньше он был выключен по умолчанию, и
+    /// `discord: false` без этой отметки — прежнее умолчание, а не выбор (`fix_discord`).
+    pub discord_chosen: bool,
     #[serde(deserialize_with = "identity::lenient")]
     pub discord_show: crate::discord::Show,
     /// Своя строка статуса (для `text`). Хранится и при другом выборе.
@@ -238,7 +241,8 @@ impl Default for Settings {
             adblock_updates: true,
             adblock_cookies: true,
             adblock_sites: Vec::new(),
-            discord: false,
+            discord: true,
+            discord_chosen: false,
             discord_show: crate::discord::Show::App,
             discord_text: String::new(),
             discord_time: true,
@@ -389,6 +393,7 @@ impl Settings {
             self.ui_cpu = on;
         }
         if let Some(on) = incoming.discord {
+            self.discord_chosen |= on != self.discord;
             self.discord = on;
         }
         if let Some(show) = incoming.discord_show {
@@ -485,8 +490,22 @@ impl Settings {
         }
     }
 
+    /// Настройки прежних версий: статус, который не трогали, включается. Меняли, что в нём
+    /// показывать, — значит, его включали, а потом выключили сами: таким и остаётся.
+    fn fix_discord(&mut self) {
+        if self.discord || self.discord_chosen {
+            return;
+        }
+        let touched = self.discord_show != crate::discord::Show::App
+            || !self.discord_text.is_empty()
+            || !self.discord_time;
+        self.discord = !touched;
+        self.discord_chosen = touched;
+    }
+
     fn sanitized(mut self) -> Self {
         self.fix_search();
+        self.fix_discord();
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
@@ -558,6 +577,29 @@ pub fn clean_bypass(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn discord_is_on_until_switched_off() {
+        let on = |json: &str| {
+            let settings: Settings = serde_json::from_str(json).unwrap();
+            let settings = settings.sanitized();
+            // Записали и прочитали снова: решение то же.
+            let again = serde_json::to_string(&settings).unwrap();
+            let again: Settings = serde_json::from_str(&again).unwrap();
+            assert_eq!(again.sanitized().discord, settings.discord, "{json}");
+            settings.discord
+        };
+        assert!(on("{}"));
+        // Прежние версии писали своё умолчание.
+        assert!(on(
+            r#"{"discord":false,"discord_show":"app","discord_text":"","discord_time":true}"#
+        ));
+        // Выключил сам человек.
+        assert!(!on(r#"{"discord":false,"discord_chosen":true}"#));
+        assert!(!on(r#"{"discord":false,"discord_show":"site"}"#));
+        assert!(!on(r#"{"discord":false,"discord_time":false}"#));
+    }
 
     fn incoming(engine: &str, custom: &str) -> serde_json::Result<SettingsIn> {
         serde_json::from_value(serde_json::json!({
