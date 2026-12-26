@@ -731,14 +731,17 @@ function createPanels(ax) {
       $('#wpClear', box).hidden = !has;
       $('#wpPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
     }
-    // Галерея рисуется, когда её открыли: в остальное время она не нужна.
-    const bgs = $('#bgScenes', box);
-    if (bgs && A.bgKind === 'scene') {
+    fillScenes();
+  }
+  // Галерея рисуется, когда её открыли: в остальное время она не нужна.
+  function fillScenes() {
+    const bgs = $('#bgScenes');
+    if (bgs && ax.A.bgKind === 'scene') {
       if (!bgs.firstChild && bgs.parentElement.offsetParent) {
         bgs.innerHTML = Backdrops.groups.map((g) => g.items.map((i) => `<button data-scene="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
         Backdrops.paint([...bgs.children].map((b) => [b, b.dataset.scene]));
       }
-      for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === A.bgScene);
+      for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === ax.A.bgScene);
     }
   }
 
@@ -1916,12 +1919,15 @@ function createPanels(ax) {
     if (sheet.classList.contains('on')) return;
     sheet.classList.add('on');
     $('#setBtn').classList.add('on');
+    fillScenes();
     requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
   }
   function drop() {
     sheet.inert = false;
     sheet.classList.remove('on');
     $('#setBtn').classList.remove('on');
+    // Галерея фонов соберётся снова, когда настройки откроют.
+    $('#bgScenes')?.replaceChildren();
   }
   // Переключились на другую вкладку: настройки прячутся сразу, как любая вкладка.
   function hide() {

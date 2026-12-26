@@ -285,9 +285,10 @@ function moreWidgets(k) {
         body.querySelector('.w-go').addEventListener('click', () => {
           if (st.from) { st.had += Date.now() - st.from; st.from = 0; } else st.from = Date.now();
           draw();
+          k.pace();
         });
         body.querySelector('.w-reset').addEventListener('click', () => { Object.assign(st, { had: 0, from: 0 }); draw(); });
-        return { every: 1, tick: draw };
+        return { get every() { return st.from ? 1 : 60; }, tick: draw };
       },
     },
     calc: {
