@@ -21,39 +21,49 @@ function Moves($name) {
   $a.Dispose(); $b.Dispose()
   [Math]::Round($diff / $n, 4)
 }
-# Секунды процессора всех процессов Bastion за $sec секунд. Чужое окно тем временем живёт.
-function Busy($app, $sec) {
-  $ids = (Family $app.Id).ProcessId
-  $was = Spent $ids
-  Pump $sec
-  [Math]::Round((Spent $ids) - $was, 2)
+# Секунды процессора всех процессов Bastion за $sec секунд, по каждому процессу — в журнал.
+function Busy($sec, $what) {
+  $was = Spent; Start-Sleep $sec; $now = Spent
+  $sum = 0
+  foreach ($id in $now.Keys) {
+    if (-not $was.ContainsKey($id)) { continue }
+    $d = $now[$id].cpu - $was[$id].cpu
+    $sum += $d
+    Write-Host "  ${what}: $($now[$id].name) $id (от $($now[$id].parent)) $([Math]::Round($d, 2)) с"
+  }
+  [Math]::Round($sum, 2)
 }
 # Счётчики Windows, а не Get-Process: у процессов движка в песочнице тот времени не видит.
-function Spent($ids) {
-  $sum = 0
-  Get-CimInstance Win32_Process -Property ProcessId, KernelModeTime, UserModeTime |
-    ForEach-Object { if ($ids -contains $_.ProcessId) { $sum += $_.KernelModeTime + $_.UserModeTime } }
-  $sum / 1e7
+# Других программ на WebView2 на сборщике нет, поэтому берём все процессы движка.
+function Spent {
+  $all = @{}
+  Get-CimInstance Win32_Process -Filter "Name='bastion.exe' OR Name='msedgewebview2.exe'" | ForEach-Object {
+    $all[[int]$_.ProcessId] = @{ name = $_.Name; parent = $_.ParentProcessId; cpu = ($_.KernelModeTime + $_.UserModeTime) / 1e7 }
+  }
+  $all
 }
-function Pump($sec) {
-  $end = (Get-Date).AddSeconds($sec)
-  while ((Get-Date) -lt $end) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 30 }
-}
+# Чужое белое окно поверх экрана: на $width его ширины. Отдельная программа, как и в жизни.
+$window = @'
+param([double]$width)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f = New-Object System.Windows.Forms.Form
+$f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true; $f.BackColor = 'White'
+$f.Bounds = New-Object System.Drawing.Rectangle $b.Left, $b.Top, ([int]($b.Width * $width)), $b.Height
+$f.Add_Shown({ $f.Activate() })
+[System.Windows.Forms.Application]::Run($f)
+'@
 function Cover($width) {
-  $f = [System.Windows.Forms.Form]::new()
-  $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true
-  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $f.Bounds = [System.Drawing.Rectangle]::new($b.Left, $b.Top, [int]($b.Width * $width), $b.Height)
-  $f.BackColor = 'White'
-  $f.Show()
-  # Первое окно процесса Windows показывает так, как запустили сам процесс, а на сборщике он скрыт.
-  [void][V]::ShowWindow($f.Handle, 5)
-  [void]$f.Activate()
-  Pump 3
-  $p = Shot $r "$Out\$name-cover.png"
-  Need ((Share $p 'FFFFFF' 0 ($width - 0.05) 100 400) -gt 0.95) "${name}: чужое окно сверху ($width)"
-  $p.Dispose()
-  $f
+  $file = "$Out\window.ps1"
+  [IO.File]::WriteAllText($file, $window)
+  $p = Start-Process powershell "-NoProfile -Sta -ExecutionPolicy Bypass -File `"$file`" $width" -WindowStyle Minimized -PassThru
+  Start-Sleep 6
+  $shot = Shot $r "$Out\$name-cover-$width.png"
+  $white = Share $shot 'FFFFFF' 0.02 ($width - 0.05) 100 400
+  $c = $shot.GetPixel(200, 300)
+  $shot.Dispose()
+  Need ($white -gt 0.95) "${name}: чужое окно сверху ($width, белого $([Math]::Round($white, 2)), точка $c, жива: $(-not $p.HasExited))"
+  $p
 }
 function Try-Live($name, $look) {
   Json "$Out\$name\settings.json" @{
@@ -74,19 +84,19 @@ function Try-Live($name, $look) {
     Start-Sleep 4
     $m = Moves "$name-loop"
     Need ($m -gt 0.001) "${name}: движется и дальше ($m)"
-    $open = Busy $app 4
+    $open = Busy 4 'открыто'
     $half = Cover 0.5
     $m = Moves "$name-half"
     Need ($m -gt 0.001) "${name}: закрыто наполовину — движется ($m)"
-    $half.Close()
+    Stop-Process -Id $half.Id -Force
     $full = Cover 1
-    $hidden = Busy $app 4
-    $full.Close(); Pump 3
+    $hidden = Busy 4 'закрыто'
+    Stop-Process -Id $full.Id -Force; Start-Sleep 3
     $m = Moves "$name-back"
     Need ($m -gt 0.001) "${name}: снова видно — движется ($m)"
     [void][V]::ShowWindow($app.MainWindowHandle, 6)
-    Pump 3
-    $min = Busy $app 4
+    Start-Sleep 3
+    $min = Busy 4 'свёрнуто'
     Write-Host "::notice::${name}: процессор за 4 с — открыто $open, закрыто чужим окном $hidden, свёрнуто $min"
     Need ($open -gt 0.2) "${name}: видно, что открытое тратит процессор"
     Need ($hidden -lt $open * 0.35) "${name}: закрытое чужим окном стоит"
