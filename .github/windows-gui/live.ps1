@@ -24,10 +24,16 @@ function Moves($name) {
 # Секунды процессора всех процессов Bastion за $sec секунд. Чужое окно тем временем живёт.
 function Busy($app, $sec) {
   $ids = (Family $app.Id).ProcessId
-  $cpu = { (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object CPU -Sum).Sum }
-  $was = & $cpu
+  $was = Spent $ids
   Pump $sec
-  [Math]::Round((& $cpu) - $was, 2)
+  [Math]::Round((Spent $ids) - $was, 2)
+}
+# Счётчики Windows, а не Get-Process: у процессов движка в песочнице тот времени не видит.
+function Spent($ids) {
+  $sum = 0
+  Get-CimInstance Win32_Process -Property ProcessId, KernelModeTime, UserModeTime |
+    ForEach-Object { if ($ids -contains $_.ProcessId) { $sum += $_.KernelModeTime + $_.UserModeTime } }
+  $sum / 1e7
 }
 function Pump($sec) {
   $end = (Get-Date).AddSeconds($sec)
@@ -38,8 +44,15 @@ function Cover($width) {
   $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.TopMost = $true
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
   $f.Bounds = [System.Drawing.Rectangle]::new($b.Left, $b.Top, [int]($b.Width * $width), $b.Height)
-  $f.Show(); $f.Activate()
+  $f.BackColor = 'White'
+  $f.Show()
+  # Первое окно процесса Windows показывает так, как запустили сам процесс, а на сборщике он скрыт.
+  [void][V]::ShowWindow($f.Handle, 5)
+  [void]$f.Activate()
   Pump 3
+  $p = Shot $r "$Out\$name-cover.png"
+  Need ((Share $p 'FFFFFF' 0 ($width - 0.05) 100 400) -gt 0.95) "${name}: чужое окно сверху ($width)"
+  $p.Dispose()
   $f
 }
 function Try-Live($name, $look) {
@@ -64,7 +77,7 @@ function Try-Live($name, $look) {
     $open = Busy $app 4
     $half = Cover 0.5
     $m = Moves "$name-half"
-    Need ($m -gt 0.0005) "${name}: закрыто наполовину — движется ($m)"
+    Need ($m -gt 0.001) "${name}: закрыто наполовину — движется ($m)"
     $half.Close()
     $full = Cover 1
     $hidden = Busy $app 4
@@ -75,8 +88,9 @@ function Try-Live($name, $look) {
     Pump 3
     $min = Busy $app 4
     Write-Host "::notice::${name}: процессор за 4 с — открыто $open, закрыто чужим окном $hidden, свёрнуто $min"
-    Need ($hidden -lt [Math]::Max(0.3, $open * 0.3)) "${name}: закрытое чужим окном стоит"
-    Need ($min -lt [Math]::Max(0.3, $open * 0.3)) "${name}: свёрнутое стоит"
+    Need ($open -gt 0.2) "${name}: видно, что открытое тратит процессор"
+    Need ($hidden -lt $open * 0.35) "${name}: закрытое чужим окном стоит"
+    Need ($min -lt $open * 0.35) "${name}: свёрнутое стоит"
   } finally {
     Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep 2
