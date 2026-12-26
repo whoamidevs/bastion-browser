@@ -91,6 +91,9 @@
     // Панель (ui/barkit.js): что на ней и в каком порядке; null — как всегда. barOrder и
     // actsOrder — прежний порядок групп: из него собирается панель, пока свою не настроили.
     bar: null, barHide: [], sideOmniLow: false,
+    // Обзор вкладок: сочетание ('cse' — Ctrl+Shift+E, 'tick' — Ctrl+`, 'f4'), картинки
+    // страниц, размер карточек (s, m, l) и кнопка перед вкладками. Первые три читает и Rust.
+    overview: true, overviewKey: 'cse', overviewShots: true, overviewSize: 'm', overviewBtn: true,
     barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'apps', 'ai', 'set'],
     // Вид панели: размер, вкладки, адресная строка, кнопки, кнопки окна, панель закладок.
     barSize: 'm', tabShape: 'card', tabWidth: 190, omniShape: 'fill', omniWidth: 30, omniAlign: 'center',
@@ -714,6 +717,7 @@
     if (INCOGNITO) incognitoLook(st);
     bk.look();
     app.classList.toggle('tab-icons', !A.tabTitles);
+    syncOvBtn();
     bm.configure(A.bookmarksBar !== false);
     applyUserCss(A.customCss);
     renderDs();
@@ -1532,6 +1536,30 @@
     wp.close();
     qs.open();
   }
+  // ---------- обзор вкладок сеткой (ui/overview.js) ----------
+  const OV_KEYS = { cse: 'Ctrl+Shift+E', tick: 'Ctrl+`', f4: 'F4' };
+  const ov = createOverview({
+    esc, send, ms, setOverlay, NEWTAB, favHtml: (u) => favHtml(u), button: $('#ovBtn'),
+    tabs: () => S.tabs.filter(inSpace),
+    groups: () => S.groups,
+    active: () => S.active,
+    shots: () => A.overviewShots !== false,
+    size: () => (['s', 'l'].includes(A.overviewSize) ? A.overviewSize : 'm'),
+    back() { if (activeTab()?.url === NEWTAB) newtab.focus(); else send({ cmd: 'quick_closed' }); },
+  });
+  function toggleOverview() {
+    if (A.overview === false || overlayReasons.has('onb') || extensionPrompt.open) return;
+    isl.onOmniFocus();
+    ab.close();
+    wp.close();
+    ov.open();
+  }
+  function syncOvBtn() {
+    const b = $('#ovBtn');
+    b.hidden = A.overview === false || A.overviewBtn === false;
+    b.title = `Обзор вкладок (${OV_KEYS[A.overviewKey] || OV_KEYS.cse})`;
+  }
+  $('#ovBtn').addEventListener('click', () => hotkey('overview'));
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
   let wantTune = false;
@@ -2272,6 +2300,10 @@
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState('AltGraph');
     const c = e.code;
     if (c === 'Escape' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) return 'task_manager';
+    if (A.overview !== false) {
+      const k = A.overviewKey;
+      if (k === 'tick' ? mod && !e.shiftKey && c === 'Backquote' : k === 'f4' ? c === 'F4' && !mod && !e.altKey && !e.shiftKey : mod && e.shiftKey && c === 'KeyE') return 'overview';
+    }
     if (mod && e.shiftKey && c === 'KeyT') return 'restore_tab';
     if (mod && !e.shiftKey && c === 'KeyT') return 'new_tab';
     if (mod && !e.shiftKey && c === 'KeyN') return 'new_window';
@@ -2306,7 +2338,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open || qs.key(e)) return;
+    if (extensionPrompt.open || qs.key(e) || ov.key(e)) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2324,6 +2356,7 @@
   function hotkey(a) {
     if (a !== 'quick_search') qs.close();
     bk.close();
+    if (a !== 'overview') ov.close();
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2338,6 +2371,7 @@
         else { revealSide(); startFind(); }
         break;
       case 'quick_search': toggleQuick(); break;
+      case 'overview': toggleOverview(); break;
       case 'settings': openSettings(); break;
       case 'history': if (!overlayReasons.has('onb')) openHistory(); break;
       case 'downloads': if (!overlayReasons.has('onb')) dl.toggle(); break;
@@ -2576,6 +2610,7 @@
     isl.sync();
     tmem.sync();
     qs.sync();
+    ov.sync();
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -2727,6 +2762,7 @@
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); panels.onTasks(m); },
     quick(m) { qs.onResults(m); },
+    thumbs(m) { ov.onThumbs(m); },
     history_count(m) { hist.onCount(m); },
     bookmarks(m) { bm.onList(m); },
     // Вкладку из другого окна отпустили над этим окном: её место в полосе — по точке.
