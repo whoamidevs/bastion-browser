@@ -53,7 +53,7 @@ const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const PNG_MAX_PIXELS: i64 = 4_000_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
+pub enum Format {
     Png,
     Jpeg,
 }
@@ -254,6 +254,22 @@ impl Snapshots {
         self.seq != 0 && event.seq() == self.seq
     }
 
+    /// Готовый снимок страницы из события и её вкладка: для обзора вкладок.
+    #[cfg(windows)]
+    pub fn picture(&self, event: &Event) -> Option<(TabId, Vec<u8>)> {
+        let &Event::Captured {
+            seq,
+            part,
+            ok: true,
+        } = event
+        else {
+            return None;
+        };
+        let taken = self.taken.iter().find(|t| t.part == part)?;
+        let path = format!("/snapshot/{seq}-{}.{}", part.name(), taken.format.ext());
+        Some((taken.tab?, serve(&path)?.1))
+    }
+
     /// Webview должны остаться на экране: снимок ещё не на месте.
     pub fn holding(&self) -> bool {
         matches!(self.phase, Phase::Capturing | Phase::Showing)
@@ -417,6 +433,22 @@ fn after(delay: Duration, events: &EventLoopProxy<UserEvent>, event: Event) {
 
 #[cfg(windows)]
 fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<UserEvent>) -> bool {
+    let part = target.part;
+    let events = events.clone();
+    capture_image(&target.core, format, move |image| {
+        let ok = image.is_some_and(|bytes| store_put(seq, part, format, bytes));
+        let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
+    })
+}
+
+/// Снимает webview целиком и отдаёт картинку в `done` (`None` — не вышло).
+/// `false` — съёмка не началась, `done` не позовут.
+#[cfg(windows)]
+pub fn capture_image(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    format: Format,
+    done: impl FnOnce(Option<Vec<u8>>) + 'static,
+) -> bool {
     use webview2_com::{
         CapturePreviewCompletedHandler,
         Microsoft::Web::WebView2::Win32::{
@@ -433,12 +465,8 @@ fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<Us
         return false;
     };
     let output = stream.clone();
-    let part = target.part;
-    let events = events.clone();
     let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
-        let ok = result.is_ok()
-            && read_all(&output).is_some_and(|bytes| store_put(seq, part, format, bytes));
-        let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
+        done(result.ok().and_then(|()| read_all(&output)));
         Ok(())
     }));
     let kind = match format {
@@ -446,7 +474,7 @@ fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<Us
         Format::Jpeg => COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
     };
     // SAFETY: ядро живого webview, поток интерфейса; поток и обработчик WebView2 держит сам.
-    let started = unsafe { target.core.CapturePreview(kind, &stream, &handler) };
+    let started = unsafe { core.CapturePreview(kind, &stream, &handler) };
     started.is_ok()
 }
 
@@ -461,7 +489,7 @@ fn capture(
 }
 
 #[cfg(windows)]
-fn read_all(stream: &windows::Win32::System::Com::IStream) -> Option<Vec<u8>> {
+pub fn read_all(stream: &windows::Win32::System::Com::IStream) -> Option<Vec<u8>> {
     use windows::Win32::System::Com::{STREAM_SEEK_END, STREAM_SEEK_SET};
     let mut size = 0u64;
     // SAFETY: живой поток, указатели на локальные переменные и на буфер нужной длины.

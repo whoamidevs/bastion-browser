@@ -241,6 +241,16 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/tasks.css"),
     },
     Asset {
+        path: "/overview.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/overview.js"),
+    },
+    Asset {
+        path: "/overview.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/overview.css"),
+    },
+    Asset {
         path: "/dlpage.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/dlpage.js"),
@@ -260,6 +270,10 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     // Снимок страницы под окном. Этот протокол есть только у webview интерфейса,
     // поэтому сайты во вкладках снимок не запросят.
     if let Some((mime, bytes)) = crate::tabs::snapshot::serve(path) {
+        return respond(StatusCode::OK, mime, Cow::Owned(bytes));
+    }
+    // Картинка страницы для обзора вкладок.
+    if let Some((mime, bytes)) = crate::tabs::thumbs::serve(path) {
         return respond(StatusCode::OK, mime, Cow::Owned(bytes));
     }
     // Своя картинка фона окна из профиля — тоже только интерфейсу.

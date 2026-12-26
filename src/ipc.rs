@@ -582,7 +582,12 @@ pub enum UiCmd {
         #[serde(default)]
         alt: String,
     },
-    /// Быстрый поиск закрыли с клавиатуры: она снова у страницы активной вкладки.
+    /// Обзор вкладок открыли или закрыли. Ответ на `open` — `ToUi::Thumbs`.
+    Overview {
+        open: bool,
+    },
+    /// Быстрый поиск или обзор вкладок закрыли с клавиатуры: она снова у страницы
+    /// активной вкладки.
     QuickClosed,
     SaveSettings {
         settings: SettingsIn,
@@ -1581,6 +1586,10 @@ pub enum ToUi<'a> {
         tabs: Vec<QuickTab>,
         items: Vec<Suggestion>,
     },
+    /// Картинки страниц для обзора вкладок; придёт снова, когда какая-то обновится.
+    Thumbs {
+        items: Vec<crate::tabs::thumbs::View>,
+    },
     /// Подсказки поисковой системы на набранный `q` (могут прийти позже `Suggestions`).
     Completions {
         q: &'a str,
@@ -2037,6 +2046,15 @@ mod tests {
         ));
         let out = serde_json::to_string(&ToUi::SettingsLeave).unwrap_or_default();
         assert_eq!(out, r#"{"type":"settings_leave"}"#);
+    }
+
+    #[test]
+    fn parses_overview() {
+        assert!(matches!(
+            parse(r#"{"cmd":"overview","open":true}"#),
+            Ok(UiCmd::Overview { open: true })
+        ));
+        assert!(parse(r#"{"cmd":"overview"}"#).is_err());
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod downloads_page;
 pub(crate) mod extensions;
 mod history_page;
 mod newtab_tiles;
+mod overview;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
@@ -130,6 +131,8 @@ pub(crate) struct Win {
     /// Окно свёрнуто: его страницы, интерфейс и панель ИИ — в экономном режиме памяти
     /// (см. `App::sync_minimized`).
     minimized: bool,
+    /// Открыт обзор вкладок (`app/overview.rs`).
+    overview: bool,
 }
 
 /// Поля объявлены в порядке уничтожения: сначала webview, окна — последними.
@@ -471,6 +474,7 @@ impl App {
         app.sync_tracking();
         app.sync_identity();
         app.tabs.set_spaces_enabled(app.spaces_setting());
+        app.sync_overview_setting();
         app.restore_session(event_loop, session, open);
         Ok(app)
     }
@@ -630,10 +634,13 @@ impl App {
                 }
             }
             UserEvent::Snapshot(event) => {
+                #[cfg(windows)]
+                self.thumbs_from_snapshot(&event);
                 let events = self.events.clone();
                 let step = self.win_mut().snapshot.on_event(event, &events);
                 self.snapshot_step(step);
             }
+            UserEvent::Thumb(event) => self.on_thumb(event),
             UserEvent::SettingsLeft => {
                 let late: Vec<WinId> = self
                     .wins
@@ -1028,6 +1035,7 @@ impl App {
             }
             UiCmd::Suggest { q } => self.suggest(&q),
             UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
+            UiCmd::Overview { open } => self.set_overview(open),
             UiCmd::QuickClosed => self.focus_switched(),
             UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),
             UiCmd::ToggleBookmark => self.toggle_bookmark(),
@@ -1614,6 +1622,9 @@ impl App {
         self.limit_live_tabs();
         self.session_dirty = true;
         self.push_state();
+        for shown in std::iter::once(id).chain(side) {
+            self.thumb_soon(shown);
+        }
         // Вкладка, на которую перешли, могла ждать ответа на запрос разрешения.
         self.show_permission_ask();
         // Под открытым окном был снимок прежней вкладки.
@@ -1854,6 +1865,7 @@ impl App {
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
         crate::adblock::forget(id);
+        crate::tabs::thumbs::forget(id);
         // Закрытые настройки, история, диспетчер задач и загрузки возвращают туда,
         // откуда их открыли.
         let own = self
@@ -2092,6 +2104,7 @@ impl App {
         } else {
             // Загрузилась просыпающаяся страница: не ждём следующей проверки.
             self.on_waking(id, crate::tabs::waking::Event::Check);
+            self.thumb_soon(id);
         }
         self.push_state();
         if !source {
@@ -2533,6 +2546,7 @@ impl App {
         }
         self.limit_live_tabs();
         self.sync_spaces_setting();
+        self.sync_overview_setting();
         // Частые сайты включили или выключили — открытая новая вкладка меняет плитки сразу.
         if self.settings.newtab_frequent != old_frequent {
             self.push_state();
@@ -3099,6 +3113,7 @@ impl App {
         self.limit_live_tabs();
         self.prune_permission_asks();
         self.passwords_tick();
+        self.thumbs_tick();
         #[cfg(windows)]
         self.drop_idle_extension_host();
         // Скачивание из панели ИИ прервалось бы вместе с её webview.
