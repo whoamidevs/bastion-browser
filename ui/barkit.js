@@ -251,8 +251,9 @@ function createBarKit(ax) {
       <h5>Кнопки окна</h5>${cards('winLook')}<div data-not="side">${row('С какой стороны', seg('winSide'))}</div>
       <h5>Панель закладок</h5>${row('Показывать', tg('bookmarksBar', 'Показывать панель закладок'))}${row('Закладки', seg('bmLook'))}${row('По центру', tg('bmCenter', 'Закладки по центру'))}`;
   }
+  const readyHtml = () => `<div class="bk-ready">${PRESETS.map((p) => `<button data-ready="${p.id}">${mini(p)}<b>${p.t}</b></button>`).join('')}</div>`;
   function drawReady() {
-    body.innerHTML = `<p class="bk-note">Вариант меняет кнопки, их порядок и вид панели. Цвета и тема остаются вашими.</p><div class="bk-ready">${PRESETS.map((p) => `<button data-ready="${p.id}">${mini(p)}<b>${p.t}</b></button>`).join('')}</div>`;
+    body.innerHTML = `<p class="bk-note">Вариант меняет кнопки, их порядок и вид панели. Цвета и тема остаются вашими.</p>${readyHtml()}`;
   }
   let drawn = '';
   function sync() {
@@ -373,6 +374,12 @@ function createBarKit(ax) {
     if (i < 0 || i + by < 0 || i + by >= list.length) return;
     [list[i], list[i + by]] = [list[i + by], list[i]];
     setList(list);
+  }
+  // Стоит ли сейчас ровно этот вариант.
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function isNow(p) {
+    const want = { ...ax.DEFAULTS, ...p.set };
+    return LOOK_KEYS.every((k) => same(ax.A[k], want[k])) && same(ax.list(), clean(p.bar || ax.derived()));
   }
   function apply(p) {
     push();
@@ -587,5 +594,13 @@ function createBarKit(ax) {
   }, true);
   addEventListener('resize', () => { if (isOpen()) place(); });
 
-  return { clean, dress, look, open, close, isOpen, sync };
+  // Готовые варианты в приветствии (ui/settings.js): те же карточки и та же отмена.
+  const ready = {
+    html: readyHtml,
+    pick(id) { const p = PRESETS.find((x) => x.id === id); if (p && !isNow(p)) apply(p); },
+    now: () => PRESETS.find(isNow)?.id || '',
+    undo: back,
+    canUndo: () => undo.length > 0,
+  };
+  return { clean, dress, look, open, close, isOpen, sync, ready };
 }
