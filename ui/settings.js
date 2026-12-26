@@ -580,7 +580,7 @@ function createPanels(ax) {
 
   function sync() {
     if (built) { syncScope(sheet); renderMsgs(); }
-    if (onb.classList.contains('on')) syncScope(onb);
+    if (onb.classList.contains('on')) { syncScope(onb); syncMine(); }
     const ds = document.getElementById('dsBtn');
     if (ds) {
       const name = searchEngineName(ax.B);
@@ -1954,9 +1954,19 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'mine', 'data', 'ai', 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
+  // Шаг «mine»: виджеты и фон новой вкладки (ui/widgets.js) и готовые панели (ui/barkit.js).
+  // Приветствие сдвигается к краю, а рядом виден сам браузер — всё меняется прямо в нём.
+  const MINE = [['widgets', 'Виджеты'], ['bg', 'Фон'], ['bar', 'Панель']];
+  const MINE_NOTE = {
+    widgets: 'Щёлкните, чтобы поставить. На странице виджеты можно таскать мышью и растягивать за угол, а кнопка с палитрой меняет их вид.',
+    bg: 'Картинка, градиент или своё фото для новой вкладки.',
+    bar: 'Кнопки, вкладки и адресная строка: выберите готовый вариант.',
+  };
+  let mine = 'widgets';
+  let docked = false;
 
   function buildOnb() {
     onb.innerHTML = `
@@ -1975,6 +1985,13 @@ function createPanels(ax) {
           <h2>Как будет выглядеть?</h2><p class="lead">Всё это можно поменять в настройках, там ещё 12 тем.</p>
           <div class="presets onb-presets">${presetCards(true)}</div>
           <div class="lcards compact">${layoutCards()}</div>
+        </section>
+        <section class="step onb-mine" data-step="mine">
+          <h2>Сделайте Bastion своим</h2>
+          <p class="lead" id="onbMineNote"></p>
+          <div class="onb-mhead"><span class="seg" role="tablist" aria-label="Что настроить">${MINE.map(([v, t]) => `<button data-mine="${v}" role="tab">${t}</button>`).join('')}</span>
+            <button class="btn ghost" id="onbMineUndo" title="Отменить последнее" aria-label="Отменить последнее">${icon('undo')}</button></div>
+          <div class="onb-mbody" id="onbMine"><div class="onb-mbar" id="onbMineBar" hidden></div></div>
         </section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
@@ -2016,7 +2033,7 @@ function createPanels(ax) {
         <section class="step" data-step="done">
           <div class="done-mark">${icon('check')}</div>
           <h2>Готово</h2>
-          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Приятного сёрфинга.</p>
+          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Виджеты и фон — кнопка «Настроить» на новой вкладке.</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="finish">Начать пользоваться</button></div>
         </section>
       </div>
@@ -2035,8 +2052,47 @@ function createPanels(ax) {
       if (b.dataset.onb === 'back') { go(step - 1); return; }
       if (b.dataset.onb === 'finish') { finishOnb(); return; }
       if (b.dataset.pick) { onbPick = b.dataset.pick; syncOnbImport(); return; }
+      if (b.dataset.mine) { showMine(b.dataset.mine); return; }
+      if (b.dataset.ready) { ax.barReady.pick(b.dataset.ready); syncMine(); return; }
+      if (b.id === 'onbMineUndo') { (mine === 'bar' ? ax.barReady : ax.guide).undo(); syncMine(); return; }
+      // Список виджетов и фонов обслуживает ui/widgets.js.
+      if (b.closest('.nte-side')) return;
       onClick(e);
     });
+  }
+
+  function dock(on) {
+    if (on === docked) return;
+    docked = on;
+    onb.classList.toggle('dock', on);
+    document.documentElement.classList.toggle('onb-dock', on);
+    // Панель браузера здесь — только показать, как она выглядит.
+    for (const id of ['row1', 'row2', 'side', 'bmbar']) document.getElementById(id).inert = on;
+    if (!on) { ax.needNewtab(null); ax.guide.start(null); return; }
+    mine = 'widgets';
+    startMine();
+  }
+  function startMine() {
+    if (!docked) return;
+    if (ax.guide.start($('#onbMine'), syncMine)) showMine(mine);
+    else ax.needNewtab(startMine);
+  }
+  function showMine(what) {
+    mine = what;
+    const bar = $('#onbMineBar');
+    bar.hidden = what !== 'bar';
+    if (what === 'bar') bar.innerHTML = ax.barReady.html();
+    ax.guide.show(what === 'bar' ? null : what);
+    syncMine();
+  }
+  function syncMine() {
+    if (!docked) return;
+    $('#onbMineNote').textContent = MINE_NOTE[mine];
+    $$('[data-mine]', onb).forEach((b) => { const on = b.dataset.mine === mine; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    $('#onbMineUndo').disabled = !(mine === 'bar' ? ax.barReady : ax.guide).canUndo();
+    if (mine !== 'bar') return;
+    const now = ax.barReady.now();
+    $$('[data-ready]', onb).forEach((b) => { const on = b.dataset.ready === now; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   }
 
   function go(i) {
@@ -2046,6 +2102,7 @@ function createPanels(ax) {
     const nav = $('.onb-nav', onb);
     nav.classList.toggle('hide', step === 0 || step === STEPS.length - 1);
     $('[data-onb=back]', nav).style.visibility = step > 1 ? 'visible' : 'hidden';
+    dock(STEPS[step] === 'mine');
     syncScope(onb);
     syncOnbSystem();
     syncOnbImport();

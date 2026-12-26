@@ -638,5 +638,7 @@ function createNewtab(ax) {
     onLook() { wd.apply(); wd.onLook(); },
     onWeather: wd.onWeather,
     customize: (what) => wd.edit(what),
+    // Правка из приветствия: виджеты и фон, пока сама страница видна рядом.
+    guide: { start: wd.guide, show: wd.openSide, undo: wd.undo, canUndo: wd.canUndo },
   };
 }
