@@ -36,7 +36,7 @@ run() { # имя, настройки защиты
   kill -9 "$pid" 2>/dev/null
 }
 run watch ''
-run spoof ',"shield_timezone":"Asia/Tokyo","shield_canvas":"noise","shield_device":"common","shield_language":"de-DE","shield_webrtc":true'
+run spoof ',"shield_timezone":"Asia/Tokyo","shield_canvas":"noise","shield_device":"custom","shield_cores":12,"shield_screen":"2560x1440","shield_language":"de-DE","shield_webrtc":true'
 run off ',"shield":false'
 
 python3 - "$OUT" <<'PY'
@@ -57,7 +57,7 @@ need(watch["zone"] == "Europe/Moscow", "настоящий пояс")
 need(spoof["zone"] == spoof["frame"] == "Asia/Tokyo" and spoof["offset"] == -540 and "GMT+0900" in spoof["date"], "пояс не подменён")
 need(spoof["canvas"] != off["canvas"] and spoof["again"], "отпечаток картинки")
 need(spoof["audio"] != off["audio"], "отпечаток звука")
-need(spoof["cores"] == 8, "процессор")
+need(spoof["cores"] == 12 and spoof["screen"].startswith("2560x1440x"), "свой компьютер")
 need(spoof["lang"].startswith("de-DE") and spoof["accept"].startswith("de-DE"), "язык")
 need(spoof["rtc"] == "undefined", "WebRTC")
 need(all(r["native"] for r in reports), "подмена видна сайту")

@@ -220,13 +220,15 @@
   // Sentry, Amplitude, Glassbox, Datadog; изредка — замена блоков страницы на лету.
   method(proto('MutationObserver'), 'observe', (native) => (self, a) => {
     const [t, o] = a;
-    const r = apply(native, self, a);
     if (o && o.characterDataOldValue && o.childList && o.subtree && o.attributes !== false && !o.attributeFilter
       && (o.attributes || o.attributeOldValue) && (t === doc || t === doc.documentElement || t === doc.body)) {
       const by = hostIn(stack()[0]);
-      if (!C.recorders.some((x) => under(by, x[1]))) push('replay', by, false);
+      if (!C.recorders.some((x) => under(by, x[1]))) {
+        push('replay', by, C.replay);
+        if (C.replay) return undefined;
+      }
     }
-    return r;
+    return apply(native, self, a);
   });
 
   // ---------- «ушёл со вкладки» ----------
@@ -541,7 +543,8 @@
   // ---------- видеокарта (WebGL, WebGPU) ----------
   const fixed = C.device !== 'default';
   const GPUS = C.gpus;
-  const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[0];
+  const mine = C.device === 'custom' ? C.machine : { gpu: 0, cores: 8, memory: 8, screen: '1920x1080' };
+  const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[mine.gpu];
   for (const G of [proto('WebGLRenderingContext'), proto('WebGL2RenderingContext')]) {
     if (!G) continue;
     method(G, 'getParameter', (native) => (self, a) => {
@@ -573,22 +576,24 @@
   }
 
   // ---------- звук (OfflineAudioContext) ----------
+  const hum = C.audio === 'noise';
+  const mute = C.audio === 'blank';
   const AB = proto('AudioBuffer');
   const natChannel = AB && AB.getChannelData;
   const mixed = new WeakSet();
   const soften = (buffer) => {
-    if (!buffer || mixed.has(buffer) || !(noisy || blank)) return buffer;
+    if (!buffer || mixed.has(buffer) || !(hum || mute)) return buffer;
     mixed.add(buffer);
     for (let c = 0; c < buffer.numberOfChannels; c++) {
       const d = apply(natChannel, buffer, [c]);
-      if (blank) d.fill(0);
+      if (mute) d.fill(0);
       else for (let i = seed % STEP; i < d.length; i += STEP) d[i] *= 1 + ((seed >>> 8) % 1000 + 1) * 1e-8;
     }
     return buffer;
   };
   for (const n of ['OfflineAudioContext', 'webkitOfflineAudioContext']) {
     method(proto(n), 'startRendering', (native) => (self, a) => {
-      note('audio', noisy || blank);
+      note('audio', hum || mute);
       const r = apply(native, self, a);
       return r && typeof r.then === 'function' ? r.then(soften) : r;
     });
@@ -596,9 +601,9 @@
   getter(proto('OfflineAudioCompletionEvent'), 'renderedBuffer', soften);
 
   // ---------- процессор, память, батарея, экран ----------
-  const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : 8;
+  const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : mine.cores;
   getter(NAV, 'hardwareConcurrency', (v) => { note('device', fixed); return fixed ? cores : v; });
-  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? (C.device === 'random' ? pick([4, 8], 'mem') : 8) : v; });
+  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? (C.device === 'random' ? pick([4, 8], 'mem') : mine.memory) : v; });
   method(NAV, 'getBattery', (native) => (self, a) => { note('battery', fixed); return apply(native, self, a); });
   if (fixed) {
     const B = proto('BatteryManager');
@@ -609,7 +614,7 @@
   }
   const S = proto('Screen');
   // Экран не может быть меньше окна: большому окну — настоящий.
-  const size = C.device === 'random' ? pick([[1920, 1080], [2560, 1440], [1536, 864]], 'scr') : [1920, 1080];
+  const size = C.device === 'random' ? pick([[1920, 1080], [2560, 1440], [1536, 864]], 'scr') : mine.screen.split('x').map(Number);
   const fits = () => win.outerWidth <= size[0] && win.outerHeight <= size[1];
   const sides = new Set();
   const screenOf = (n, value) => getter(S, n, (v) => {
@@ -624,7 +629,7 @@
   screenOf('pixelDepth', 24);
 
   // ---------- голоса, камеры, точная версия браузера ----------
-  method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', false); return apply(native, self, a); });
+  method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', C.voices); const r = apply(native, self, a); return C.voices ? [] : r; });
   method(proto('MediaDevices'), 'enumerateDevices', (native) => (self, a) => { note('media', false); return apply(native, self, a); });
   method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => { note('browser', false); return apply(native, self, a); });
 

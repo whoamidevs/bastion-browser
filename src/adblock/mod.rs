@@ -67,8 +67,9 @@ pub struct Prefs {
     pub updates: bool,
     /// Скрывать окошки «Примите cookie»: ещё один список фильтров.
     pub cookies: bool,
-    /// Не загружать программы записи действий (см. `tabs::shield`): ещё один список.
-    pub recorders: bool,
+    /// Не загружать программы записи действий (`tabs::shield::recorder_set`, 0 — никакие):
+    /// ещё один список.
+    pub recorders: u32,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -87,8 +88,8 @@ impl Prefs {
 pub struct Extra {
     /// Окошки «Примите cookie».
     pub cookies: bool,
-    /// Программы записи действий.
-    pub recorders: bool,
+    /// Программы записи действий (`tabs::shield::recorder_set`).
+    pub recorders: u32,
 }
 
 /// Что приходит в главный цикл.
@@ -569,8 +570,8 @@ fn build(dir: &Path, extra: Extra) -> Built {
         })
         .collect::<Vec<ListInfo>>();
     let mut texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
-    if extra.recorders {
-        texts.push(crate::tabs::shield::recorder_rules());
+    if extra.recorders != 0 {
+        texts.push(crate::tabs::shield::recorder_rules(extra.recorders));
     }
     #[cfg(windows)]
     let engine = std::sync::Arc::new(engine(texts));

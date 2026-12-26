@@ -24,7 +24,7 @@ const list = (name) => {
 const lists = { zones: list('ZONES'), gpus: list('GPUS'), skip: list('SKIP'), recorders: list('RECORDERS') };
 const code = fs.readFileSync(path.join(root, 'src/tabs/shield.js'), 'utf8');
 const shield = (channel, extra) => code.replace('__CONFIG__', () => JSON.stringify({
-  seed: 20261226, channel, tz: '', lang: '', canvas: 'default', device: 'default', rtc: false, stay: false, deaf: false, sites: [], ...lists, ...extra,
+  seed: 20261226, channel, tz: '', lang: '', canvas: 'default', audio: 'default', device: 'default', rtc: false, stay: false, deaf: false, replay: false, voices: false, sites: [], ...lists, ...extra,
 }));
 const truth = fs.readFileSync(path.join(__dirname, 'truth.js'), 'utf8');
 const relay = (event, fn) => `document.addEventListener('${event}', (e) => { try { ${fn}(String(e.detail)); } catch {} });`;
@@ -56,7 +56,7 @@ async function visit(browser, site, mode) {
     }
     if (mode !== 'plain') {
       await ctx.exposeBinding('__shield', add(r.noted));
-      await ctx.addInitScript(relay('s-event', '__shield') + shield('s-event', mode === 'max' ? { tz: 'UTC', canvas: 'noise', device: 'common', rtc: true, stay: true } : {}));
+      await ctx.addInitScript(relay('s-event', '__shield') + shield('s-event', mode === 'max' ? { tz: 'UTC', canvas: 'noise', audio: 'noise', device: 'common', rtc: true, stay: true, replay: true, voices: true } : {}));
     }
     const page = await ctx.newPage();
     page.on('dialog', (d) => d.dismiss().catch(() => {}));

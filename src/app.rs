@@ -1123,7 +1123,7 @@ impl App {
                     let _ = events.send_event(UserEvent::MadeDefault(result));
                 });
             }
-            UiCmd::SaveSettings { settings } => self.save_settings(settings),
+            UiCmd::SaveSettings { settings } => self.save_settings(*settings),
             // Окно инкогнито всегда своего цвета: тему человека оно не меняет.
             UiCmd::ThemeColors { .. } if self.win().private => {}
             UiCmd::ThemeColors {

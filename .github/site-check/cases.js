@@ -6,7 +6,7 @@ const { chromium } = require('playwright-core');
 
 const code = fs.readFileSync(path.join(__dirname, '../../src/tabs/shield.js'), 'utf8');
 const config = {
-  seed: 1, channel: 's-event', tz: '', zones: [], lang: '', canvas: 'default', device: 'common', gpus: [['Google Inc. (Intel)', 'ANGLE (Intel, x)']],
+  seed: 1, channel: 's-event', tz: '', zones: [], lang: '', canvas: 'default', audio: 'default', device: 'common', gpus: [['Google Inc. (Intel)', 'ANGLE (Intel, x)']],
   rtc: false, stay: false, deaf: false, sites: [], skip: [], recorders: [['Clarity', ['clarity.test']]],
 };
 const watch = "for (const t of ['mousemove', 'keydown', 'scroll']) document.addEventListener(t, () => {});";
@@ -20,6 +20,10 @@ const files = {
   'http://clarity.test/s.js': 'window.z = 1;',
   'http://fonts.test/s.js': "const s = document.getElementById('a'); for (let i = 0; i < 25; i++) { s.style.fontFamily = 'F' + i; s.offsetWidth; }",
   'http://replay.test/s.js': 'new MutationObserver(() => {}).observe(document, { attributes: true, characterData: true, characterDataOldValue: true, childList: true, subtree: true });',
+  // Со своими настройками: незнакомой записи мешаем, голосов нет, компьютер — собранный человеком.
+  'https://own.test/': '<body><script src="https://replay.test/own.js"></script>',
+  'https://replay.test/own.js': `let n = 0; new MutationObserver(() => { n++; }).observe(document, { attributes: true, characterData: true, characterDataOldValue: true, childList: true, subtree: true });
+    document.body.append('x'); window.seen = () => [n, speechSynthesis.getVoices().length, navigator.hardwareConcurrency, navigator.deviceMemory, screen.width].join();`,
   // Свои скрипты сайта: тот же адрес, похожее имя, адрес с кучей скриптов.
   'http://site.test/s.js': `${watch} new MutationObserver(() => {}).observe(document.body, { childList: true, subtree: true });`,
   'http://sitecdn.test/s.js': watch,
@@ -43,8 +47,15 @@ const want = ['actions|track.test|0', 'canvas|track.test|0', 'fonts|fonts.test|0
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('http://site.test/');
   await page.waitForTimeout(3500);
-  await browser.close();
   got.sort();
+  const own = await browser.newContext();
+  await own.addInitScript(code.replace('__CONFIG__', () => JSON.stringify({ ...config, device: 'custom', machine: { gpu: 0, cores: 12, memory: 16, screen: '2560x1440' }, replay: true, voices: true })));
+  await own.route('**/*', (r) => r.fulfill({ body: files[r.request().url()] || '', contentType: r.request().url().endsWith('.js') ? 'text/javascript' : 'text/html' }));
+  const second = await own.newPage();
+  await second.goto('https://own.test/');
+  const seen = await second.evaluate(() => window.seen());
+  if (seen !== '0,0,12,16,2560') errors.push(`свои настройки: ${seen}`);
+  await browser.close();
   const ok = !errors.length && JSON.stringify(got) === JSON.stringify(want);
   console.log(ok ? 'случаи: всё прошло' : `ждали ${want}\nвышло ${got}\nошибки ${errors}`);
   process.exit(ok ? 0 : 1);
