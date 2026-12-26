@@ -49,6 +49,28 @@ pub(super) enum Then {
     External(Vec<String>),
 }
 
+/// Чьё окно верхнее в точке экрана (физические px).
+#[cfg(windows)]
+fn top_window(screen: (f64, f64)) -> isize {
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn WindowFromPoint(point: Point) -> isize;
+        fn GetAncestor(hwnd: isize, flags: u32) -> isize;
+    }
+    const GA_ROOT: u32 = 2;
+    let point = Point {
+        x: screen.0.round() as i32,
+        y: screen.1.round() as i32,
+    };
+    // SAFETY: только читают, какое окно в точке и чьё оно.
+    unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) }
+}
+
 impl Win {
     pub(super) fn new(
         id: WinId,
@@ -113,6 +135,31 @@ impl Win {
             (screen.0 - f64::from(origin.x)) / scale,
             (screen.1 - f64::from(origin.y)) / scale,
         ))
+    }
+
+    /// Хоть кусочек окна не закрыт другими: смотрим, чьё окно сверху, в точках сетки.
+    #[cfg(windows)]
+    fn uncovered(&self) -> bool {
+        const GRID: u32 = 6;
+        let (Ok(at), size) = (self.window.outer_position(), self.window.outer_size()) else {
+            return true;
+        };
+        let point = |at: i32, size: u32, step: u32| {
+            f64::from(at) + f64::from(size) * (f64::from(step) + 0.5) / f64::from(GRID)
+        };
+        let hwnd = {
+            use tao::platform::windows::WindowExtWindows;
+            self.window.hwnd()
+        };
+        (0..GRID * GRID).any(|i| {
+            let x = point(at.x, size.width, i % GRID);
+            top_window((x, point(at.y, size.height, i / GRID))) == hwnd
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn uncovered(&self) -> bool {
+        true
     }
 
     /// Точка экрана над окном (по его прямоугольнику).
@@ -195,6 +242,19 @@ impl App {
         #[cfg(not(windows))]
         let is_front = |w: &Win| w.window.is_focused();
         self.wins.iter().find(|w| is_front(w)).map(|w| w.id)
+    }
+
+    /// Видно ли окно интерфейса на экране и активно ли оно — для живых обоев. Windows: окно
+    /// не видно и тогда, когда его целиком закрыли чужие окна. На Linux этого не узнать:
+    /// там не видно только свёрнутое.
+    pub(super) fn on_screen(&self) -> (bool, bool) {
+        let win = self.win();
+        if crate::tabs::webview::test_mode() {
+            return (true, true);
+        }
+        let focused = self.foreground() == Some(win.id);
+        let seen = !win.window.is_minimized() && (focused || win.uncovered());
+        (seen, focused)
     }
 
     /// Ради какого окна событие: команда интерфейса — его окна, событие вкладки — окна
@@ -605,23 +665,7 @@ impl App {
         #[cfg(windows)]
         {
             use tao::platform::windows::WindowExtWindows;
-            #[repr(C)]
-            struct Point {
-                x: i32,
-                y: i32,
-            }
-            #[link(name = "user32")]
-            unsafe extern "system" {
-                fn WindowFromPoint(point: Point) -> isize;
-                fn GetAncestor(hwnd: isize, flags: u32) -> isize;
-            }
-            const GA_ROOT: u32 = 2;
-            let point = Point {
-                x: screen.0.round() as i32,
-                y: screen.1.round() as i32,
-            };
-            // SAFETY: только читают, какое окно в точке и чьё оно.
-            let top = unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) };
+            let top = top_window(screen);
             if let Some(w) = self.wins.iter().find(|w| w.window.hwnd() == top) {
                 return (w.id != except).then_some(w.id);
             }

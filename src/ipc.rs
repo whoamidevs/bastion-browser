@@ -994,16 +994,28 @@ pub enum UiCmd {
     ReportFileDrop {
         slot: usize,
     },
-    /// Кусок своей картинки фона окна (JPEG): `offset` — сколько байт уже пришло,
-    /// `data` — следующие байты в base64.
+    /// Кусок своего фона — картинки (JPEG) или видео для живых обоев (`video`):
+    /// `offset` — сколько байт уже пришло, `data` — следующие байты в base64.
     WallpaperChunk {
         offset: u64,
         data: String,
+        #[serde(default)]
+        video: bool,
     },
-    /// Все куски картинки фона пришли — она заменяет прежнюю.
-    WallpaperCommit,
-    /// Картинку фона убрали.
-    WallpaperClear,
+    /// Все куски фона пришли — он заменяет прежний. `size` — сколько байт во всём видео.
+    WallpaperCommit {
+        #[serde(default)]
+        video: bool,
+        #[serde(default)]
+        size: u64,
+    },
+    /// Свой фон убрали.
+    WallpaperClear {
+        #[serde(default)]
+        video: bool,
+    },
+    /// Играют живые обои: видно ли окно (ответ — `ToUi::Front`).
+    Front,
 }
 
 /// Где открыть закладку: в этой вкладке, в новой или в новой фоновой
@@ -1428,13 +1440,17 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::ReportFileDrop { slot } if *slot >= crate::reports::SLOTS => {
             return Err(IpcError::Invalid("report_file"));
         }
-        UiCmd::WallpaperChunk { offset, data } => {
+        UiCmd::WallpaperChunk {
+            offset,
+            data,
+            video,
+        } => {
             short(
                 data,
                 crate::ui::wallpaper::MAX_CHUNK.div_ceil(3) * 4,
                 "wallpaper",
             )?;
-            if *offset > crate::ui::wallpaper::MAX_BYTES {
+            if *offset > crate::ui::wallpaper::Kind::new(*video).max_bytes() {
                 return Err(IpcError::Invalid("wallpaper"));
             }
         }
@@ -1782,6 +1798,11 @@ pub enum ToUi<'a> {
         link: &'a str,
         /// Показать «Всегда разрешать для этого сайта».
         remember: bool,
+    },
+    /// Видно ли окно на экране и активно ли оно (`UiCmd::Front`).
+    Front {
+        seen: bool,
+        focused: bool,
     },
     /// Сайт просит разрешения; `id = 0` — закрыть окошко.
     PermissionAsk {
@@ -2925,7 +2946,7 @@ mod tests {
     fn parses_wallpaper() {
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_chunk","offset":0,"data":"/9j/"}"#),
-            Ok(UiCmd::WallpaperChunk { offset: 0, data }) if data == "/9j/"
+            Ok(UiCmd::WallpaperChunk { offset: 0, data, video: false }) if data == "/9j/"
         ));
         // Полный кусок влезает в предел сообщения, кусок больше — нет.
         let chunk = |len: usize| {
@@ -2939,17 +2960,26 @@ mod tests {
         assert!(parse(&chunk(full + 4)).is_err());
         let far = format!(
             r#"{{"cmd":"wallpaper_chunk","offset":{},"data":"AAAA"}}"#,
-            crate::ui::wallpaper::MAX_BYTES + 1
+            crate::ui::wallpaper::Kind::Image.max_bytes() + 1
         );
         assert!(parse(&far).is_err());
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_commit"}"#),
-            Ok(UiCmd::WallpaperCommit)
+            Ok(UiCmd::WallpaperCommit { video: false, .. })
         ));
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_clear"}"#),
-            Ok(UiCmd::WallpaperClear)
+            Ok(UiCmd::WallpaperClear { video: false })
         ));
+        // Видео бывает больше картинки, но и у него есть предел.
+        let video = |offset: u64| {
+            parse(&format!(
+                r#"{{"cmd":"wallpaper_chunk","offset":{offset},"data":"AAAA","video":true}}"#
+            ))
+        };
+        let max = crate::ui::wallpaper::Kind::Video.max_bytes();
+        assert!(video(max).is_ok());
+        assert!(video(max + 1).is_err());
     }
 
     #[test]

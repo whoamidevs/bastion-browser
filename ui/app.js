@@ -78,6 +78,9 @@
     // Фон окна: как в теме, из галереи, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
     bgKind: 'theme', bgColor: '#2b2140', bgFrom: '#5b3fd9', bgVia: '#c2477f', bgTo: '#f0a24f', bgAngle: 135, bgImage: 0,
+    // Живые обои (ui/live.js): сцена, метка версии своего видео (0 — нет), скорость, плавность
+    // (eco, normal, max) и стоять ли им, когда Bastion не активен.
+    bgLive: 'aurora', bgVideo: 0, liveSpeed: 1, liveQuality: 'normal', liveIdle: false,
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
     // Свои цвета частей поверх темы; пусто — из темы.
     colTab: '', colOmni: '', colText: '', colIcons: '',
@@ -556,7 +559,8 @@
   // это он же, размытый и прикрытый цветом темы (--veil), а на новой вкладке он чистый.
   // Страница сайта — свой webview поверх интерфейса: её всё это не касается.
   function applyLook(st) {
-    const kind = ['scene', 'color', 'gradient', 'image'].includes(A.bgKind) ? A.bgKind : 'theme';
+    const kind = ['scene', 'color', 'gradient', 'image', 'live', 'video'].includes(A.bgKind) ? A.bgKind : 'theme';
+    const live = kind === 'live' || (kind === 'video' && +A.bgVideo > 0);
     let wall = '';
     if (kind === 'scene') {
       wall = Backdrops.css(A.bgScene);
@@ -569,12 +573,16 @@
       if (stops.length) wall = `linear-gradient(${Math.round(clamp(A.bgAngle, 0, 360, 135))}deg,${stops.join(',')})`;
     } else if (kind === 'image' && +A.bgImage > 0) {
       wall = `url("wallpaper.jpg?v=${Math.round(+A.bgImage)}")`;
+    } else if (live) {
+      // Под живыми обоями и за панелями — их снимок.
+      wall = Live.css(A);
     }
+    Live.apply(A, live && !INCOGNITO ? kind : '');
     const onNt = !!wall && A.bgNewtab !== false;
     root.toggleAttribute('data-wall', !!wall && A.bgPanels !== false);
     root.toggleAttribute('data-wall-nt', onNt);
     // Светлый фон в тёмной теме (и наоборот): цвета новой вкладки — под фон, а не под тему.
-    const tone = onNt && kind === 'scene' ? Backdrops.tone(A.bgScene) : '';
+    const tone = !onNt ? '' : kind === 'scene' ? Backdrops.tone(A.bgScene) : live ? Live.tone(A) : '';
     if (tone && tone !== root.dataset.mode) root.dataset.ntTone = tone; else delete root.dataset.ntTone;
     if (wall) st.setProperty('--wall', wall); else st.removeProperty('--wall');
     const dim = clamp(A.bgDim, 0, 0.9, 0.25);
@@ -882,7 +890,7 @@
     const next = { ...A };
     // Своя картинка фона — файл в профиле владельца темы: метку его версии не берём.
     // Что он открывал в мини-приложениях и его страница с заметками — тоже не часть темы.
-    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k !== 'ntLayout' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'bgVideo' && k !== 'webappsLast' && k !== 'ntLayout' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
     // Тема из версии без своей панели: её «Порядок» и выключатели кнопок действуют как раньше.
     if (!('bar' in obj) && ['barOrder', 'actsOrder', ...Object.keys(BAR_SHOW)].some((k) => k in obj)) next.bar = null;
     A = next;
@@ -1460,11 +1468,12 @@
   });
 
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
+  Live.start({ host: $('#ntWall'), send, onStill: () => applyAppearance() });
   const newtab = createNewtab({
     esc, send, ms, speed, setOverlay, applyAppearance, saveSettings,
     get A() { return A; },
     toast: (t) => toast(t),
-    pickWallpaper: (file, before) => panels.pickWallpaper(file, before),
+    pickWallpaper: (file, before) => panels.pickWallpaper(file, before), pickVideo: (file, before) => panels.pickVideo(file, before),
     fgFor: (c) => fgFor(c),
     focusBar() { inp.focus(); inp.select(); },
     colors: FAV_COLORS,
@@ -1526,6 +1535,7 @@
     c.classList.toggle('zz', zz);
     if (zz) renderWaking(t);
     newtab.render(nt, S.topSites);
+    Live.show(nt);
     if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
     if (wantGuide && own) { const then = wantGuide; wantGuide = null; then(); }
     const hs = isHistory(t);
@@ -2700,6 +2710,7 @@
     answers(m) { ans.onList(m); },
     report_file(m) { panels.onReportFile(m); },
     wallpaper(m) { panels.onWallpaper(m); },
+    front(m) { Live.front(m); },
     weather(m) { newtab.onWeather(m); },
     history(m) { hist.onPage(m); },
     tasks(m) { tk.onData(m); tmem.onData(m); },

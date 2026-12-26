@@ -2,7 +2,7 @@ name: Проверка на Windows
 
 # Настоящий Bastion на Windows: главные функции (check.ps1) и память с десятью вкладками
 # рядом с Edge и Chrome (memory.ps1), галерея фонов новой вкладки (gallery.ps1),
-# защита от слежки (shield.ps1). Итоги — в примечаниях к запуску, снимки — в артефактах.
+# защита от слежки (shield.ps1), живые обои (live.ps1). Итоги — в примечаниях к запуску, снимки — в артефактах.
 on:
   workflow_dispatch:
   push:
@@ -75,6 +75,23 @@ jobs:
         with:
           name: shield-windows
           path: ${{ runner.temp }}/shield/*.png
+          retention-days: 14
+
+  live:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: bastion-exe, path: exe }
+      - name: Живые обои
+        shell: pwsh
+        run: .github/windows-gui/live.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\live"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: live-windows
+          path: ${{ runner.temp }}/live/*.png
           retention-days: 14
 
   gallery:

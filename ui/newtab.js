@@ -24,7 +24,7 @@ function createNewtab(ax) {
   const wd = createWidgets({
     get A() { return ax.A; },
     esc: ax.esc, send: ax.send, toast: ax.toast, blocked: ax.blocked, incognito,
-    applyAppearance: ax.applyAppearance, saveSettings: ax.saveSettings, pickWallpaper: ax.pickWallpaper,
+    applyAppearance: ax.applyAppearance, saveSettings: ax.saveSettings, pickWallpaper: ax.pickWallpaper, pickVideo: ax.pickVideo,
     openSettings: ax.openSettings, colors: ax.colors, fgFor: ax.fgFor,
     done: () => focus(),
   });

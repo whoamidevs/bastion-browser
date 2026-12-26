@@ -715,7 +715,7 @@ function createWidgets(ax) {
   let sel = null;
   let undo = [];
   let lastPush = '';
-  const BG = ['bgKind', 'bgScene', 'bgPanels', 'bgNewtab', 'bgDim', 'bgImage'];
+  const BG = ['bgKind', 'bgScene', 'bgPanels', 'bgNewtab', 'bgDim', 'bgImage', 'bgLive'];
   const wasDefault = { on: false };
   // Правка из приветствия (ui/settings.js, шаг «mine»): { host, changed }. Список виджетов и фонов
   // переезжает в host, а «Готово» на странице нет — правку заканчивает само приветствие.
@@ -740,12 +740,16 @@ function createWidgets(ax) {
   file.type = 'file';
   file.accept = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp';
   file.hidden = true;
+  const filmFile = document.createElement('input');
+  filmFile.type = 'file';
+  filmFile.accept = 'video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm';
+  filmFile.hidden = true;
   const openBtn = document.createElement('button');
   openBtn.className = 'nt-hist nt-tune';
   openBtn.title = 'Настроить страницу: виджеты и фон';
   openBtn.innerHTML = `${icon('sliders')}<span>Настроить</span>`;
   openBtn.addEventListener('click', () => edit('widgets'));
-  if (!incognito) page.append(openBtn, bar, side, pop, guideX, guideY, file);
+  if (!incognito) page.append(openBtn, bar, side, pop, guideX, guideY, file, filmFile);
 
   // Запомнить, как было, перед правкой. Подряд идущие правки одного (tag) — один шаг.
   function push(tag = '') {
@@ -896,7 +900,7 @@ function createWidgets(ax) {
   }
   // Что показано выбранным: перерисовываем панель, только когда поменялось именно это.
   let bgKey = '';
-  const bgNow = () => ['bgKind', 'bgScene', 'bgImage', 'bgNewtab'].map((k) => ax.A[k]).join();
+  const bgNow = () => ['bgKind', 'bgScene', 'bgImage', 'bgNewtab', 'bgLive', 'bgVideo'].map((k) => ax.A[k]).join() + Live.videoStill(ax.A.bgVideo);
   function drawBg() {
     const { A } = ax;
     bgKey = bgNow();
@@ -905,17 +909,22 @@ function createWidgets(ax) {
     const kind = A.bgNewtab === false ? 'theme' : A.bgKind;
     const thumb = (id, name, on, css) => `<button class="nte-bg${on ? ' on' : ''}" data-bg="${id}" aria-pressed="${on}"><i ${css}></i><span>${name}</span></button>`;
     const own = +A.bgImage > 0;
+    const film = +A.bgVideo > 0;
+    const moving = kind === 'live' || kind === 'video';
     side.innerHTML = sideHead('Фон', 'Все фоны нарисованы внутри Bastion и ничего не качают из сети')
-      + `<div class="nte-list"><div class="nte-grid">${thumb('theme', 'Как в теме', kind === 'theme' || !kind, 'class="glow"')}${thumb('image', own ? 'Своя картинка' : 'Своя картинка…', kind === 'image' && own, own ? `style="background-image:url('wallpaper.jpg?v=${Math.round(+A.bgImage)}')"` : 'class="none"')}</div>`
-      + `<div class="nte-row"><button class="btn" data-e="pick">${own ? 'Выбрать другую картинку…' : 'Выбрать картинку…'}</button><button class="btn ghost" data-e="luck" title="Поставить случайный фон">Случайный</button><button class="btn ghost" data-e="colors">Свой цвет</button></div>`
+      + `<div class="nte-list"><div class="nte-grid">${thumb('theme', 'Как в теме', kind === 'theme' || !kind, 'class="glow"')}${thumb('image', own ? 'Своя картинка' : 'Своя картинка…', kind === 'image' && own, own ? `style="background-image:url('wallpaper.jpg?v=${Math.round(+A.bgImage)}')"` : 'class="none"')}${thumb('video', film ? 'Своё видео' : 'Своё видео…', kind === 'video' && film, Live.videoStill(A.bgVideo) ? `style="background-image:url('${Live.videoStill(A.bgVideo)}')"` : 'class="none"')}</div>`
+      + `<div class="nte-row"><button class="btn" data-e="pick">${own ? 'Другая картинка…' : 'Картинка…'}</button><button class="btn" data-e="film">${film ? 'Другое видео…' : 'Видео…'}</button><button class="btn ghost" data-e="luck" title="Поставить случайный фон">Случайный</button><button class="btn ghost" data-e="colors">Свой цвет</button></div>`
       + `<label class="nte-f"${kind === 'theme' ? ' hidden' : ''}><span>Затемнение</span><input type="range" min="0" max="0.8" step="0.05" data-bgk="bgDim" value="${num(+A.bgDim, 0.25)}"></label>`
       + `<label class="nte-f"${kind === 'theme' ? ' hidden' : ''}><span>И за вкладками с адресной строкой</span><input type="checkbox" class="tg" data-bgk="bgPanels"${A.bgPanels !== false ? ' checked' : ''}></label>`
+      + `<label class="nte-f"${moving ? '' : ' hidden'}><span>Скорость</span><input type="range" min="0.25" max="2" step="0.25" data-bgk="liveSpeed" value="${num(+A.liveSpeed, 1)}"></label>`
+      + Live.groups.map((g) => `<h5>${g.name}</h5><div class="nte-grid">${g.items.map((i) => thumb(`live:${i.id}`, i.name, kind === 'live' && A.bgLive === i.id, '')).join('')}</div>`).join('')
       + Backdrops.groups.map((g) => `<h5>${g.name}</h5><div class="nte-grid">${g.items.map((i) => thumb(i.id, i.name, kind === 'scene' && A.bgScene === i.id, '')).join('')}</div>`).join('') + '</div>';
     // Картинки рисуем по очереди, чтобы панель открылась сразу.
     const list = side.querySelector('.nte-list');
     list.scrollTop = at;
     Backdrops.paint([...side.querySelectorAll('[data-bg]')].filter((b) => Backdrops.has(b.dataset.bg)).map((b) => [b.firstChild, b.dataset.bg]));
-    fill(list.querySelector('[data-bgk=bgDim]'));
+    Live.paint([...side.querySelectorAll('[data-bg^="live:"]')].map((b) => [b.firstChild, b.dataset.bg.slice(5)]));
+    for (const r of list.querySelectorAll('input[type=range]')) fill(r);
   }
   const fill = (r) => r.style.setProperty('--fill', `${((r.value - r.min) / (r.max - r.min)) * 100}%`);
   // Фон, выбранный здесь, — фон этой страницы: за панели окна он сам не заходит,
@@ -926,12 +935,15 @@ function createWidgets(ax) {
   }
   function pickBg(id) {
     if (id === 'image' && !(+ax.A.bgImage > 0)) { file.click(); return; }
+    if (id === 'video' && !(+ax.A.bgVideo > 0)) { filmFile.click(); return; }
+    const live = id.startsWith('live:');
     push();
     if (id === 'theme') Object.assign(ax.A, { bgKind: 'theme' });
     else {
       pageOnly();
-      ax.A.bgKind = id === 'image' ? 'image' : 'scene';
-      if (id !== 'image') ax.A.bgScene = id;
+      ax.A.bgKind = live ? 'live' : id === 'image' || id === 'video' ? id : 'scene';
+      if (live) ax.A.bgLive = id.slice(5);
+      else if (ax.A.bgKind === 'scene') ax.A.bgScene = id;
     }
     ax.applyAppearance();
     ax.saveSettings();
@@ -944,6 +956,13 @@ function createWidgets(ax) {
     push();
     // Настройки фона поменяются, когда картинка ляжет в профиль (settings.js, onWallpaper).
     ax.pickWallpaper(f, pageOnly);
+  });
+  filmFile.addEventListener('change', () => {
+    const f = filmFile.files?.[0];
+    filmFile.value = '';
+    if (!f) return;
+    push();
+    ax.pickVideo(f, pageOnly);
   });
 
   // ---------- добавить и убрать ----------
@@ -1256,6 +1275,7 @@ function createWidgets(ax) {
     else if (a === 'done') done();
     else if (a === 'luck') pickBg(Backdrops.any(ax.A.bgScene));
     else if (a === 'pick') file.click();
+    else if (a === 'film') filmFile.click();
     else if (a === 'colors') { done(); ax.openSettings('look'); }
   }
   page.addEventListener('click', press);
