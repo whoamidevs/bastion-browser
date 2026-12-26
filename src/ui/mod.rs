@@ -156,6 +156,16 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/moon.jpg"),
     },
     Asset {
+        path: "/barkit.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/barkit.js"),
+    },
+    Asset {
+        path: "/barkit.css",
+        mime: "text/css; charset=utf-8",
+        bytes: include_bytes!("../../ui/barkit.css"),
+    },
+    Asset {
         path: "/widgets-more.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/widgets-more.js"),

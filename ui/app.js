@@ -83,7 +83,13 @@
     colTab: '', colOmni: '', colText: '', colIcons: '',
     // Быстрый поиск по Ctrl+Shift+A и история в нём.
     quickSearch: true, quickHistory: true,
+    // Панель (ui/barkit.js): что на ней и в каком порядке; null — как всегда. barOrder и
+    // actsOrder — прежний порядок групп: из него собирается панель, пока свою не настроили.
+    bar: null, barHide: [], sideOmniLow: false,
     barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'apps', 'ai', 'set'],
+    // Вид панели: размер, вкладки, адресная строка, кнопки, кнопки окна, панель закладок.
+    barSize: 'm', tabShape: 'card', tabWidth: 190, omniShape: 'fill', omniWidth: 30, omniAlign: 'center',
+    btnShape: 'plain', winLook: 'win', winSide: 'right', bmLook: 'full', bmCenter: false,
     // Мини-приложения (ui/webapps.js): сторона, ширина и что открывали последним.
     webappsSide: 'right', webappsWidth: 400, webappsLast: '',
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
@@ -92,6 +98,7 @@
   };
   const BAR_PARTS = DEFAULTS.barOrder;
   const ACT_PARTS = DEFAULTS.actsOrder;
+  const NAV_PARTS = ['back', 'forward', 'reload'];
   // Свой порядок частей: только известные, каждая один раз. Недостающая (новая кнопка
   // в обновлении) встаёт перед той, перед которой стоит по умолчанию.
   const orderOf = (v, all) => {
@@ -186,7 +193,7 @@
   // щелчок по нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', qs: '#qs', side: '#side' };
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', qs: '#qs', bk: '#bkp', side: '#side' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -304,7 +311,10 @@
     spaces: () => (spacesOn() ? S.spaces : null),
     // Меню панели: перенести её к другому краю окна или открыть раскладку.
     barDown: () => barDown(),
+    barSide: () => A.layout === 'side',
+    barTune: !INCOGNITO,
     bar(what) {
+      if (what === 'tune') { bk.open(); return; }
       if (what === 'move') setA('barPos', barDown() ? 'top' : 'bottom');
       else if (what === 'layout') openSettings('layout');
       else if (what === 'tasks') send({ cmd: 'open_tasks' });
@@ -326,6 +336,14 @@
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
+  // ---------- настройка панели (ui/barkit.js) ----------
+  const bk = createBarKit({
+    esc, ms, setOverlay, barDown: () => barDown(), toast: (t) => toast(t), icon,
+    get A() { return A; },
+    DEFAULTS, list: () => barList(), setList: (list) => setBar(list), derived: () => barDerived(DEFAULTS),
+    act: (action) => hotkey(action), system: () => SYS, activeTab: () => activeTab(), copyText: (t) => copyText(t),
+    reveal: () => revealSide(), changed() { applyAppearance(); saveSettings(); },
+  });
   // ---------- ссылки на приложения (ui/applink.js) ----------
   const xap = createAppLink({ esc, send, setOverlay });
   // ---------- разрешения сайтов (ui/permissions.js) ----------
@@ -377,34 +395,75 @@
   // ---------- раскладка ----------
   // Панель (вкладки и адресная строка) у нижнего края окна — для одной и двух строк.
   function barDown() { return A.layout !== 'side' && A.barPos === 'bottom'; }
+  // Что на панели, по порядку. Пока панель не настраивали — из прежних «Порядка» и
+  // выключателей кнопок (`from` — чьи настройки).
+  function barDerived(from = A) {
+    const acts = orderOf(from.actsOrder, ACT_PARTS).filter((x) => (x !== 'ai' || from.showAiBtn !== false) && (x !== 'net' || from.showNetBtn !== false));
+    const part = { nav: from.showNav === false ? [] : NAV_PARTS, tabs: ['tabs'], omni: ['omni'], acts };
+    return orderOf(from.barOrder, BAR_PARTS).flatMap((p) => part[p]);
+  }
+  const barList = () => (Array.isArray(A.bar) ? bk.clean(A.bar) : barDerived());
+  // Прежние выключатели «Кнопки навигации», «Кнопка ИИ» и «Кнопка прокси» — та же панель.
+  const BAR_SHOW = { showNav: NAV_PARTS, showAiBtn: ['ai'], showNetBtn: ['net'] };
+  function syncBarShow() {
+    if (!Array.isArray(A.bar)) return;
+    for (const [k, ids] of Object.entries(BAR_SHOW)) A[k] = ids.some((id) => A.bar.includes(id));
+  }
+  function setBar(list) {
+    A.bar = list && bk.clean(list);
+    syncBarShow();
+  }
+  function showOnBar(key) {
+    if (!Array.isArray(A.bar)) return;
+    const ids = BAR_SHOW[key];
+    const rest = A.bar.filter((x) => !ids.includes(x));
+    if (A[key]) {
+      const at = rest.indexOf('set');
+      rest.splice(key === 'showNav' ? 0 : at < 0 ? rest.length : at, 0, ...ids);
+    }
+    A.bar = rest;
+  }
   let placed = '';
   function place() {
     const l = A.layout;
     app.dataset.layout = l;
     app.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
     placeSide();
-    const order = orderOf(A.barOrder, BAR_PARTS);
-    const acts = orderOf(A.actsOrder, ACT_PARTS);
-    const key = `${l}|${order}|${acts}`;
+    const list = barList();
+    const low = A.sideOmniLow === true || (!A.bar && orderOf(A.barOrder, BAR_PARTS).join() !== BAR_PARTS.join());
+    const key = `${l}|${list}|${low}`;
     if (key === placed) { bf.fit(); queueLayout(); return; }
     placed = key;
-    const [nav, tabs, omni, actsEl, wc, grow] = ['#nav', '#tabs', '#omni', '#acts', '#wc', '#growA'].map((s) => $(s));
+    const [nav, mid, tabs, omni, actsEl, wc, grow] = ['#nav', '#mid', '#tabs', '#omni', '#acts', '#wc', '#growA'].map((s) => $(s));
     const [pin, spaces, head] = ['#sidePin', '#spaces', '#spHead'].map((s) => $(s));
-    const part = { nav, tabs, omni, acts: actsEl };
-    // Порядок частей на панели — свой (Настройки → Раскладка → Порядок), кнопки окна — всегда с краю.
-    const parts = (...only) => order.filter((p) => only.includes(p)).map((p) => part[p]);
+    // Панель — список (ui/barkit.js): вкладки и адресная строка делят его на три ряда кнопок —
+    // до них (#nav), между ними (#mid) и после (#acts). Кнопки окна — всегда с краю.
+    const big = (id) => (id === 'tabs' && l !== 'two') || id === 'omni';
+    const runs = [[], [], []];
+    const bigs = [];
+    for (const id of list) {
+      if (big(id)) bigs.push(id === 'tabs' ? tabs : omni);
+      else if (id !== 'tabs') runs[l === 'two' && bigs.length ? 2 : bigs.length].push(id);
+    }
+    if (l === 'side') {
+      // Сбоку: до трёх первых кнопок — наверху рядом с кнопками окна, остальные — внизу панели.
+      const top = runs[0].splice(0, 3);
+      runs[2] = [...runs[0], ...runs[1], ...runs[2]];
+      runs[0] = top;
+      runs[1] = [];
+    }
     if (l === 'two') {
       $('#row1').append(tabs, wc);
-      $('#row2').append(...parts('nav', 'omni', 'acts'));
-      $('#parts').append(grow);
+      $('#row2').append(nav, omni, actsEl);
+      $('#parts').append(grow, mid);
       $('#row2').after($('#bmbar'));
     } else if (l === 'side') {
       $('#sideTop').append(pin, nav, grow, wc);
-      // Сбоку адресная строка по умолчанию над вкладками; свой порядок — как на панели.
-      const own = order.join() !== BAR_PARTS.join();
+      $('#parts').append(mid);
+      // Сбоку адресная строка над вкладками, а кто перенёс её вниз — под ними.
       const before = tabs.parentNode === $('#side') ? tabs.previousElementSibling : null;
       const slot = before === head ? head.previousElementSibling : before;
-      $('#side').append(...(own ? parts('omni', 'tabs', 'acts') : [omni, tabs, actsEl]));
+      $('#side').append(...(low ? [tabs, omni, actsEl] : [omni, tabs, actsEl]));
       // Место островка (ui/island.js) — прямо над вкладками, где бы они теперь ни стояли.
       if (slot && slot !== omni && slot !== actsEl && slot.id !== 'sideTop') $('#side').insertBefore(slot, tabs);
       // Название открытого пространства — над его вкладками, переключатель — внизу панели.
@@ -413,7 +472,7 @@
       // Вкладки сбоку: панель закладок — над страницей, а не над всем окном.
       $('#main').prepend($('#bmbar'));
     } else {
-      $('#row1').append(...parts('nav', 'tabs', 'omni', 'acts'), wc);
+      $('#row1').append(nav, bigs[0], mid, bigs[1], actsEl, wc);
       $('#parts').append(grow);
       $('#row2').after($('#bmbar'));
     }
@@ -422,10 +481,11 @@
       tabs.before(spaces);
       $('#parts').append(pin, head);
     }
-    // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], apps: ['#waBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
-    // «»» — то, что не влезло в узкое окно, — всегда последней.
-    actsEl.append(...['#bivBtn', '#ansBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
+    bk.dress(runs);
+    // «Обновить», ответы и установка расширения — всегда первыми в правом ряду, «»» — то, что
+    // не влезло в узкое окно, — всегда последней.
+    actsEl.prepend(...['#bivBtn', '#ansBtn', '#updBtn', '#chromeExtensionInstall'].map((s) => $(s)));
+    actsEl.append($('#moreBtn'));
     bf.fit();
     queueLayout();
   }
@@ -640,10 +700,8 @@
     st.setProperty('--font', A.font === 'custom' && custom ? `"${custom}",${FONTS.system}` : (FONTS[A.font] || FONTS.system));
     applyLook(st);
     if (INCOGNITO) incognitoLook(st);
-    app.classList.toggle('no-nav', !A.showNav);
+    bk.look();
     app.classList.toggle('tab-icons', !A.tabTitles);
-    app.classList.toggle('no-ai-btn', !A.showAiBtn);
-    app.classList.toggle('no-net-btn', A.showNetBtn === false);
     bm.configure(A.bookmarksBar !== false);
     applyUserCss(A.customCss);
     renderDs();
@@ -656,6 +714,7 @@
     biv.reposition();
     renderOmni();
     panels.sync();
+    bk.sync();
     newtab.onLook();
     sendThemeColors();
   }
@@ -803,6 +862,7 @@
     A[key] = value;
     // Открепить можно только боковую панель: открепили при вкладках сверху — они уходят вбок.
     if (key === 'sideFree' && value === true) A.layout = 'side';
+    if (BAR_SHOW[key]) showOnBar(key);
     if (['hue', 'tint', 'accent', 'mode', 'oled'].includes(key)) A.preset = 'custom';
     applyAppearance();
     saveSettings();
@@ -812,7 +872,10 @@
     // Своя картинка фона — файл в профиле владельца темы: метку его версии не берём.
     // Что он открывал в мини-приложениях и его страница с заметками — тоже не часть темы.
     for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k !== 'ntLayout' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    // Тема из версии без своей панели: её «Порядок» и выключатели кнопок действуют как раньше.
+    if (!('bar' in obj) && ['barOrder', 'actsOrder', ...Object.keys(BAR_SHOW)].some((k) => k in obj)) next.bar = null;
     A = next;
+    syncBarShow();
     A.preset = 'custom';
     applyAppearance();
   }
@@ -1194,7 +1257,10 @@
     if (el && !el.classList.contains('out')) tm.open(+el.dataset.id, e.clientX, e.clientY);
   });
   document.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || A.layout === 'side') return;
+    if (e.defaultPrevented) return;
+    // По кнопке панели — тоже её меню: там «Настроить панель…». Сбоку — только по кнопкам.
+    if (e.target.closest('#nav, #mid, #acts, #sideTop, #newTabBtn') && !e.target.closest('.wc, .side-pin')) { e.preventDefault(); tm.open(null, e.clientX, e.clientY); return; }
+    if (A.layout === 'side') return;
     if (!e.target.closest('#row1, #row2') || e.target.closest('button,input,textarea,select,.tab,.omni,.wc,[data-nodrag]')) return;
     e.preventDefault();
     tm.open(null, e.clientX, e.clientY);
@@ -1336,7 +1402,7 @@
   }
   // В панели что-то делают — она не уезжает, даже если мышь ушла.
   const sideBusy = () => (document.hasFocus() && $('#side').contains(document.activeElement) && document.activeElement.matches('input, textarea, select'))
-    || tm.isOpen() || dl.isOpen() || $('#sug').classList.contains('on') || !!$('#actm.on') || !!$('#tablist .tab.drag');
+    || tm.isOpen() || dl.isOpen() || $('#sug').classList.contains('on') || !!$('#actm.on') || bk.isOpen() || !!$('#tablist .tab.drag');
   function foldLater(delay = 260) {
     clearTimeout(peekTimer);
     peekTimer = setTimeout(function check() {
@@ -2162,10 +2228,8 @@
   (function watchScale() {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { renderCaps(); watchScale(); }, { once: true });
   })();
-  $('#nav').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]');
-    if (b) send({ cmd: b.dataset.act });
-  });
+  // «Назад», «Вперёд» и «Обновить» — в любом месте панели.
+  for (const b of $$('#nav [data-act]')) b.addEventListener('click', () => send({ cmd: b.dataset.act }));
 
   // ---------- горячие клавиши (когда фокус в интерфейсе) ----------
   function keyAction(e) {
@@ -2224,6 +2288,7 @@
   }, true);
   function hotkey(a) {
     if (a !== 'quick_search') qs.close();
+    bk.close();
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2290,6 +2355,7 @@
     closeSettings,
     openHistory: (own) => openHistory(null, own),
     // «Настроить страницу» из настроек: новая вкладка откроется сразу в правке.
+    customizeBar: (what) => bk.open(what),
     customizeNewtab() { wantTune = true; send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),

@@ -1,0 +1,220 @@
+/* Панель: размер и вид частей (ui/barkit.js ставит data-bk-* на #app) и окошко настройки. */
+
+/* ---------- промежутки ---------- */
+.bk-sp{flex:none;width:20px;align-self:stretch}
+.bk-ln{flex:none;width:1px;height:16px;margin:0 6px;align-self:center;background:color-mix(in oklab,var(--t3) 45%,transparent)}
+
+/* ---------- кнопки, спрятанные в адресной строке ---------- */
+[data-bk-hide~=ab] #abBtn,[data-bk-hide~=tr] #trBtn,[data-bk-hide~=awake] #awakeBtn,[data-bk-hide~=star] #starBtn,[data-bk-hide~=ds] #dsBtn{display:none}
+
+/* ---------- размер ---------- */
+.app[data-bk-size=s]{--bk-bar:34px;--bk-tab:26px;--bk-ib:24px;--bk-ic:15px;--bk-om:26px}
+.app[data-bk-size=l]{--bk-bar:52px;--bk-tab:38px;--bk-ib:36px;--bk-ic:21px;--bk-om:38px}
+.app[data-bk-size] :is(#row1,#row2){height:var(--bk-bar)}
+.app[data-bk-size] #tablist .tab:not(.gx){height:var(--bk-tab)}
+.app[data-bk-size] :is(#nav,#mid,#acts)>.ib,.app[data-bk-size] #extensionActions>.ib{width:var(--bk-ib);height:var(--bk-ib)}
+.app[data-bk-size] :is(#nav,#mid,#acts) .ib>.i,.app[data-bk-size] .dl-ic>.i{width:var(--bk-ic);height:var(--bk-ic)}
+.app[data-bk-size] .omni{height:var(--bk-om)}
+.app[data-bk-size] .omni-msg{line-height:var(--bk-om)}
+.app[data-bk-size=s] .omni .ib{width:22px;height:22px}
+.app[data-bk-size=l] .omni{padding:0 4px 0 14px}
+.app[data-bk-size=l]{--bm-h:34px}
+
+/* ---------- вкладки ---------- */
+.app[data-bk-tabs=pill] #tablist .tab{border-radius:999px}
+.app[data-bk-tabs=pill] #tablist .tab:not(.pin){padding-left:11px;padding-right:8px}
+.app[data-bk-tabs=line] #tablist .tab{border-radius:0;background:transparent}
+.app[data-bk-tabs=line] #tablist .tab:not(.on):hover{box-shadow:inset 0 -2px var(--s3)}
+.app[data-bk-tabs=line] #tablist .tab.on{box-shadow:inset 0 -2px var(--acc)}
+.app[data-bk-tabs=line][data-layout=side] #tablist .tab.on{box-shadow:inset 2px 0 var(--acc)}
+.app[data-bk-tabs=outline] #tablist .tab{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.app[data-bk-tabs=outline] #tablist .tab.on{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.app[data-bk-tabs=plain] #tablist .tab{background:transparent;box-shadow:none;color:var(--t3)}
+.app[data-bk-tabs=plain] #tablist .tab:hover{color:var(--t2)}
+.app[data-bk-tabs=plain] #tablist .tab.on{color:var(--t1);font-weight:600}
+/* Корешки стоят на нижнем крае панели (панель внизу окна — на верхнем). */
+.app[data-bk-tabs=folder]:not([data-layout=side]) #tablist{align-self:stretch;align-items:flex-end}
+.app[data-bk-tabs=folder]:not([data-layout=side]) #tablist .tab{height:calc(100% - 6px);border-radius:calc(var(--r)*.9) calc(var(--r)*.9) 0 0}
+.app[data-bk-tabs=folder]:not([data-layout=side]) #tablist .tab:not(.on)+.tab:not(.on)::after{content:'';position:absolute;left:0;top:30%;bottom:30%;width:1px;background:var(--line)}
+.app[data-bk-tabs=folder][data-bar=bottom]:not([data-layout=side]) #tablist{align-items:flex-start}
+.app[data-bk-tabs=folder][data-bar=bottom]:not([data-layout=side]) #tablist .tab{border-radius:0 0 calc(var(--r)*.9) calc(var(--r)*.9)}
+.app[data-bk-tabs=folder]:not([data-layout=side]) #tablist .tgrp{align-self:center}
+/* Две строки: под корешком — вторая строка того же цвета. */
+.app[data-bk-tabs=folder][data-layout=two] #row2{background:var(--tab-on,var(--s1))}
+.app[data-bk-tabs=folder][data-layout=two] .omni{--omni-bg:var(--bg)}
+
+/* ---------- адресная строка ---------- */
+.app[data-bk-omni=pill] .omni{border-radius:999px;padding-left:14px}
+.app[data-bk-omni=pill] .omni .ib{border-radius:50%}
+.app:is([data-bk-omni=outline],[data-bk-omni=line],[data-bk-omni=clear]) .omni{background:transparent}
+.app:is([data-bk-omni=outline],[data-bk-omni=line],[data-bk-omni=clear]) .omni-msg{background:var(--bg)}
+.app[data-bk-omni=outline] .omni:not(.focus,.nf){box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--t3) 45%,transparent)}
+.app[data-bk-omni=line] .omni:not(.focus,.nf){border-radius:0;box-shadow:inset 0 -1.5px color-mix(in oklab,var(--t3) 55%,transparent)}
+.app[data-bk-omni=clear] .omni:not(.focus,.nf){box-shadow:none}
+.app[data-bk-omni=clear] .omni:not(.focus):hover{background:var(--s1)}
+.app[data-bk-align=left] .omni-view{justify-content:flex-start}
+.app[data-bk-align=left] .omni-msg{text-align:left}
+.app[data-bk-ow][data-layout=one] .omni{flex-basis:clamp(160px,round(calc(var(--omni-w)*1vw),1px),1400px)}
+.app[data-bk-ow][data-layout=one] .omni.focus{flex-basis:clamp(260px,round(calc(var(--omni-w)*1vw + 10vw),1px),1500px)}
+/* В двух строках обычная ширина — до 820 px; самая большая — во всю строку. */
+.app[data-bk-ow][data-layout=two] .omni{max-width:min(var(--omni-max,100%),calc(var(--omni-w)*2vw))}
+
+/* ---------- кнопки ---------- */
+.app[data-bk-btns=round] :is(#nav,#mid,#acts) .ib{border-radius:50%}
+.app[data-bk-btns=tile] :is(#nav,#mid,#acts){gap:4px}
+.app[data-bk-btns=tile] :is(#nav,#mid,#acts) .ib:not(.on,[aria-pressed=true]){background:var(--s1)}
+.app[data-bk-btns=tile] :is(#nav,#mid,#acts) .ib:not(.on):hover{background:var(--s2)}
+.app[data-bk-btns=capsule] :is(#nav,#mid,#acts):not(.void){padding:0 3px;align-self:center;background:var(--s1);border-radius:999px}
+.app[data-bk-btns=capsule][data-layout=side] #acts:not(.void){align-self:flex-start}
+.app[data-bk-btns=capsule] :is(#nav,#mid,#acts) .ib{border-radius:50%}
+.app[data-bk-btns=capsule] :is(#nav,#mid,#acts) .ib:not(.on):hover{background:var(--s2)}
+
+/* ---------- кнопки окна ---------- */
+.app[data-bk-winside=left]:not([data-layout=side]) #row1{padding:0 8px 0 0}
+.app[data-bk-winside=left]:not([data-layout=side]) #wc{order:-1}
+/* Слева порядок — закрыть, свернуть, развернуть. */
+.app[data-bk-winside=left]:not([data-layout=side]) #wc .close{order:-1}
+.app[data-bk-winside=left]:not([data-layout=side]) #wc .incog{order:2;margin:0 0 0 6px}
+.app[data-bk-win=slim] #wc{align-self:center}
+.app[data-bk-win=slim] #wc button{width:28px;height:28px;border-radius:50%}
+.app[data-bk-win=dots] #wc{align-self:center;padding:0 8px}
+.app[data-bk-win=dots] #wc button{position:relative;width:20px;height:28px;background:none;color:#0009}
+.app[data-bk-win=dots] #wc button::before{content:'';position:absolute;left:4px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--dot);box-shadow:inset 0 0 0 .5px #0003}
+.app[data-bk-win=dots] #wc [data-win=minimize]{--dot:#febc2e}
+.app[data-bk-win=dots] #wc [data-win=maximize]{--dot:#28c840}
+.app[data-bk-win=dots] #wc [data-win=close]{--dot:#ff5f57}
+.app[data-bk-win=dots] #wc svg{position:relative;scale:.62;opacity:0}
+.app[data-bk-win=dots] #wc:hover svg{opacity:1}
+
+/* ---------- панель закладок ---------- */
+.app[data-bk-bmc] .bm-list{justify-content:safe center}
+.app[data-bk-bm=icons] .bm-list .bm:has(.fav) .bm-t{display:none}
+.app[data-bk-bm=icons] .bm-list .bm:has(.fav){padding:0 6px}
+.app[data-bk-bm=text] .bm-list .bm :is(.fav,.bm-ic){display:none}
+.app[data-bk-bm=text] .bm-list .bm{padding:0 8px}
+
+/* ---------- панель в правке ---------- */
+.bar-edit :is(#row1,#row2,#side) [data-bk]{cursor:grab}
+.bar-edit :is(#row1,#row2,#side) [data-bk] *{pointer-events:none}
+.bar-edit #extensionActions *{pointer-events:auto}
+.bar-edit :is(#row1,#row2,#side) :is(.ib,.dl)[data-bk][hidden]{display:grid!important;opacity:.45}
+.bar-edit.bk-noext #extensionsBtn#extensionsBtn[hidden]{display:none!important}
+.bar-edit :is(#nav,#mid,#acts) [data-bk]{outline:1px dashed color-mix(in oklab,var(--t3) 60%,transparent);outline-offset:-1px}
+.bar-edit :is(#nav,#mid,#acts) [data-bk]:active{transform:none}
+.bar-edit :is(#tabs,#omni){outline:1px dashed color-mix(in oklab,var(--t3) 60%,transparent);outline-offset:-1px;border-radius:calc(var(--r)*.8)}
+.bar-edit[data-layout=two] #tabs{outline:0;cursor:default}
+.bar-edit :is(#row1,#row2,#side) [data-bk]:hover{outline-color:var(--acc)}
+.bar-edit .bk-ln{width:9px;margin:0 2px;background:linear-gradient(var(--t3),var(--t3)) center/1px 100% no-repeat}
+.bar-edit .isl{visibility:hidden}
+.bar-edit.bk-drag,.bar-edit.bk-drag *{cursor:grabbing!important}
+.bk-x{position:fixed;z-index:24;width:15px;height:15px;display:none;place-items:center;border-radius:50%;background:#d1d1d6;color:#1c1c1e;box-shadow:0 1px 4px rgb(0 0 0/.4)}
+.bk-x.on{display:grid}
+.bk-x:hover{background:#ff453a;color:#fff}
+.bk-x .i{width:9px;height:9px;stroke-width:3px}
+.bk-mark{position:fixed;z-index:24;display:none;border-radius:2px;background:var(--acc);pointer-events:none}
+.bk-mark.on{display:block}
+.bk-ghost{position:fixed;left:0;top:0;z-index:25;display:none;align-items:center;gap:7px;height:32px;padding:0 12px 0 9px;border-radius:999px;background:var(--s2);color:var(--t1);box-shadow:var(--shadow),0 0 0 1.5px var(--acc);pointer-events:none;white-space:nowrap}
+.bk-ghost.on{display:flex}
+.bk-ghost.out{box-shadow:var(--shadow),0 0 0 1.5px #ff453a}
+.bk-ghost.out span::before{content:'Убрать: '}
+.bk-ghost .i{width:16px;height:16px}
+
+/* ---------- окошко ---------- */
+.dlp.bkp{padding:0;overflow:hidden;transform-origin:top center}
+.bk-head{display:flex;align-items:center;gap:6px;padding:10px 10px 8px;flex:none}
+.bk-head .grow{flex:1}
+.bk-body{overflow-y:auto;padding:2px 14px 14px;min-height:0}
+.bk-body h5{margin:16px 0 8px;font-size:var(--fs);font-weight:600;color:var(--t1)}
+.bk-body>h5:first-child{margin-top:4px}
+.bk-note{margin:2px 0 10px;color:var(--t2);line-height:1.45}
+.bk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px}
+.bk-i{display:flex;align-items:center;gap:8px;height:36px;padding:0 9px 0 6px;border-radius:calc(var(--r)*.8);background:var(--s2);color:var(--t1);text-align:left;touch-action:none;min-width:0;transition:background-color var(--d1)}
+.bk-i:hover{background:var(--s3)}
+.bk-i>span{width:26px;height:26px;display:grid;place-items:center;flex:none;border-radius:calc(var(--r)*.6);background:var(--s1);color:var(--t2)}
+.bk-i>span .i{width:16px;height:16px}
+.bk-i>span .bk-sp{height:12px;width:14px;align-self:center;border:solid var(--t3);border-width:0 1.5px}
+.bk-i b{flex:1;min-width:0;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-i em{display:grid;color:var(--t3)}
+.bk-i em .i{width:13px;height:13px}
+.bk-i.on>span,.bk-i.on em{color:var(--acc)}
+.bk-i.on>span{background:color-mix(in oklab,var(--acc) 18%,var(--s1))}
+.bkp :is(.bk-i,.bk-cards button,.bk-ready button):focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.bk-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;flex-wrap:wrap}
+.bk-row>span:first-child{color:var(--t2)}
+.bkp .seg button{height:28px;padding:0 12px}
+.bk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.bk-cards button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:6px 6px 8px;border-radius:calc(var(--r)*.8);background:var(--s2);color:var(--t2)}
+.bk-cards button:hover,.bk-ready button:hover{background:var(--s3)}
+.bk-cards button.on{color:var(--t1);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.bk-pic{width:100%;height:38px;display:grid;place-items:center;border-radius:calc(var(--r)*.6);background:var(--bg)}
+
+/* Рисунки видов: u.t — вкладки, u.o — адресная строка, u.n — кнопки, u.w — кнопки окна. */
+.bkp u{display:flex;align-items:center;text-decoration:none;gap:4px}
+.bk-pic u.t b{width:32px;height:16px;border-radius:5px;color:var(--t3)}
+.bk-pic u.t b::after{content:'';display:block;width:18px;height:3px;margin:6.5px 7px;border-radius:2px;background:currentColor}
+.bkp u.t b:first-child{background:var(--s3);color:var(--t1)}
+.bkp u.t.v-pill b{border-radius:99px}
+.bkp u.t.v-folder b{border-radius:5px 5px 0 0}
+.bk-pic u.t.v-folder{align-self:end}
+.bkp u.t:is(.v-line,.v-outline,.v-plain) b{background:none!important;border-radius:0}
+.bkp u.t.v-line b:first-child{box-shadow:inset 0 -2px var(--acc)}
+.bkp u.t.v-outline b{border-radius:5px;box-shadow:inset 0 0 0 1px var(--t3)}
+.bkp u.t.v-outline b:first-child{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.bkp u.o{height:16px;border-radius:5px;background:var(--s3)}
+.bk-pic u.o{width:72%}
+.bk-pic u.o::after{content:'';width:22px;height:3px;margin:auto;border-radius:2px;background:var(--t2)}
+.bkp u.o.v-pill{border-radius:99px}
+.bkp u.o:is(.v-outline,.v-line,.v-clear){background:none}
+.bkp u.o.v-outline{box-shadow:inset 0 0 0 1px var(--t2)}
+.bkp u.o.v-line{border-radius:0;box-shadow:inset 0 -1.5px var(--t2)}
+.bk-pic u.n i{width:18px;height:18px;border-radius:5px;display:grid;place-items:center}
+.bk-pic u.n i::after{content:'';width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--t2)}
+.bk-pic u.n i:first-child{background:var(--s3)}
+.bk-pic u.n.v-round i{border-radius:50%}
+.bk-pic u.n.v-tile i{background:var(--s3)}
+.bk-pic u.n.v-capsule{padding:2px 4px;border-radius:99px;background:var(--s2)}
+.bk-pic u.n.v-capsule i{border-radius:50%}
+.bk-pic u.w{gap:12px}
+.bk-pic u.w i{width:8px;height:8px;box-shadow:inset 0 0 0 1.5px var(--t2);border-radius:1px}
+.bk-pic u.w i:first-child{height:1.5px}
+.bk-pic u.w.v-slim{gap:6px}
+.bk-pic u.w.v-slim i{width:6px}
+.bk-pic u.w.v-slim i:not(:first-child){height:6px}
+.bkp u.w.v-dots i{border-radius:50%;box-shadow:none;background:#febc2e}
+.bk-pic u.w.v-dots{gap:6px}
+.bk-pic u.w.v-dots i{width:11px!important;height:11px!important}
+.bkp u.w.v-dots i:nth-child(2){background:#28c840}
+.bkp u.w.v-dots i:nth-child(3){background:#ff5f57}
+
+/* ---------- готовые варианты ---------- */
+.bk-ready{display:grid;grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:8px}
+.bk-ready button{display:flex;flex-direction:column;gap:8px;padding:7px 7px 9px;border-radius:var(--r);background:var(--s2);color:var(--t1);text-align:center}
+.bk-ready b{font-weight:500}
+.bk-mini{display:flex;flex-direction:column;height:84px;padding:5px;gap:5px;border-radius:calc(var(--r)*.7);background:var(--bg);overflow:hidden}
+.bk-mini.v-bottom{flex-direction:column-reverse}
+.bk-mini.v-side{flex-direction:row}
+.bk-mini em{flex:1;border-radius:4px;background:var(--pg);box-shadow:inset 0 0 0 1px var(--line)}
+.bk-mini em{min-width:0}
+.bk-mini .r{flex:none;display:flex;flex-direction:column;gap:4px}
+.bk-mini.v-side .r{width:62px}
+.bk-mini .r>span{display:flex;align-items:center;gap:3px;height:9px}
+.bk-mini i{width:4px;height:4px;border-radius:50%;background:var(--t2);flex:none}
+.bk-mini s{width:3px;flex:none}
+.bk-mini u.t{flex:1;gap:2px;height:100%}
+.bk-mini u.t b{width:20px;height:9px;border-radius:2.5px;background:var(--s1);flex:0 1 auto}
+.bk-mini u.o{height:8px;border-radius:2.5px;flex:0 0 46px}
+.bk-mini.v-two u.o{flex:1}
+.bk-mini.v-side u.o{flex:1}
+.bk-mini.v-side .r>span:last-child{gap:2.5px}
+.bk-mini.v-side .r>span:nth-child(2){flex:1;align-items:stretch}
+.bk-mini.v-side u.t{flex-direction:column}
+.bk-mini.v-side u.t b{width:100%}
+.bk-mini u.w{gap:3px}
+/* Линия, текст и адрес без фона — мельче, чем рисунок карточки: чёрточками. */
+.bk-mini u.t:is(.v-line,.v-plain) b{height:2px;border-radius:1px;background:var(--t3)!important;box-shadow:none!important}
+.bk-mini u.t:is(.v-line,.v-plain) b:first-child{background:var(--t1)!important}
+.bk-mini u.t.v-line b:first-child{background:var(--acc)!important}
+.bk-mini u.o.v-clear{height:2px;border-radius:1px;background:var(--t3)}
+.bk-mini u.w.v-left i:nth-child(1),.bk-mini u.w.v-dots.v-left i:nth-child(1){background:#ff5f57}
+.bk-mini u.w.v-left i:nth-child(2),.bk-mini u.w.v-dots.v-left i:nth-child(2){background:#febc2e}
+.bk-mini u.w.v-left i:nth-child(3),.bk-mini u.w.v-dots.v-left i:nth-child(3){background:#28c840}

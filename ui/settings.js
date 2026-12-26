@@ -226,11 +226,6 @@ function createPanels(ax) {
   const colorPick = (key, label, none = 'Как в теме') => `<span class="cpick" data-cpick="${key}"><small class="cp-auto">${none}</small>
     <label class="cp" title="${label}"><input type="color" data-key="${key}" aria-label="${label}"></label>
     <button class="ib sm cp-x" data-act="col-clear" data-k="${key}" title="${none}" aria-label="${label}: ${none.toLowerCase()}">${icon('x')}</button></span>`;
-  // Части панели и кнопки для «Порядка»: значок и подпись.
-  const ORDER_NAMES = {
-    barOrder: { nav: ['back', 'Назад, вперёд'], tabs: ['layout', 'Вкладки'], omni: ['search', 'Адресная строка'], acts: ['chevrons', 'Кнопки'] },
-    actsOrder: { dl: ['download', 'Загрузки'], ext: ['puzzle', 'Расширения'], net: ['net', 'Прокси'], apps: ['sideApps', 'Мини-приложения'], ai: ['sparkles', 'ИИ'], set: ['sliders', 'Настройки'] },
-  };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
   // Крупные карточки — для первого запуска: там только первые шесть тем, иначе шаг не влезет в окно.
@@ -238,6 +233,7 @@ function createPanels(ax) {
     `<button class="preset${big ? ' big' : ''}" data-preset="${k}" data-mode="${p.mode}" data-oled="${p.oled}" style="--h:${p.hue};--c:${p.tint};--acc:${p.accent}">
       <span class="pv"><i class="a"><b></b><b></b><b></b></i><i class="b"><b></b><b></b></i><i class="c"></i></span>
       <span class="pn">${p.name}<i class="ok">${icon('check')}</i></span></button>`).join('');
+  const seg3 = (key, opts) => `<span class="seg" data-key="${key}">${opts.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</span>`;
   const layoutCards = () => LAYOUTS.map((l) =>
     `<button class="lcard" data-layout-pick="${l.v}"><span class="lmini" data-l="${l.v}"><i class="t"></i><i class="s"></i><i class="p"></i></span>
       <span class="ln"><b>${l.name}</b><small>${l.note}</small></span></button>`).join('');
@@ -313,6 +309,15 @@ function createPanels(ax) {
             ${barPreview()}
           </div>
         </div></div>
+        <div id="barKitCard"><h4>Кнопки и вид панели</h4><div class="card">
+          ${row('Кнопки панели', 'Перетаскивайте кнопки, вкладки и адресную строку прямо на панели, убирайте лишнее и добавляйте новое. То же — правый щелчок по пустому месту панели', '<button class="btn" data-act="bar-tune" data-tab="items">Настроить…</button>', 'data-kw="панель сверху верхняя toolbar кнопки порядок расположение переставить переместить перетащить убрать добавить настроить кастомизация вкладки адресная строка"')}
+          ${row('Готовые варианты', 'Девять панелей: как на Mac, в две строки, минимум, капсулы, внизу окна и другие', '<button class="btn" data-act="bar-tune" data-tab="ready">Выбрать…</button>', 'data-kw="готовые варианты панели стиль mac chrome минимализм капсулы"')}
+          ${row('Размер панели', '', seg3('barSize', [['s', 'Компактная'], ['m', 'Обычная'], ['l', 'Крупная']]))}
+          ${row('Вкладки', '', seg3('tabShape', [['card', 'Карточки'], ['pill', 'Капсулы'], ['folder', 'Корешки'], ['line', 'Линия'], ['outline', 'Контур'], ['plain', 'Текст']]), 'data-kw="форма вид вкладок капсулы корешки линия контур"')}
+          ${row('Адресная строка', '', seg3('omniShape', [['fill', 'Заливка'], ['pill', 'Капсула'], ['outline', 'Контур'], ['line', 'Линия'], ['clear', 'Без фона']]), 'data-kw="форма вид адресной строки капсула контур линия"')}
+          ${row('Кнопки', '', seg3('btnShape', [['plain', 'Обычные'], ['round', 'Круглые'], ['tile', 'Плитки'], ['capsule', 'В капсуле']]), 'data-kw="форма вид кнопок круглые плитки капсула"')}
+          ${row('Кнопки окна', '', seg3('winLook', [['win', 'Windows'], ['slim', 'Маленькие'], ['dots', 'Кружки']]), 'data-kw="свернуть развернуть закрыть кружки светофор mac"')}
+        </div></div>
         <h4>Форма</h4><div class="card">
           ${row('Скругления', '', `${range('min="0" max="18" step="1" data-key="radius"')}<output data-out="radius"></output>`)}
           ${row('Отступы', '0 — страница во всё окно', `${range('min="0" max="14" step="1" data-key="gap"')}<output data-out="gap"></output>`)}
@@ -341,11 +346,6 @@ function createPanels(ax) {
           ${row('Виджеты и фон', 'Часы, поиск, сайты, заметки, дела, погода, календарь, таймер: переставляйте, растягивайте, убирайте. То же — кнопкой «Настроить» на самой новой вкладке', '<button class="btn" data-act="nt-tune">Настроить…</button>', 'data-kw="новая вкладка стартовая страница виджеты кастомизация погода заметки календарь фон обои переставить"')}
           ${row('Часто посещаемые сайты', 'Плитки сайтов из истории после закреплённых. Выключите — останутся только сайты, которые вы закрепили или добавили плиткой «+»', toggle('data-bkey', 'newtab_frequent'), 'data-kw="новая вкладка плитки частые посещаемые история закреплённые закрепить свои сайты экспресс-панель ярлыки speed dial"')}
           ${row('Одна пустая вкладка', 'Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются', toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
-        </div>
-        <h4>Порядок</h4><div class="card">
-          <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>Части панели</b><small>Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную</small></span><div class="ord" data-order="barOrder" role="list" aria-label="Порядок частей панели"></div></div>
-          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>Кнопки</b><small>Загрузки, расширения, прокси, ИИ и настройки — в каком порядке стоят</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="Порядок кнопок"></div></div>
-          <div class="btns ord-btns"><button class="btn ghost" data-act="order-reset">Как было</button></div>
         </div>
         <h4>Движение</h4><div class="card">
           ${row('Скорость анимаций', '0 — выключены', `${range('min="0" max="2" step="0.25" data-key="speed"')}<output data-out="speed"></output>`)}
@@ -740,80 +740,6 @@ function createPanels(ax) {
       }
       for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === A.bgScene);
     }
-    $$('[data-order]', box).forEach(renderOrder);
-  }
-
-  function renderOrder(el) {
-    const key = el.dataset.order;
-    const names = ORDER_NAMES[key];
-    const list = ax.orderOf(ax.A[key], Object.keys(names));
-    const sig = list.join();
-    if (el.dataset.sig === sig || el.classList.contains('drag')) return;
-    el.dataset.sig = sig;
-    const focused = el.contains(document.activeElement) ? document.activeElement.dataset.id : '';
-    el.innerHTML = list.map((id) => `<button class="och" role="listitem" data-id="${id}">${icon(names[id][0])}<span>${names[id][1]}</span></button>`).join('');
-    if (focused) el.querySelector(`[data-id="${focused}"]`)?.focus();
-  }
-  const orderNow = (list) => Array.from(list.children, (c) => c.dataset.id);
-
-  // Перетаскивание в «Порядке»: часть едет за мышью, соседи уступают ей место, когда мышь
-  // переходит за их середину (по середине — чтобы широкая и узкая не менялись туда-обратно).
-  let ordDrag = null;
-  function orderDown(e) {
-    const chip = e.target.closest?.('.och');
-    if (!chip || e.button !== 0) return;
-    const r = chip.getBoundingClientRect();
-    ordDrag = { chip, list: chip.parentElement, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId };
-    chip.setPointerCapture(e.pointerId);
-  }
-  function orderMove(e) {
-    const d = ordDrag;
-    if (!d || e.pointerId !== d.id) return;
-    if (!d.moved) {
-      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
-      d.moved = true;
-      d.chip.classList.add('lift');
-      d.list.classList.add('drag');
-    }
-    const kids = Array.from(d.list.children);
-    const at = kids.indexOf(d.chip);
-    for (const c of kids) {
-      if (c === d.chip) continue;
-      const b = c.getBoundingClientRect();
-      if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) continue;
-      const after = kids.indexOf(c) > at;
-      const mid = b.left + b.width / 2;
-      if (after && e.clientX > mid) d.list.insertBefore(d.chip, c.nextSibling);
-      else if (!after && e.clientX < mid) d.list.insertBefore(d.chip, c);
-      break;
-    }
-    d.chip.style.transform = '';
-    const b = d.chip.getBoundingClientRect();
-    d.chip.style.transform = `translate(${Math.round(e.clientX - d.dx - b.left)}px,${Math.round(e.clientY - d.dy - b.top)}px)`;
-  }
-  function orderUp(e) {
-    const d = ordDrag;
-    if (!d || e.pointerId !== d.id) return;
-    ordDrag = null;
-    d.chip.classList.remove('lift');
-    d.chip.style.transform = '';
-    d.list.classList.remove('drag');
-    if (!d.moved) return;
-    const key = d.list.dataset.order;
-    d.list.dataset.sig = orderNow(d.list).join();
-    ax.setA(key, orderNow(d.list));
-  }
-  function orderKey(e) {
-    const chip = e.target.closest?.('.och');
-    if (!chip || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    e.preventDefault();
-    const list = chip.parentElement;
-    const ids = orderNow(list);
-    const i = ids.indexOf(chip.dataset.id);
-    const j = i + (e.key === 'ArrowLeft' ? -1 : 1);
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    ax.setA(list.dataset.order, ids);
   }
 
   // Своя картинка фона. Интерфейс сам уменьшает её до размера экрана (не больше 3840 px по
@@ -1353,10 +1279,7 @@ function createPanels(ax) {
         ax.saveSettings();
         break;
       case 'nt-tune': ax.customizeNewtab(); break;
-      case 'order-reset':
-        ax.A.barOrder = [...ax.DEFAULTS.barOrder];
-        ax.setA('actsOrder', [...ax.DEFAULTS.actsOrder]);
-        break;
+      case 'bar-tune': ax.customizeBar(b.dataset.tab); break;
       case 'import': startImport(b.dataset.browser || onbPick); break;
       case 'install': ax.send({ cmd: 'install' }); b.classList.add('busy'); break;
       case 'default': ax.send({ cmd: 'open_default_apps' }); break;
@@ -1887,11 +1810,6 @@ function createPanels(ax) {
       if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
     sheet.addEventListener('pointerdown', dragBar);
-    sheet.addEventListener('pointerdown', orderDown);
-    sheet.addEventListener('pointermove', orderMove);
-    sheet.addEventListener('pointerup', orderUp);
-    sheet.addEventListener('pointercancel', orderUp);
-    sheet.addEventListener('keydown', orderKey);
     sheet.addEventListener('change', (e) => {
       if (e.target.id !== 'wpFile') return;
       pickWallpaper(e.target.files?.[0]);
