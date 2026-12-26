@@ -1,7 +1,7 @@
 name: Память функций на Windows
 
 # Сколько оперативной памяти добавляет каждая функция Bastion (features.ps1): чистый профиль и
-# одна изменённая настройка против запуска без неё, шесть кругов на разных машинах. Итоги — в
+# одна изменённая настройка против запуска без неё, каждый круг на своей машине. Итоги — в
 # примечаниях к запуску; по ним обновляют таблицу ui/memcost.js.
 on:
   workflow_dispatch:
@@ -55,7 +55,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3, 4, 5, 6]
+        round: [1, 2, 3]
+        part: [nt, site, tabs]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -64,10 +65,10 @@ jobs:
         with: { name: memory-pages, path: pages }
       - name: Замер
         shell: pwsh
-        run: .github/memory-features/features.ps1 (Resolve-Path exe) (Resolve-Path pages) "$env:RUNNER_TEMP\features" ${{ matrix.round }}
+        run: .github/memory-features/features.ps1 (Resolve-Path exe) (Resolve-Path pages) "$env:RUNNER_TEMP\features" ${{ matrix.round }} ${{ matrix.part }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: features-${{ matrix.round }}
+          name: features-${{ matrix.part }}-${{ matrix.round }}
           path: ${{ runner.temp }}/features/*.png
           retention-days: 14

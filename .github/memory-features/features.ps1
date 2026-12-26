@@ -4,8 +4,8 @@
 # «Своя» память — частный рабочий набор всех процессов, цифра из диспетчера задач Windows;
 # в скобках — доля процесса видеокарты: на сборщике видеокарты нет, рисует процессор, и на
 # настоящем компьютере эта часть обычно меньше.
-# features.ps1 <папка с bastion.exe и tor\> <папка сайта> <папка для итогов> <номер круга>
-param([Parameter(Mandatory)][string]$Dir, [Parameter(Mandatory)][string]$Www, [Parameter(Mandatory)][string]$Out, [int]$Round = 1)
+# features.ps1 <папка с bastion.exe и tor\> <папка сайта> <папка для итогов> <номер круга> <nt|site|tabs>
+param([Parameter(Mandatory)][string]$Dir, [Parameter(Mandatory)][string]$Www, [Parameter(Mandatory)][string]$Out, [int]$Round = 1, [string]$Part = '')
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\windows-gui\gui.ps1"
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -13,6 +13,8 @@ Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" (1..10 | ForEach-Object
 $web = Serve $Www 8088 "$Out\http.log"
 function Page($i) { "http://p$i.bench$i.example:8088/p$i.html" }
 $article = Page 9
+# Мини-приложение — другая страница: ту же браузер взял бы из кэша, и в журнале её не видно.
+$side = Page 8
 $types = 'clock', 'search', 'hello', 'note', 'todo', 'calendar', 'timer', 'world', 'moon', 'calc'
 $many = for ($i = 0; $i -lt $types.Count; $i++) {
   @{ id = "w$i"; t = $types[$i]; x = 0.1 + 0.2 * ($i % 5); y = 0.1 + 0.45 * [Math]::Floor($i / 5); k = 1; o = @{} }
@@ -26,6 +28,9 @@ $smallBase = @{
   double_search = $false; search_suggest = $false; discord = $false; strip_tracking = $false; newtab_frequent = $false
   newtab_single = $false; restore_tabs = $false; helper_ai = $false; crash_reports = $false; usage_stats = $false
 }
+# И то, что выключено по умолчанию и своего процесса не заводит, — тоже разом.
+$extra = @{ fullUrl = $true; oled = $true; islandCenter = $true; sideFree = $true; depth = 1; layout = 'side' }
+$extraBase = @{ ai_google_header = $true; shield_deaf = $true; tor_stop = $true; warp_ipv6 = $true; check_updates = $true; adblock_updates = $true }
 # Имя: s — настройки, a — внешний вид, open — страницы, act — что сделать, wait — сколько ждать.
 $cases = [ordered]@{
   'nt'          = @{}
@@ -39,6 +44,7 @@ $cases = [ordered]@{
   'nt-widgets'  = @{ a = @{ ntLayout = @{ w = 1024; h = 680; items = @($many) } } }
   'site'        = @{ open = , $article }
   'site-small'  = @{ open = , $article; s = $smallBase; a = $small }
+  'site-extra'  = @{ open = , $article; s = $extraBase; a = $extra }
   'site-noads'  = @{ open = , $article; s = @{ adblock = $false } }
   'site-nocook' = @{ open = , $article; s = @{ adblock_cookies = $false } }
   'site-noshld' = @{ open = , $article; s = @{ shield = $false; shield_recorders = $false } }
@@ -74,11 +80,11 @@ function Asked($page) { @(Select-String -Path "$Out\http.log" -Pattern "GET /$pa
 function Run($name, $case) {
   $prof = "$Out\p-$name"
   if (Test-Path $prof) { Remove-Item $prof -Recurse -Force -ErrorAction SilentlyContinue; $prof += '-2' }
-  $look = @{ webappsLast = $article }
+  $look = @{ webappsLast = $side }
   if ($case.a) { foreach ($k in $case.a.Keys) { $look[$k] = $case.a[$k] } }
   $set = @{
     onboarded = $true; check_updates = $false; adblock_updates = $false; start_maximized = $true; discord_chosen = $true
-    web_apps = @(@{ name = 'Статья'; url = $article }); appearance = $look
+    web_apps = @(@{ name = 'Статья'; url = $side }); appearance = $look
   }
   if ($case.s) { foreach ($k in $case.s.Keys) { $set[$k] = $case.s[$k] } }
   Json "$prof\settings.json" $set
@@ -99,13 +105,13 @@ function Run($name, $case) {
       Click ($r.L + 200) ($r.B - 60) 1
       if ($case.act -eq 'ai') { Keys '^k' 2 }
       if ($case.act -eq 'app') {
-        $before = Asked 'p9.html'
+        $before = Asked 'p8.html'
         foreach ($dx in 211, 200, 222, 190, 232, 180, 243) {
           Click ($r.Rt - $dx) ($r.T + 24) 3
-          if ((Asked 'p9.html') -gt $before) { break }
+          if ((Asked 'p8.html') -gt $before) { break }
           Keys '{ESC}' 1
         }
-        if ((Asked 'p9.html') -le $before) { Write-Host "::warning::${name}: мини-приложение не открылось" }
+        if ((Asked 'p8.html') -le $before) { Write-Host "::warning::${name}: мини-приложение не открылось" }
       }
     }
     Start-Sleep $(if ($case.wait) { $case.wait } else { 35 })
@@ -123,9 +129,9 @@ function Run($name, $case) {
 }
 
 # В каждом круге порядок начинается с другого места, чтобы прогрев машины не достался одним и тем же.
-$names = @($cases.Keys)
-$shift = (($Round - 1) * 7) % $names.Count
+$names = @($cases.Keys | Where-Object { $_ -like "$Part*" })
+$shift = (($Round - 1) * 5) % $names.Count
 $order = @($names[$shift..($names.Count - 1)]) + @($names | Select-Object -First $shift)
 $got = foreach ($name in $order) { "$name=$(Run $name $cases[$name])" }
 Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
-Write-Host "::notice title=Круг $Round::$($got -join ' ')"
+Write-Host "::notice title=$Part, круг $Round::$($got -join ' ')"
