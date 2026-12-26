@@ -29,7 +29,7 @@ use tao::event_loop::EventLoopProxy;
 use webkit2gtk::{LoadEvent, UserContentManagerExt, UserMessageExt, WebViewExt, ffi as wk};
 use wry::{WebView, WebViewExtUnix};
 
-use super::{Event, ListInfo, lists};
+use super::{Event, Extra, ListInfo, lists};
 use crate::{events::UserEvent, tabs::TabId};
 
 /// Имя правил в хранилище WebKit и в менеджерах вкладок.
@@ -56,12 +56,12 @@ struct StampList {
 
 /// Отпечаток списков, из которых собирались бы правила: встроенных (отпечаток вшит
 /// build.rs) и скачанных (размер и время записи) — без чтения самих списков.
-fn fingerprint(dir: &Path, cookies: bool) -> String {
+fn fingerprint(dir: &Path, extra: Extra) -> String {
     let mut sha = Sha256::new();
     sha.update(FORMAT);
     sha.update(env!("CARGO_PKG_VERSION"));
     sha.update(env!("BASTION_ADBLOCK_LISTS"));
-    for source in lists::sources(cookies) {
+    for source in lists::sources(extra.cookies) {
         let (len, written) = fs::metadata(lists::path_of(dir, source))
             .map(|m| {
                 let written = m
@@ -76,13 +76,16 @@ fn fingerprint(dir: &Path, cookies: bool) -> String {
         sha.update(len.to_le_bytes());
         sha.update(written.to_le_bytes());
     }
+    if extra.recorders {
+        sha.update(crate::tabs::shield::recorder_rules());
+    }
     format!("{:x}", sha.finalize())
 }
 
 /// Правила этих списков уже скомпилированы: что за списки (для настроек).
-pub fn compiled(dir: &Path, cookies: bool) -> Option<Vec<ListInfo>> {
+pub fn compiled(dir: &Path, extra: Extra) -> Option<Vec<ListInfo>> {
     let stamp: Stamp = crate::storage::read_json(&dir.join(STAMP))?;
-    if stamp.fingerprint != fingerprint(dir, cookies) || !dir.join(STORE).is_dir() {
+    if stamp.fingerprint != fingerprint(dir, extra) || !dir.join(STORE).is_dir() {
         return None;
     }
     Some(
@@ -111,9 +114,9 @@ pub struct Rules {
 
 impl Rules {
     /// В фоновом потоке.
-    pub fn build(dir: &Path, cookies: bool, texts: Vec<String>, lists: &[ListInfo]) -> Self {
+    pub fn build(dir: &Path, extra: Extra, texts: Vec<String>, lists: &[ListInfo]) -> Self {
         let stamp = Stamp {
-            fingerprint: fingerprint(dir, cookies),
+            fingerprint: fingerprint(dir, extra),
             lists: lists
                 .iter()
                 .map(|l| StampList {
@@ -374,6 +377,19 @@ unsafe extern "C" fn done(
 mod tests {
     use super::*;
 
+    const ALL: Extra = Extra {
+        cookies: true,
+        recorders: true,
+    };
+    const NO_COOKIES: Extra = Extra {
+        cookies: false,
+        recorders: true,
+    };
+    const NO_RECORDERS: Extra = Extra {
+        cookies: true,
+        recorders: false,
+    };
+
     #[test]
     fn rules_for_webkit() {
         super::super::domain::install();
@@ -408,10 +424,11 @@ mod tests {
             std::env::temp_dir().join(format!("bastion-adblock-stamp-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join(STORE)).unwrap();
-        let before = fingerprint(&dir, true);
-        assert_eq!(before, fingerprint(&dir, true));
+        let before = fingerprint(&dir, ALL);
+        assert_eq!(before, fingerprint(&dir, ALL));
         // Окошки cookie не скрываем — набор списков другой.
-        assert_ne!(before, fingerprint(&dir, false));
+        assert_ne!(before, fingerprint(&dir, NO_COOKIES));
+        assert_ne!(before, fingerprint(&dir, NO_RECORDERS));
         let stamp = Stamp {
             fingerprint: before.clone(),
             lists: vec![StampList {
@@ -422,11 +439,11 @@ mod tests {
             }],
         };
         crate::storage::write_json(&dir.join(STAMP), &stamp).unwrap();
-        assert_eq!(compiled(&dir, true).unwrap()[0].title, "EasyList");
+        assert_eq!(compiled(&dir, ALL).unwrap()[0].title, "EasyList");
         // Скачали свежий список — прежние правила не годятся.
         fs::write(dir.join("easylist.txt"), "[Adblock Plus 2.0]").unwrap();
-        assert_ne!(fingerprint(&dir, true), before);
-        assert!(compiled(&dir, true).is_none());
+        assert_ne!(fingerprint(&dir, ALL), before);
+        assert!(compiled(&dir, ALL).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -17,6 +17,7 @@ pub(crate) mod passwords;
 mod permissions;
 mod pickers;
 mod quick_search;
+mod shield;
 mod split_view;
 mod tab_actions;
 mod tab_groups;
@@ -276,6 +277,7 @@ impl App {
         let events = event_loop.create_proxy();
         // Движок блокировщика собирается в фоне, пока строятся окно и интерфейс:
         // к первым запросам восстановленных вкладок он уже готов.
+        crate::tabs::shield::start(events.clone());
         let adblock = crate::adblock::Manager::start(&paths, &settings.adblock(), events.clone());
         crate::reports::answers::listen(&paths.root, events.clone());
         crate::reports::on_engine_lost(events.clone());
@@ -519,6 +521,7 @@ impl App {
             #[cfg(windows)]
             UserEvent::KeyboardOnWindow(_) => self.keyboard_from_window(),
             UserEvent::Adblock(event) => self.on_adblock(event),
+            UserEvent::Shield(tab) => self.push_watched(tab),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
             UserEvent::Proxy(health) => self.on_proxy_health(health),
@@ -752,6 +755,7 @@ impl App {
                 self.push_permissions();
                 self.passwords_refresh();
                 self.push_adblock();
+                self.push_shield();
                 self.push_discord();
                 self.push_update(false);
                 self.push_answers(false);
@@ -1276,6 +1280,9 @@ impl App {
             UiCmd::AdblockAllow { site } => self.adblock_list(&site, true),
             UiCmd::AdblockForget { site } => self.adblock_list(&site, false),
             UiCmd::AdblockUpdate => self.adblock_update(),
+            UiCmd::ShieldSite { on } => self.shield_site(on),
+            UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
+            UiCmd::ShieldForget { site } => self.shield_list(&site, false),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
             UiCmd::ForgetAppLink { site, scheme } => self.forget_app_link(&site, &scheme),
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
@@ -3603,6 +3610,8 @@ impl App {
                     zoom: crate::tabs::zoom::percent(t.zoom),
                     blocked: crate::adblock::blocked(t.id),
                     ads_blocked: !crate::adblock::site_allowed(&t.url),
+                    watch: crate::tabs::shield::seen(t.id),
+                    shielded: self.shielded(&t.url),
                     pinned: t.pinned,
                     group: t.group,
                     split: self.tabs.partner(t.id),

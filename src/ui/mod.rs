@@ -216,6 +216,11 @@ const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../../ui/permissions.js"),
     },
     Asset {
+        path: "/shield.js",
+        mime: "text/javascript; charset=utf-8",
+        bytes: include_bytes!("../../ui/shield.js"),
+    },
+    Asset {
         path: "/adblock.js",
         mime: "text/javascript; charset=utf-8",
         bytes: include_bytes!("../../ui/adblock.js"),

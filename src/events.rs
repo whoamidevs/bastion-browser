@@ -25,6 +25,8 @@ pub enum UserEvent {
     KeyboardOnWindow(isize),
     /// Блокировка рекламы: движок собран, списки проверены, что-то заблокировано.
     Adblock(crate::adblock::Event),
+    /// Защита от слежки заметила новое на странице вкладки (или страница сменилась).
+    Shield(TabId),
     #[cfg(windows)]
     Extensions(crate::app::extensions::Event),
     /// Прокси вкладок перестал или снова начал отвечать (`net::relay`).

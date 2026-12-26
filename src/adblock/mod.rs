@@ -67,8 +67,28 @@ pub struct Prefs {
     pub updates: bool,
     /// Скрывать окошки «Примите cookie»: ещё один список фильтров.
     pub cookies: bool,
+    /// Не загружать программы записи действий (см. `tabs::shield`): ещё один список.
+    pub recorders: bool,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
     pub sites: Vec<String>,
+}
+
+impl Prefs {
+    fn extra(&self) -> Extra {
+        Extra {
+            cookies: self.cookies,
+            recorders: self.recorders,
+        }
+    }
+}
+
+/// Какие списки нужны сверх основных.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extra {
+    /// Окошки «Примите cookie».
+    pub cookies: bool,
+    /// Программы записи действий.
+    pub recorders: bool,
 }
 
 /// Что приходит в главный цикл.
@@ -227,6 +247,7 @@ fn notify(h: &mut Hot) {
 /// Вкладка закрыта: её счёт больше не нужен.
 pub fn forget(tab: TabId) {
     HOT.with(|h| h.borrow_mut().counts.remove(&tab));
+    crate::tabs::shield::reset(tab);
     #[cfg(windows)]
     windows::forget(tab);
 }
@@ -247,7 +268,7 @@ pub struct Manager {
     dir: PathBuf,
     events: EventLoopProxy<UserEvent>,
     updates: bool,
-    cookies: bool,
+    extra: Extra,
     saved: Saved,
     /// `total` поменялся, а файл ещё не записан.
     dirty: bool,
@@ -279,7 +300,7 @@ impl Manager {
             dir,
             events,
             updates: prefs.updates,
-            cookies: prefs.cookies,
+            extra: prefs.extra(),
             saved,
             dirty: false,
             lists: Vec::new(),
@@ -306,7 +327,7 @@ impl Manager {
         // Linux: правила для тех же списков уже скомпилированы — WebKit их только
         // прочитает, а списки и движок не нужны вовсе.
         #[cfg(target_os = "linux")]
-        if let Some(lists) = linux::compiled(&self.dir, self.cookies) {
+        if let Some(lists) = linux::compiled(&self.dir, self.extra) {
             self.lists = lists;
             self.building = true;
             linux::load(self.events.clone());
@@ -322,11 +343,11 @@ impl Manager {
         }
         self.building = true;
         let (dir, events) = (self.dir.clone(), self.events.clone());
-        let cookies = self.cookies;
+        let extra = self.extra;
         let spawned = thread::Builder::new()
             .name("adblock".into())
             .spawn(move || {
-                let built = build(&dir, cookies);
+                let built = build(&dir, extra);
                 let _ = events.send_event(UserEvent::Adblock(Event::Built(Box::new(built))));
             });
         if let Err(err) = spawned {
@@ -339,7 +360,7 @@ impl Manager {
     /// открытым страницам нужна перезагрузка (или хотя бы новые правила).
     pub fn set_prefs(&mut self, prefs: &Prefs) -> bool {
         self.updates = prefs.updates;
-        let lists_changed = std::mem::replace(&mut self.cookies, prefs.cookies) != prefs.cookies;
+        let lists_changed = std::mem::replace(&mut self.extra, prefs.extra()) != prefs.extra();
         let changed = HOT.with(|h| {
             let mut h = h.borrow_mut();
             let changed = h.enabled != prefs.enabled || h.sites != prefs.sites;
@@ -475,11 +496,11 @@ impl Manager {
         }
         self.checking = true;
         let (dir, events) = (self.dir.clone(), self.events.clone());
-        let cookies = self.cookies;
+        let extra = self.extra;
         let spawned = thread::Builder::new()
             .name("adblock-update".into())
             .spawn(move || {
-                let result = lists::update(&dir, cookies)
+                let result = lists::update(&dir, extra.cookies)
                     .map_err(|err| format!("не вышло скачать списки: {err:#}"));
                 let _ = events.send_event(UserEvent::Adblock(Event::Checked(result)));
             });
@@ -533,10 +554,10 @@ fn now() -> u64 {
 }
 
 /// Читает списки и собирает из них движок (в фоновом потоке).
-fn build(dir: &Path, cookies: bool) -> Built {
+fn build(dir: &Path, extra: Extra) -> Built {
     let started = Instant::now();
     domain::install();
-    let loaded = lists::load(dir, cookies);
+    let loaded = lists::load(dir, extra.cookies);
     let lists = loaded
         .iter()
         .map(|l| ListInfo {
@@ -547,11 +568,14 @@ fn build(dir: &Path, cookies: bool) -> Built {
             downloaded: l.downloaded,
         })
         .collect::<Vec<ListInfo>>();
-    let texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
+    let mut texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
+    if extra.recorders {
+        texts.push(crate::tabs::shield::recorder_rules());
+    }
     #[cfg(windows)]
     let engine = std::sync::Arc::new(engine(texts));
     #[cfg(target_os = "linux")]
-    let rules = linux::Rules::build(dir, cookies, texts, &lists);
+    let rules = linux::Rules::build(dir, extra, texts, &lists);
     #[cfg(not(any(windows, target_os = "linux")))]
     drop(texts);
     Built {

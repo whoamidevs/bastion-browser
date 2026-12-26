@@ -1,0 +1,507 @@
+//! Защита от слежки: что сайты выспрашивают о компьютере и кто записывает действия.
+//!
+//! Скрипт `shield.js` стоит во всех фреймах вкладки раньше скриптов сайта. Он:
+//!
+//! - замечает, что спросили: часовой пояс, рисунок и звук для отпечатка, видеокарту,
+//!   шрифты, процессор, экран, языки, WebRTC, — и сайт скрипта, который спросил;
+//! - узнаёт известные программы записи действий ([`RECORDERS`]: Вебвизор, Hotjar,
+//!   Clarity…) и незнакомый скрипт, который слушает и мышь, и клавиатуру всей страницы;
+//! - отвечает подменёнными значениями, если так выбрано в настройках ([`Prefs`]).
+//!
+//! Сами программы записи не пускает в сеть блокировщик рекламы: их адреса — ещё один
+//! список его правил ([`recorder_rules`]).
+//!
+//! Скрипт ставит `identity` вместе со своим: выбор меняется — оба меняются на живых
+//! вкладках, действует со следующей страницы. Замеченное приходит сообщением: Windows —
+//! `chrome.webview.postMessage` (слушает `adblock::windows`, там же и фреймы), Linux —
+//! событием со случайным именем в изолированный мир ([`WORLD`]), так что странице канал
+//! не виден. Сообщение может подделать и сам сайт: это только строки в окошке щита,
+//! и [`clean`] пропускает лишь известные виды и похожее на имя сайта.
+//!
+//! Чего нет: в воркерах сайта значения настоящие (скрипты документа туда не попадают),
+//! а отпечаток шрифтов по размерам элементов скрипт не видит.
+
+use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
+
+use serde::{Deserialize, Serialize};
+use tao::event_loop::EventLoopProxy;
+
+use super::TabId;
+use crate::events::UserEvent;
+
+const SCRIPT: &str = include_str!("shield.js");
+/// Сообщения страницы больше этого — не наши.
+const MAX_MESSAGE: usize = 16 << 10;
+/// Больше строк о странице не помним.
+const MAX_ITEMS: usize = 40;
+#[cfg(target_os = "linux")]
+const WORLD: &str = "bastion-shield";
+
+/// Программы записи действий на сайтах: движения мыши, щелчки, набранное, прокрутка.
+pub const RECORDERS: &[(&str, &[&str])] = &[
+    (
+        "Яндекс Вебвизор",
+        &[
+            "mc.yandex.ru",
+            "mc.yandex.com",
+            "mc.webvisor.org",
+            "mc.webvisor.com",
+        ],
+    ),
+    ("Hotjar", &["hotjar.com", "hotjar.io"]),
+    ("Microsoft Clarity", &["clarity.ms"]),
+    ("FullStory", &["fullstory.com"]),
+    (
+        "LogRocket",
+        &[
+            "logrocket.io",
+            "logrocket.com",
+            "lr-ingest.io",
+            "lr-ingest.com",
+            "lr-in.com",
+            "lr-in-prod.com",
+            "lr-intake.com",
+        ],
+    ),
+    ("Mouseflow", &["mouseflow.com"]),
+    ("Smartlook", &["smartlook.com", "smartlook.cloud"]),
+    ("Lucky Orange", &["luckyorange.com", "luckyorange.net"]),
+    ("Inspectlet", &["inspectlet.com"]),
+    ("SessionCam", &["sessioncam.com"]),
+    ("Contentsquare", &["contentsquare.net", "contentsquare.com"]),
+    ("Quantum Metric", &["quantummetric.com"]),
+    ("Decibel", &["decibelinsight.net"]),
+    ("Crazy Egg", &["crazyegg.com"]),
+    ("Glassbox", &["glassboxdigital.io", "glassboxcloud.com"]),
+    ("PostHog", &["posthog.com"]),
+    ("Plerdy", &["plerdy.com"]),
+    ("SessionStack", &["sessionstack.com"]),
+    ("OpenReplay", &["openreplay.com"]),
+];
+
+/// Проверки «вы не робот»: подменённым значениям они не верят, в их фреймах скрипт молчит.
+const SKIP: &[&str] = &[
+    "challenges.cloudflare.com",
+    "hcaptcha.com",
+    "smartcaptcha.yandexcloud.net",
+    "smartcaptcha.cloud.yandex.ru",
+    "captcha-delivery.com",
+    "arkoselabs.com",
+    "funcaptcha.com",
+];
+
+/// Пояса для «случайный на каждом сайте»: по одному на заметный сдвиг.
+const ZONES: &[&str] = &[
+    "Europe/London",
+    "Europe/Berlin",
+    "Europe/Moscow",
+    "Asia/Dubai",
+    "Asia/Tashkent",
+    "Asia/Singapore",
+    "Asia/Tokyo",
+    "America/New_York",
+    "America/Chicago",
+    "America/Los_Angeles",
+    "America/Sao_Paulo",
+];
+
+/// Распространённые видеокарты, как их называет Chrome на Windows: (vendor, renderer).
+/// Первая — для «как у большинства».
+const GPUS: &[(&str, &str)] = &[
+    (
+        "Google Inc. (Intel)",
+        "ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00003EA0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
+    (
+        "Google Inc. (NVIDIA)",
+        "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
+    (
+        "Google Inc. (AMD)",
+        "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    ),
+];
+
+/// Что отвечать на чтение рисунка и звука.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Canvas {
+    /// Как есть.
+    #[default]
+    Default,
+    /// С незаметными отличиями, своими на каждом сайте.
+    Noise,
+    /// Пусто.
+    Blank,
+}
+
+/// Что отвечать о видеокарте, процессоре, памяти, батарее и экране.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Device {
+    /// Как есть.
+    #[default]
+    Default,
+    /// Одно и то же для всех сайтов: обычный ноутбук.
+    Common,
+    /// На каждом сайте свой компьютер.
+    Random,
+}
+
+/// Выбор из настроек.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Prefs {
+    /// Замечать и подменять. Выключено — скрипта на страницах нет.
+    pub enabled: bool,
+    /// Часовой пояс для сайтов: пусто — настоящий, `random` — свой на каждом сайте,
+    /// иначе имя пояса ([`valid_zone`]).
+    pub timezone: String,
+    pub canvas: Canvas,
+    pub device: Device,
+    /// Язык для сайтов: пусто — настоящий, иначе `en-US` ([`valid_language`]).
+    pub language: String,
+    /// Убрать у страниц WebRTC.
+    pub no_webrtc: bool,
+    /// Не говорить сайту, что человек ушёл на другую вкладку.
+    pub stay: bool,
+    /// Не давать скриптам чужих сайтов слушать мышь и клавиатуру всей страницы.
+    pub deaf: bool,
+    /// Сайты, на которых защита молчит (вид `sleep::site`).
+    pub sites: Vec<String>,
+}
+
+/// `random` или похожее на имя пояса: `Europe/Moscow`, `UTC`, `Etc/GMT+3`. Есть ли такой
+/// пояс, знает движок: незнакомый скрипт не применит.
+pub fn valid_zone(zone: &str) -> bool {
+    !zone.is_empty()
+        && zone.len() <= 64
+        && zone.starts_with(|c: char| c.is_ascii_alphabetic())
+        && zone
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/_+-".contains(&b))
+}
+
+/// Язык вида `en-US` или `ru`.
+pub fn valid_language(lang: &str) -> bool {
+    let (language, region) = lang.split_once('-').unwrap_or((lang, "US"));
+    matches!(language.len(), 2 | 3)
+        && language.bytes().all(|b| b.is_ascii_lowercase())
+        && region.len() == 2
+        && region.bytes().all(|b| b.is_ascii_uppercase())
+}
+
+/// Заголовок `Accept-Language`, как его пишет Chrome для этого языка.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn accept_language(lang: &str) -> String {
+    match lang.split_once('-') {
+        Some((language, _)) => format!("{lang},{language};q=0.9"),
+        None => lang.to_owned(),
+    }
+}
+
+impl Prefs {
+    /// Язык для заголовка запросов со страницы `page`. `None` — настоящий.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn language_for(&self, page: &str) -> Option<&str> {
+        (self.enabled && !self.language.is_empty() && !super::sleep::site_kept(&self.sites, page))
+            .then_some(self.language.as_str())
+    }
+}
+
+/// Правила блокировщика против программ записи (синтаксис Adblock Plus). На своём же
+/// сайте (`hotjar.com`) они не действуют.
+pub fn recorder_rules() -> String {
+    let mut rules = String::from("[Adblock Plus 2.0]\n");
+    for domain in RECORDERS.iter().flat_map(|(_, domains)| domains.iter()) {
+        rules.push_str(&format!("||{domain}^$third-party\n"));
+    }
+    rules
+}
+
+/// Случайное на время работы Bastion: зерно подмены и имя события (Linux).
+struct Secret {
+    seed: u32,
+    channel: String,
+}
+
+fn secret() -> &'static Secret {
+    static SECRET: OnceLock<Secret> = OnceLock::new();
+    SECRET.get_or_init(|| {
+        let token = crate::instance::random_token();
+        Secret {
+            seed: u32::from_str_radix(token.get(..8).unwrap_or_default(), 16).unwrap_or(1),
+            channel: format!("s{token}"),
+        }
+    })
+}
+
+/// Скрипт страницы с этим выбором. `None` — защита выключена.
+pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
+    if !prefs.enabled {
+        return None;
+    }
+    // В Tor настоящий пояс выдал бы страну: без своего выбора — UTC, как в Tor Browser.
+    let zone = match prefs.timezone.as_str() {
+        "" if tor => "UTC",
+        zone => zone,
+    };
+    let config = serde_json::json!({
+        "seed": secret().seed,
+        "channel": if cfg!(target_os = "linux") { secret().channel.as_str() } else { "" },
+        "tz": zone,
+        "zones": ZONES,
+        "lang": prefs.language,
+        "canvas": prefs.canvas,
+        "device": prefs.device,
+        "gpus": GPUS,
+        "rtc": prefs.no_webrtc,
+        "stay": prefs.stay,
+        "deaf": prefs.deaf,
+        "sites": prefs.sites,
+        "skip": SKIP,
+        "recorders": RECORDERS,
+    });
+    Some(SCRIPT.replace("__CONFIG__", &config.to_string()))
+}
+
+// ---------- что замечено на странице ----------
+
+/// Что замечено: вид (`timezone`, `record`…), кто (сайт скрипта или имя программы записи)
+/// и скрыто ли от него настоящее значение (у записи — не загружена ли она).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Item {
+    pub kind: &'static str,
+    pub by: String,
+    pub hidden: bool,
+}
+
+const KINDS: &[&str] = &[
+    "record", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device", "battery",
+    "screen", "lang", "rtc",
+];
+
+#[derive(Default)]
+struct Seen {
+    tabs: HashMap<TabId, Vec<Item>>,
+    events: Option<EventLoopProxy<UserEvent>>,
+}
+
+thread_local! {
+    static SEEN: RefCell<Seen> = RefCell::new(Seen::default());
+}
+
+pub fn start(events: EventLoopProxy<UserEvent>) {
+    SEEN.with(|s| s.borrow_mut().events = Some(events));
+}
+
+/// Замеченное на нынешней странице вкладки.
+pub fn seen(tab: TabId) -> Vec<Item> {
+    SEEN.with(|s| s.borrow().tabs.get(&tab).cloned().unwrap_or_default())
+}
+
+/// Новая страница во вкладке или вкладка закрыта.
+pub fn reset(tab: TabId) {
+    let had = SEEN.with(|s| s.borrow_mut().tabs.remove(&tab).is_some());
+    if had {
+        changed(tab);
+    }
+}
+
+fn changed(tab: TabId) {
+    SEEN.with(|s| {
+        if let Some(events) = &s.borrow().events {
+            let _ = events.send_event(UserEvent::Shield(tab));
+        }
+    });
+}
+
+/// Сообщение скрипта из документа вкладки или её фрейма. `true` — оно наше.
+pub fn on_message(tab: TabId, json: &str) -> bool {
+    if json.len() > MAX_MESSAGE || !json.contains("\"axsh\"") {
+        return false;
+    }
+    let fresh = clean(json);
+    let added = SEEN.with(|s| {
+        let mut s = s.borrow_mut();
+        let items = s.tabs.entry(tab).or_default();
+        let before = items.clone();
+        for item in fresh {
+            let known = items
+                .iter()
+                .position(|i| i.kind == item.kind && i.by == item.by);
+            match known {
+                // Хоть раз ответили правду — значит, не скрыто.
+                Some(at) => items[at].hidden &= item.hidden,
+                None if items.len() < MAX_ITEMS => items.push(item),
+                None => {}
+            }
+        }
+        *items != before
+    });
+    if added {
+        #[cfg(debug_assertions)]
+        eprintln!("слежка: во вкладке {tab} замечено {:?}", seen(tab));
+        changed(tab);
+    }
+    true
+}
+
+fn clean(json: &str) -> Vec<Item> {
+    #[derive(Deserialize)]
+    struct Message {
+        k: Vec<(String, String, u8)>,
+    }
+    let Ok(message) = serde_json::from_str::<Message>(json) else {
+        return Vec::new();
+    };
+    message
+        .k
+        .into_iter()
+        .take(MAX_ITEMS)
+        .filter_map(|(kind, by, hidden)| {
+            let kind = KINDS.iter().copied().find(|k| *k == kind)?;
+            let known = if kind == "record" {
+                RECORDERS.iter().any(|(name, _)| *name == by)
+            } else {
+                by.len() <= 253
+                    && by
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b".-_[]".contains(&b))
+            };
+            known.then_some(Item {
+                kind,
+                by,
+                hidden: hidden != 0,
+            })
+        })
+        .collect()
+}
+
+/// Linux: канал из изолированного мира. На Windows сообщения приходят в `adblock::windows`.
+#[cfg(target_os = "linux")]
+pub fn install(webview: &wry::WebView, tab: TabId) {
+    use javascriptcore::ValueExt;
+    use webkit2gtk::{
+        LoadEvent, UserContentInjectedFrames, UserContentManagerExt, UserScript,
+        UserScriptInjectionTime, WebViewExt,
+    };
+    use wry::WebViewExtUnix;
+
+    let view = webview.webview();
+    let Some(manager) = view.user_content_manager() else {
+        return;
+    };
+    if !manager.register_script_message_handler_in_world("bastionShield", WORLD) {
+        return;
+    }
+    let relay = format!(
+        "document.addEventListener('{}', (e) => webkit.messageHandlers.bastionShield.postMessage(String(e.detail)));",
+        secret().channel
+    );
+    manager.add_script(&UserScript::for_world(
+        &relay,
+        UserContentInjectedFrames::AllFrames,
+        UserScriptInjectionTime::Start,
+        WORLD,
+        &[],
+        &[],
+    ));
+    manager.connect_script_message_received(Some("bastionShield"), move |_, result| {
+        if let Some(value) = result.js_value() {
+            on_message(tab, &value.to_str());
+        }
+    });
+    view.connect_load_changed(move |_, event| {
+        if event == LoadEvent::Committed {
+            reset(tab);
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn install(_webview: &wry::WebView, _tab: TabId) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn on() -> Prefs {
+        Prefs {
+            enabled: true,
+            ..Prefs::default()
+        }
+    }
+
+    #[test]
+    fn zones_and_languages() {
+        for ok in [
+            "random",
+            "UTC",
+            "Europe/Moscow",
+            "America/Port-au-Prince",
+            "Etc/GMT+3",
+        ] {
+            assert!(valid_zone(ok), "{ok}");
+        }
+        for bad in ["", "+03:00", "Europe/Москва", "a b", "'};alert(1)"] {
+            assert!(!valid_zone(bad), "{bad}");
+        }
+        assert!(ZONES.iter().all(|z| valid_zone(z)));
+        assert!(valid_language("en-US") && valid_language("ru"));
+        assert!(!valid_language("") && !valid_language("EN-us") && !valid_language("en-US,x"));
+        assert_eq!(accept_language("en-US"), "en-US,en;q=0.9");
+        assert_eq!(accept_language("ru"), "ru");
+    }
+
+    #[test]
+    fn script_only_when_enabled() {
+        assert!(page_script(&Prefs::default(), false).is_none());
+        let js = page_script(&on(), false).unwrap_or_default();
+        assert!(js.contains(r#""tz":"""#) && !js.contains("__CONFIG__"));
+        // В Tor пояс компьютера не отдаём, свой выбор остаётся.
+        assert!(page_script(&on(), true).is_some_and(|js| js.contains(r#""tz":"UTC""#)));
+        let mut prefs = on();
+        prefs.timezone = "Asia/Tokyo".into();
+        assert!(page_script(&prefs, true).is_some_and(|js| js.contains(r#""tz":"Asia/Tokyo""#)));
+    }
+
+    #[test]
+    fn language_header_respects_exceptions() {
+        let mut prefs = on();
+        prefs.language = "en-US".into();
+        prefs.sites = vec!["bank.example".into()];
+        assert_eq!(prefs.language_for("https://news.example/"), Some("en-US"));
+        assert_eq!(prefs.language_for("https://my.bank.example/"), None);
+        prefs.enabled = false;
+        assert_eq!(prefs.language_for("https://news.example/"), None);
+    }
+
+    #[test]
+    fn only_known_messages() {
+        let items = clean(
+            r#"{"axsh":1,"k":[["timezone","a.example",1],["record","Hotjar",0],["record","<b>",0],["nope","a.example",0],["canvas","<img>",0]]}"#,
+        );
+        assert_eq!(items.len(), 2);
+        assert!(items[0].kind == "timezone" && items[0].hidden);
+        assert!(items[1].by == "Hotjar" && !items[1].hidden);
+        assert!(clean("{}").is_empty());
+        assert!(!on_message(0, r#"{"axab":1}"#));
+    }
+
+    #[test]
+    fn items_live_until_the_next_page() {
+        let tab = 900_001;
+        assert!(on_message(
+            tab,
+            r#"{"axsh":1,"k":[["canvas","a.example",1]]}"#
+        ));
+        assert!(on_message(
+            tab,
+            r#"{"axsh":1,"k":[["canvas","a.example",0]]}"#
+        ));
+        assert_eq!(seen(tab).len(), 1);
+        assert!(!seen(tab)[0].hidden);
+        reset(tab);
+        assert!(seen(tab).is_empty());
+    }
+}

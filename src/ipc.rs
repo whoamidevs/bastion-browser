@@ -261,6 +261,25 @@ pub struct SettingsIn {
     pub tor_bridges: Option<String>,
     #[serde(default)]
     pub tor_stop: Option<bool>,
+    /// Защита от слежки. Нет поля — не менять; список сайтов — своими командами.
+    #[serde(default)]
+    pub shield: Option<bool>,
+    #[serde(default)]
+    pub shield_recorders: Option<bool>,
+    #[serde(default)]
+    pub shield_timezone: Option<String>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_canvas: Option<crate::tabs::shield::Canvas>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_device: Option<crate::tabs::shield::Device>,
+    #[serde(default)]
+    pub shield_language: Option<String>,
+    #[serde(default)]
+    pub shield_webrtc: Option<bool>,
+    #[serde(default)]
+    pub shield_stay: Option<bool>,
+    #[serde(default)]
+    pub shield_deaf: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -928,6 +947,18 @@ pub enum UiCmd {
     },
     /// Проверить списки фильтров сейчас.
     AdblockUpdate,
+    /// Защита от слежки на сайте активной вкладки (`on`) или нет; страница
+    /// перезагружается.
+    ShieldSite {
+        on: bool,
+    },
+    /// Сайт — в исключения защиты (вписали в настройках) или из них.
+    ShieldAllow {
+        site: String,
+    },
+    ShieldForget {
+        site: String,
+    },
     /// «Не спрашивать» для всех сайтов (`block`) или снова спрашивать.
     PermissionDefault {
         kind: crate::storage::permissions::Perm,
@@ -1195,6 +1226,12 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 short(bridges, MAX_BRIDGE * MAX_BRIDGES, "bridges")?;
             }
             // С запасом на пробелы по краям: точную проверку делают настройки.
+            if let Some(zone) = &settings.shield_timezone {
+                short(zone, 64, "shield_timezone")?;
+            }
+            if let Some(lang) = &settings.shield_language {
+                short(lang, 16, "shield_language")?;
+            }
             if let Some(ua) = &settings.user_agent_custom {
                 short(ua, 2 * crate::tabs::identity::MAX_AGENT, "user_agent")?;
             }
@@ -1346,7 +1383,10 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 return Err(IpcError::Invalid("decision"));
             }
         }
-        UiCmd::AdblockAllow { site } | UiCmd::AdblockForget { site } => {
+        UiCmd::AdblockAllow { site }
+        | UiCmd::AdblockForget { site }
+        | UiCmd::ShieldAllow { site }
+        | UiCmd::ShieldForget { site } => {
             short(site, 2048, "site")?;
         }
         UiCmd::ForgetSite { site } | UiCmd::ForgetAppLink { site, .. } => {
@@ -1450,6 +1490,10 @@ pub struct TabView<'a> {
     pub blocked: u32,
     /// Реклама на сайте вкладки блокируется (не выключена вовсе и не для этого сайта).
     pub ads_blocked: bool,
+    /// Что замечено защитой от слежки на странице.
+    pub watch: Vec<crate::tabs::shield::Item>,
+    /// Защита действует на сайте вкладки (не выключена вовсе и не для этого сайта).
+    pub shielded: bool,
     /// Закреплена: узкая, только значок, в начале полосы.
     pub pinned: bool,
     /// Группа вкладки (из `ToUi::State::groups`).
@@ -1688,6 +1732,16 @@ pub enum ToUi<'a> {
     Discord {
         status: &'a crate::discord::State,
     },
+    /// Защита от слежки: сайты-исключения и включён ли Tor (пояс в нём — UTC).
+    Shield {
+        sites: &'a [String],
+        tor: bool,
+    },
+    /// Замечено на странице вкладки.
+    Watched {
+        id: u64,
+        items: Vec<crate::tabs::shield::Item>,
+    },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
         id: u64,
@@ -1901,6 +1955,8 @@ impl ToUi<'_> {
             | Self::Adblock(_)
             | Self::Discord { .. }
             | Self::Blocked { .. }
+            | Self::Shield { .. }
+            | Self::Watched { .. }
             | Self::Proxy(_)
             | Self::Translate(_)
             | Self::Permissions { .. }

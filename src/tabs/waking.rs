@@ -77,7 +77,9 @@ pub enum Event {
 pub const PROBE: &str = "(() => {
   const b = document.body;
   if (!b) return false;
-  const painted = document.visibilityState === 'hidden'
+  // «Не говорить, что я ушёл» (shield.js) прячет настоящую видимость, журнал движка — нет.
+  const real = performance.getEntriesByType('visibility-state').pop();
+  const painted = (real ? real.name : document.visibilityState) === 'hidden'
     || performance.getEntriesByType('paint').some((e) => e.name === 'first-contentful-paint');
   if (!painted) return false;
   const media = 'img,picture,video,canvas,svg,iframe,embed,object,textarea,input:not([type=hidden])';

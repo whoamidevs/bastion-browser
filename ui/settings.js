@@ -148,6 +148,7 @@ function createPanels(ax) {
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
     { id: 'proxy', icon: 'net', title: 'Tor, WARP и прокси', desc: 'Вкладки и панель ИИ — через сеть Tor, Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
     { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
+    { id: 'shield', icon: 'eyeOff', title: 'Слежка', desc: 'Что сайты узнают о вас и компьютере, кто записывает действия и чем это подменить.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
     { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
     { id: 'keys', icon: 'keyboard', title: 'Клавиши', desc: 'Привычные сочетания плюс пара своих.' },
@@ -371,6 +372,7 @@ function createPanels(ax) {
       translate: ax.translate.sectionHtml(),
       webapps: ax.webApps.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
+      shield: ax.shield.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
         <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него. Выключите Tor, и они вернутся.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
@@ -624,6 +626,7 @@ function createPanels(ax) {
       if (dlReset) dlReset.hidden = !dlDir;
       ax.translate.syncSheet();
       ax.adblock.syncSheet();
+      ax.shield.syncSheet();
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
       ax.webApps.syncSheet();
