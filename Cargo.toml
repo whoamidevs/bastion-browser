@@ -68,6 +68,8 @@ windows = { version = "0.62", features = [
     "Win32_Networking_WinHttp",
     # Перетаскивание скачанного файла на сайт или в папку (src/downloads/drag.rs).
     "Win32_Graphics_Gdi",
+    # Картинки страниц для обзора вкладок: уменьшить снимок (src/tabs/thumbs.rs).
+    "Win32_Graphics_Imaging",
     "Win32_System_Ole",
     "Win32_System_SystemServices",
     "Win32_UI_Input_KeyboardAndMouse",

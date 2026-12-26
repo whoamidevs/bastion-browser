@@ -1,0 +1,47 @@
+/* Обзор вкладок (ui/overview.js): на месте страницы, поверх её снимка. */
+.ovw{position:fixed;z-index:17;display:none;flex-direction:column;overflow:hidden;background:var(--pg);color:var(--t1);border-radius:var(--r);--ov-w:240px}
+.ovw.on{display:flex}
+.ovw[data-size=s]{--ov-w:170px}
+.ovw[data-size=l]{--ov-w:340px}
+.ov-top{display:flex;align-items:center;gap:14px;padding:16px 20px 12px;flex:none}
+.ov-find{display:flex;align-items:center;gap:9px;height:34px;padding:0 12px;width:min(340px,60%);border-radius:calc(var(--r)*.9);background:var(--s2);color:var(--t2)}
+.ov-in{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--t1);caret-color:var(--acc);user-select:text}
+.ov-in::placeholder{color:var(--t2)}
+.ov-n{color:var(--t2);white-space:nowrap}
+.ov-x{margin-left:auto}
+.ov-scroll{flex:1;min-height:0;overflow-y:auto;padding:4px 20px 20px;scroll-padding:12px}
+.ov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--ov-w)),1fr));gap:18px}
+.ov-none{padding:60px 0;text-align:center;color:var(--t2)}
+.ov-card{min-width:0;border-radius:calc(var(--r) + 2px)}
+.ov-pic{position:relative;aspect-ratio:16/10;border-radius:calc(var(--r) + 2px);overflow:hidden;background:var(--s2);box-shadow:0 0 0 1px var(--line);transition:box-shadow var(--d1),transform var(--d2) var(--e)}
+.ov-card:hover .ov-pic{box-shadow:0 0 0 2px var(--s3)}
+.ov-card.on .ov-pic{box-shadow:0 0 0 3px var(--acc)}
+.ov-card:active .ov-pic{transform:scale(.985)}
+.ov-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:left top}
+.ov-img[hidden]{display:none}
+.ov-card.zz .ov-img{opacity:.6}
+.ov-big{position:absolute;inset:0;display:grid;place-items:center}
+.ov-big .fav{width:44px;height:44px;border-radius:12px;font-size:22px}
+.ov-big .fav .i{width:26px;height:26px}
+.ov-plus{display:grid;place-items:center;background:none;color:var(--t2);box-shadow:inset 0 0 0 1px var(--s3)}
+.ov-plus .i{width:26px;height:26px}
+.ov-tags{position:absolute;left:8px;bottom:8px;right:8px;display:flex;gap:5px;pointer-events:none}
+.ov-tag{display:flex;align-items:center;height:22px;padding:0 5px;border-radius:7px;background:var(--bg);color:var(--t1);font-size:calc(var(--fs) - 1.5px);min-width:0;white-space:nowrap}
+.ov-tag .i{width:13px;height:13px}
+.ov-g{display:block;line-height:22px;padding:0 8px;background:var(--g);color:var(--g-fg);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ov-cap{display:flex;align-items:center;gap:8px;height:32px;padding:0 4px 0 6px;min-width:0}
+.ov-fav{display:flex;flex:none}
+.ov-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2)}
+.ov-card.cur .ov-t{color:var(--t1);font-weight:600}
+.ov-card.on .ov-t{color:var(--t1)}
+.ov-card:hover .ov-close,.ov-card.on .ov-close{opacity:1}
+.ovw.anim .ov-top{animation:fade var(--d2) var(--e) both}
+.ovw.anim .ov-card{animation:rise var(--d2) var(--e) both}
+
+/* Кнопка обзора — перед вкладками; при вкладках сбоку — в одной строке с «Новая вкладка». */
+.ov-btn[aria-pressed=true]{color:var(--acc)}
+.ov-btn .i{width:18px;height:18px}
+[data-layout=side] .ov-btn{order:3;align-self:flex-end;height:32px;margin-top:-34px;flex:none}
+[data-layout=side] .ov-btn:not([hidden])~.nt-btn{margin-right:32px}
+.app.side-free:not(.peek)[data-layout=side] .ov-btn{display:none}
+.app.side-free:not(.peek)[data-layout=side] .ov-btn~.nt-btn{margin-right:0}

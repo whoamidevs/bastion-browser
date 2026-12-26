@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="history.css">
 <link rel="stylesheet" href="quick.css">
+<link rel="stylesheet" href="overview.css">
 <link rel="stylesheet" href="tasks.css">
 <link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
@@ -129,6 +130,8 @@
 
   <div class="dlp zmp" id="zmp" role="dialog" aria-label="Масштаб страницы"></div>
 
+  <div class="ovw" id="ovw" role="dialog" aria-label="Обзор вкладок"></div>
+
   <div class="qs" id="qs" role="dialog" aria-label="Быстрый поиск"></div>
 
   <div class="edge n" data-edge="n"></div><div class="edge s" data-edge="s"></div>
@@ -153,6 +156,7 @@
     <button class="ib" data-act="reload" title="Обновить (F5)" data-i="reload"></button>
   </div>
   <div class="tabs" id="tabs" data-drag>
+    <button class="ib ov-btn" id="ovBtn" aria-label="Обзор вкладок" aria-pressed="false" data-i="grid"></button>
     <div class="tablist" id="tablist" role="tablist" data-drag></div>
     <button class="ib nt-btn" id="newTabBtn" title="Новая вкладка (Ctrl+T)"><span data-i="plus"></span><span class="nt-label">Новая вкладка</span></button>
   </div>
@@ -234,6 +238,7 @@
 <script src="newtab.js"></script>
 <script src="history.js"></script>
 <script src="quick.js"></script>
+<script src="overview.js"></script>
 <script src="tasks.js"></script>
 <script src="dlpage.js"></script>
 <script src="tabmenu.js"></script>

@@ -7,6 +7,10 @@ on:
   pull_request:
     paths:
       - ui/quick.*
+      - ui/overview.*
+      - src/tabs/thumbs.rs
+      - src/tabs/snapshot.rs
+      - src/app/overview.rs
       - src/tabs/zoom.rs
       - src/ui/hotkeys.rs
       - .github/windows-gui/**
@@ -26,6 +30,10 @@ jobs:
       - name: Окошко поверх страницы
         shell: pwsh
         run: .github/windows-gui/quick.ps1 "$env:RUNNER_TEMP\quick"
+      - name: Обзор вкладок
+        if: always()
+        shell: pwsh
+        run: .github/windows-gui/overview.ps1 "$env:RUNNER_TEMP\overview"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -33,4 +41,6 @@ jobs:
           path: |
             ${{ runner.temp }}/quick/*.png
             ${{ runner.temp }}/quick/*.log
+            ${{ runner.temp }}/overview/*.png
+            ${{ runner.temp }}/overview/*.log
           retention-days: 14

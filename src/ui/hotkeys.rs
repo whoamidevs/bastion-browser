@@ -6,6 +6,8 @@
 //! Клавиатуру, которая досталась самому окну, Windows-версия возвращает в webview
 //! (`install_window`), иначе сочетания там ловить некому.
 
+use std::sync::atomic::{AtomicU8, Ordering};
+
 use tao::event_loop::EventLoopProxy;
 use wry::WebView;
 
@@ -34,6 +36,8 @@ pub enum Hotkey {
     Find,
     /// Ctrl+Shift+A: быстрый поиск по вкладкам, закладкам, истории и настройкам.
     QuickSearch,
+    /// Обзор вкладок сеткой; сочетание выбирают в настройках ([`OverviewKey`]).
+    Overview,
     Settings,
     /// Ctrl+H: вкладка истории.
     History,
@@ -82,6 +86,7 @@ impl Hotkey {
             "toggle_ai" => Self::ToggleAi,
             "find" => Self::Find,
             "quick_search" => Self::QuickSearch,
+            "overview" => Self::Overview,
             "settings" => Self::Settings,
             "history" => Self::History,
             "bookmark" => Self::Bookmark,
@@ -128,6 +133,7 @@ impl Hotkey {
             Self::ToggleAi => "toggle_ai".into(),
             Self::Find => "find".into(),
             Self::QuickSearch => "quick_search".into(),
+            Self::Overview => "overview".into(),
             Self::Settings => "settings".into(),
             Self::History => "history".into(),
             Self::Bookmark => "bookmark".into(),
@@ -155,6 +161,7 @@ impl Hotkey {
                 | Self::ToggleAi
                 | Self::Find
                 | Self::QuickSearch
+                | Self::Overview
                 | Self::Settings
                 | Self::History
                 | Self::Downloads
@@ -195,6 +202,16 @@ impl Hotkey {
                 | Self::ZoomOut
                 | Self::ZoomReset
         )
+    }
+
+    /// Нажатое сочетание → действие с учётом настроек: клавиши обзора вкладок — те, что
+    /// выбраны, а выключенный обзор оставляет их странице.
+    pub fn pressed(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<Self> {
+        let key = OverviewKey::from_code(OVERVIEW_KEY.load(Ordering::Relaxed));
+        if key.is_some_and(|k| k.matches(vk, ctrl, shift, alt)) {
+            return Some(Self::Overview);
+        }
+        Self::from_vk(vk, ctrl, shift, alt)
     }
 
     /// Виртуальный код клавиши Windows + модификаторы → действие.
@@ -261,6 +278,59 @@ impl Hotkey {
     }
 }
 
+/// Сочетание для обзора вкладок («Настройки → Раскладка → Обзор вкладок»). Те же
+/// значения — в `overviewKey` интерфейса (`ui/app.js`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverviewKey {
+    #[default]
+    CtrlShiftE,
+    /// Ctrl+` (на русской раскладке — Ctrl+Ё).
+    CtrlBacktick,
+    F4,
+}
+
+/// Код сочетания для [`Hotkey::pressed`]; 0 — обзор выключен.
+static OVERVIEW_KEY: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_overview_key(key: Option<OverviewKey>) {
+    OVERVIEW_KEY.store(key.map_or(0, OverviewKey::code), Ordering::Relaxed);
+}
+
+impl OverviewKey {
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "tick" => Self::CtrlBacktick,
+            "f4" => Self::F4,
+            _ => Self::CtrlShiftE,
+        }
+    }
+
+    fn code(self) -> u8 {
+        match self {
+            Self::CtrlShiftE => 1,
+            Self::CtrlBacktick => 2,
+            Self::F4 => 3,
+        }
+    }
+
+    fn from_code(code: u8) -> Option<Self> {
+        [Self::CtrlShiftE, Self::CtrlBacktick, Self::F4]
+            .into_iter()
+            .find(|k| k.code() == code)
+    }
+
+    fn matches(self, vk: u32, ctrl: bool, shift: bool, alt: bool) -> bool {
+        const VK_OEM_3: u32 = 0xC0;
+        const VK_F4: u32 = 0x73;
+        let want = match self {
+            Self::CtrlShiftE => (u32::from(b'E'), true, true, false),
+            Self::CtrlBacktick => (VK_OEM_3, true, false, false),
+            Self::F4 => (VK_F4, false, false, false),
+        };
+        (vk, ctrl, shift, alt) == want
+    }
+}
+
 /// Перехват горячих клавиш внутри страницы вкладки (Windows): все сочетания.
 pub fn install_tab(webview: &WebView, events: EventLoopProxy<UserEvent>) {
     intercept(webview, events, true);
@@ -307,7 +377,7 @@ fn intercept(webview: &WebView, events: EventLoopProxy<UserEvent>, page_tools: b
         }
         // SAFETY: GetKeyState — чтение состояния клавиатуры текущего потока.
         let down = |k: i32| unsafe { GetKeyState(k) } < 0;
-        let hotkey = Hotkey::from_vk(vk, down(VK_CONTROL), down(VK_SHIFT), down(VK_MENU))
+        let hotkey = Hotkey::pressed(vk, down(VK_CONTROL), down(VK_SHIFT), down(VK_MENU))
             .filter(|h| page_tools || !h.is_page_tool());
         if let Some(hotkey) = hotkey {
             if hotkey.consumes() {
@@ -480,7 +550,7 @@ pub fn install_window(window: &tao::window::Window, events: EventLoopProxy<UserE
         let vk = std::iter::once(*event.keyval())
             .chain((0..4).filter_map(in_group))
             .find_map(vk_from_keyval);
-        match vk.and_then(|vk| Hotkey::from_vk(vk, ctrl, shift, alt)) {
+        match vk.and_then(|vk| Hotkey::pressed(vk, ctrl, shift, alt)) {
             Some(hotkey) => {
                 let _ = events.send_event(UserEvent::Hotkey(hotkey));
                 if hotkey.consumes() {
@@ -503,6 +573,9 @@ fn vk_from_keyval(keyval: u32) -> Option<u32> {
         0xff09 | 0xfe20 => 0x09,
         0xff51 => 0x25,
         0xff53 => 0x27,
+        // ` и ~; на раскладках без неё — первая латинская раскладка списка.
+        0x60 | 0x7e => 0xC0,
+        0xffc1 => 0x73,
         0xffc2 => 0x74,
         0xffc8 => 0x7A,
         0xffc9 => 0x7B,
@@ -632,6 +705,37 @@ mod tests {
             Hotkey::parse(&Hotkey::PrevSpace.name()),
             Some(Hotkey::PrevSpace)
         );
+    }
+
+    #[test]
+    fn overview_key_is_chosen_in_settings() {
+        let e = u32::from(b'E');
+        // Пока обзор выключен, его клавиши остаются странице.
+        assert_eq!(Hotkey::pressed(e, true, true, false), None);
+        set_overview_key(Some(OverviewKey::parse("unknown")));
+        assert_eq!(
+            Hotkey::pressed(e, true, true, false),
+            Some(Hotkey::Overview)
+        );
+        assert_eq!(Hotkey::pressed(e, true, false, false), None);
+        set_overview_key(Some(OverviewKey::parse("tick")));
+        assert_eq!(Hotkey::pressed(e, true, true, false), None);
+        let tick = vk_from_keyval(0x60).unwrap_or_default();
+        assert_eq!(
+            Hotkey::pressed(tick, true, false, false),
+            Some(Hotkey::Overview)
+        );
+        set_overview_key(Some(OverviewKey::parse("f4")));
+        assert_eq!(
+            Hotkey::pressed(0x73, false, false, false),
+            Some(Hotkey::Overview)
+        );
+        // Alt+F4 закрывает окно, обзор ни при чём.
+        assert_eq!(Hotkey::pressed(0x73, false, false, true), None);
+        set_overview_key(None);
+        assert_eq!(Hotkey::pressed(0x73, false, false, false), None);
+        assert!(Hotkey::Overview.is_ui() && Hotkey::Overview.consumes());
+        assert_eq!(Hotkey::parse("overview"), Some(Hotkey::Overview));
     }
 
     #[test]

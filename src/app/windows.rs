@@ -79,6 +79,7 @@ impl Win {
             side_since: std::cell::Cell::new(None),
             pages_shown: std::cell::Cell::new(false),
             minimized: false,
+            overview: false,
         };
         win.remember_place();
         win
@@ -769,6 +770,7 @@ impl App {
             self.permissions_tab_gone(id);
             self.passwords_tab_gone(id);
             crate::adblock::forget(id);
+            crate::tabs::thumbs::forget(id);
             self.clear_holes(id);
             self.park_if_busy(id);
             let closed = self.tabs.remove(id, remember);
