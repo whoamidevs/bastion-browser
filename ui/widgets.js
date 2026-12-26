@@ -715,6 +715,9 @@ function createWidgets(ax) {
   let lastPush = '';
   const BG = ['bgKind', 'bgScene', 'bgPanels', 'bgNewtab', 'bgDim', 'bgImage'];
   const wasDefault = { on: false };
+  // Правка из приветствия (ui/settings.js, шаг «mine»): { host, changed }. Список виджетов и фонов
+  // переезжает в host, а «Готово» на странице нет — правку заканчивает само приветствие.
+  let guided = null;
 
   const bar = document.createElement('div');
   bar.className = 'nte-bar';
@@ -816,6 +819,12 @@ function createWidgets(ax) {
     editing = false;
     drag = null;
     page.classList.remove('edit');
+    const byGuide = !!guided;
+    if (guided) {
+      guided = null;
+      page.classList.remove('guided');
+      page.append(side);
+    }
     for (const r of els.values()) undress(r);
     // Ничего не двигали — страница остаётся столбиком по умолчанию.
     if (wasDefault.on && layout && JSON.stringify(layout) === wasDefault.bytes) {
@@ -826,7 +835,17 @@ function createWidgets(ax) {
     }
     flush();
     place();
-    ax.done();
+    if (!byGuide) ax.done();
+  }
+  // host — начать правку из приветствия, null — закончить. false — новой вкладки на экране нет.
+  function guide(host, onChange) {
+    if (!host) { if (guided) done(); return true; }
+    edit(null);
+    if (!editing) return false;
+    guided = { host, changed: onChange };
+    page.classList.add('guided');
+    host.append(side);
+    return true;
   }
   function reset() {
     push();
@@ -842,6 +861,7 @@ function createWidgets(ax) {
 
   function sync() {
     bar.querySelector('[data-e=undo]').disabled = !undo.length;
+    guided?.changed();
     for (const b of bar.querySelectorAll('[data-e=widgets],[data-e=bg]')) b.classList.toggle('on', b.dataset.e === sideWhat);
     if (sideWhat === 'widgets') {
       for (const b of side.querySelectorAll('[data-add]')) {
@@ -946,7 +966,7 @@ function createWidgets(ax) {
         if (!best || d < best.d) best = { x, y, d };
       }
     };
-    look(W - 350 / scale);
+    look(guided ? W : W - 350 / scale);
     if (!best) look(W);
     if (best) { item.x = (best.x + me.w / 2) / W; item.y = best.y / H; }
     changed();
@@ -1216,7 +1236,7 @@ function createWidgets(ax) {
   });
 
   // ---------- кнопки и клавиши правки ----------
-  page.addEventListener('click', (e) => {
+  function press(e) {
     if (!editing) return;
     const a = e.target.closest('[data-e]')?.dataset.e;
     const t = e.target.closest('[data-add]')?.dataset.add;
@@ -1225,13 +1245,17 @@ function createWidgets(ax) {
     else if (bg) pickBg(bg);
     else if (a === 'widgets' || a === 'bg') openSide(sideWhat === a ? null : a);
     else if (a === 'close') openSide(null);
-    else if (a === 'undo') { back(); if (sideWhat === 'bg') drawBg(); }
+    else if (a === 'undo') undoLast();
     else if (a === 'reset') reset();
     else if (a === 'done') done();
     else if (a === 'luck') pickBg(Backdrops.any(ax.A.bgScene));
     else if (a === 'pick') file.click();
     else if (a === 'colors') { done(); ax.openSettings('look'); }
-  });
+  }
+  page.addEventListener('click', press);
+  // В приветствии панель стоит вне страницы, и её щелчки до страницы не доходят.
+  side.addEventListener('click', (e) => { if (guided) press(e); });
+  function undoLast() { back(); if (sideWhat === 'bg') drawBg(); }
   side.addEventListener('input', (e) => {
     const k = e.target.dataset.bgk;
     if (!k) return;
@@ -1242,12 +1266,13 @@ function createWidgets(ax) {
     ax.saveSettings();
   });
   document.addEventListener('keydown', (e) => {
-    if (!editing || ax.blocked()) return;
+    // Приветствие само лежит поверх страницы, но правку под собой не закрывает.
+    if (!editing || (ax.blocked() && !guided)) return;
     const typing = e.target.matches?.('input:not([type=checkbox],[type=range]),textarea,select');
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (e.key === 'Escape') { stop(); if (popFor) closePop(); else if (sideWhat) openSide(null); else done(); return; }
+    if (e.key === 'Escape') { stop(); if (popFor) closePop(); else if (guided) return; else if (sideWhat) openSide(null); else done(); return; }
     if (typing) return;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { stop(); back(); if (sideWhat === 'bg') drawBg(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyZ') { stop(); undoLast(); return; }
     const rec = e.target.classList?.contains('nwe') ? recOf(e.target) : null;
     if (!rec || e.ctrlKey || e.metaKey || e.altKey) return;
     const { item } = rec;
@@ -1306,7 +1331,9 @@ function createWidgets(ax) {
 
   build();
   return {
-    apply, render, edit, onWeather,
+    apply, render, edit, onWeather, guide, openSide,
+    undo: undoLast,
+    canUndo: () => undo.length > 0,
     editing: () => editing,
     has: (t) => els.has(t),
     // Картинка легла в профиль или настройки фона поменялись не здесь.

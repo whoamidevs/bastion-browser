@@ -1503,6 +1503,7 @@
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
   let wantTune = false;
+  let wantGuide = null;
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
@@ -1515,6 +1516,7 @@
     if (zz) renderWaking(t);
     newtab.render(nt, S.topSites);
     if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
+    if (wantGuide && own) { const then = wantGuide; wantGuide = null; then(); }
     const hs = isHistory(t);
     c.classList.toggle('hs', hs);
     hist.render(hs, t?.id);
@@ -2357,6 +2359,11 @@
     // «Настроить страницу» из настроек: новая вкладка откроется сразу в правке.
     customizeBar: (what) => bk.open(what),
     customizeNewtab() { wantTune = true; send({ cmd: 'new_tab' }); },
+    // Шаг приветствия «Сделайте Bastion своим»: правим саму новую вкладку и панель, они видны рядом.
+    // Bastion открыли ссылкой — новой вкладки на экране нет: откроем её, правка начнётся в ней.
+    guide: newtab.guide,
+    barReady: bk.ready,
+    needNewtab(then) { wantGuide = then; if (then) send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),
     openDownloads: () => openDownloads(),
