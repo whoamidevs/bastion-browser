@@ -5,7 +5,17 @@ param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\gui.ps1"
 Add-Type 'using System; using System.Runtime.InteropServices; public static class V {
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }'
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+  [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr h, out ulong cycles);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  public static double Cycles(int id) {
+    IntPtr h = OpenProcess(0x1000, false, id);
+    ulong c = 0;
+    if (h == IntPtr.Zero || !QueryProcessCycleTime(h, out c)) c = 0;
+    if (h != IntPtr.Zero) CloseHandle(h);
+    return c / 1e6;
+  } }'
 $s = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $r = [W+R]::new(); $r.L = $s.Left; $r.T = $s.Top; $r.Rt = $s.Right; $r.B = $s.Bottom
 # Доля точек внизу страницы, которые поменялись за полсекунды.
@@ -21,25 +31,22 @@ function Moves($name) {
   $a.Dispose(); $b.Dispose()
   [Math]::Round($diff / $n, 4)
 }
-# Секунды процессора всех процессов Bastion за $sec секунд, по каждому процессу — в журнал.
+# Миллионы тактов всех процессов Bastion за $sec секунд, по процессам — в журнал. Такты, а не
+# секунды: время процессов на виртуальной машине сборщика Windows считает почти нулевым.
+# Других программ на WebView2 там нет, поэтому берём все процессы движка.
 function Busy($sec, $what) {
   $was = Spent; Start-Sleep $sec; $now = Spent
   $sum = 0
   foreach ($id in $now.Keys) {
     if (-not $was.ContainsKey($id)) { continue }
-    $d = $now[$id].cpu - $was[$id].cpu
-    $sum += $d
-    Write-Host "  ${what}: $($now[$id].name) $id (от $($now[$id].parent)) $([Math]::Round($d, 2)) с"
+    $sum += $now[$id] - $was[$id]
+    Write-Host "  ${what}: $id $([Math]::Round($now[$id] - $was[$id]))"
   }
-  [Math]::Round($sum, 2)
+  [Math]::Round($sum)
 }
-# Счётчики Windows, а не Get-Process: у процессов движка в песочнице тот времени не видит.
-# Других программ на WebView2 на сборщике нет, поэтому берём все процессы движка.
 function Spent {
   $all = @{}
-  Get-CimInstance Win32_Process -Filter "Name='bastion.exe' OR Name='msedgewebview2.exe'" | ForEach-Object {
-    $all[[int]$_.ProcessId] = @{ name = $_.Name; parent = $_.ParentProcessId; cpu = ($_.KernelModeTime + $_.UserModeTime) / 1e7 }
-  }
+  Get-Process bastion, msedgewebview2 | ForEach-Object { $all[$_.Id] = [V]::Cycles($_.Id) }
   $all
 }
 # Чужое белое окно поверх экрана: на $width его ширины. Отдельная программа, как и в жизни.
@@ -60,9 +67,8 @@ function Cover($width) {
   Start-Sleep 6
   $shot = Shot $r "$Out\$name-cover-$width.png"
   $white = Share $shot 'FFFFFF' 0.02 ($width - 0.05) 100 400
-  $c = $shot.GetPixel(200, 300)
   $shot.Dispose()
-  Need ($white -gt 0.95) "${name}: чужое окно сверху ($width, белого $([Math]::Round($white, 2)), точка $c, жива: $(-not $p.HasExited))"
+  Need ($white -gt 0.95) "${name}: чужое окно сверху ($width)"
   $p
 }
 function Try-Live($name, $look) {
@@ -97,8 +103,8 @@ function Try-Live($name, $look) {
     [void][V]::ShowWindow($app.MainWindowHandle, 6)
     Start-Sleep 3
     $min = Busy 4 'свёрнуто'
-    Write-Host "::notice::${name}: процессор за 4 с — открыто $open, закрыто чужим окном $hidden, свёрнуто $min"
-    Need ($open -gt 0.2) "${name}: видно, что открытое тратит процессор"
+    Write-Host "::notice::${name}: миллионов тактов за 4 с — открыто $open, закрыто чужим окном $hidden, свёрнуто $min"
+    Need ($open -gt 200) "${name}: видно, что открытое тратит процессор"
     Need ($hidden -lt $open * 0.35) "${name}: закрытое чужим окном стоит"
     Need ($min -lt $open * 0.35) "${name}: свёрнутое стоит"
   } finally {
