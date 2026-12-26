@@ -16,7 +16,7 @@
     NError.stackTraceLimit = old;
     const urls = [...new Set(stack.match(/https?:\/\/[^\s)]+?(?=:\d+:\d+)/g) || [])].map((u) => u.split(/[?#]/)[0].slice(0, 160));
     const key = `${kind}|${info}|${urls.join()}`;
-    if (told.has(key) || told.size > 3000) return;
+    if (told.has(key) || told.size > 6000) return;
     told.set(key, 1);
     apply(fire, doc, [new NEvent('__TRUTH__', { detail: say([kind, String(info).slice(0, 200), urls.slice(0, 6)]) })]);
   };
@@ -36,7 +36,7 @@
   // Мышь и клавиши: на что вешают и как — методом или свойством on….
   const WATCH = /^(mouse(move|down|up)|pointer(move|down|rawupdate)|touch(move|start)|key(down|up|press)|input|change|click|scroll|wheel|copy|paste|cut|selectionchange|visibilitychange)$/;
   const where = (o) => (o == null || o === window ? 'window' : o === doc ? 'document' : o === doc.documentElement ? 'html' : o === doc.body ? 'body' : '');
-  method(EventTarget.prototype, 'addEventListener', (self, a) => { if (WATCH.test(a[0]) && where(self)) tell('listen', `${a[0]}@${where(self)}`); });
+  method(EventTarget.prototype, 'addEventListener', (self, a) => { if (WATCH.test(a[0]) && where(self)) tell('listen', `${a[0]}@${where(self)}${a[2] === true || (a[2] && a[2].capture) ? ' capture' : ''}${a[2] && a[2].passive ? ' passive' : ''}`); });
   for (const [o, label] of [[window, 'window'], [Document.prototype, 'document'], [HTMLElement.prototype, 'element'], [P('GlobalEventHandlers'), '']]) {
     for (const n of ['onmousemove', 'onkeydown', 'onkeyup', 'onkeypress', 'onclick', 'onpointermove']) {
       const d = o && descOf(o, n);
@@ -44,6 +44,13 @@
       define(o, n, { ...d, set: new Proxy(d.set, { apply(t, self, a) { if (where(self) && a[0]) tell('listen', `${n}=@${where(self)}`); return apply(t, self, a); } }) });
     }
   }
+
+  // Запись страницы: кто следит за каждым её изменением и кто отправляет данные.
+  method(P('MutationObserver'), 'observe', (_, [t, o]) => { if (where(t) && o) tell('mutations', `${where(t)} ${Object.keys(o).filter((k) => o[k]).sort()}`); });
+  method(Navigator.prototype, 'sendBeacon', (_, a) => tell('send', `beacon ${String(a[0]).split(/[?#]/)[0]}`));
+  method(window, 'fetch', (_, a) => { const m = (a[1] && a[1].method) || (a[0] && a[0].method); if (m && m.toUpperCase() === 'POST') tell('send', `fetch ${String(a[0].url || a[0]).split(/[?#]/)[0]}`); });
+  method(P('XMLHttpRequest'), 'open', (_, a) => { if (String(a[0]).toUpperCase() === 'POST') tell('send', `xhr ${String(a[1]).split(/[?#]/)[0]}`); });
+  method(P('WebSocket'), 'send', (self) => tell('send', `ws ${self.url.split(/[?#]/)[0]}`));
 
   // Холст: что читают и сколько на нём нарисовано.
   const drawn = new WeakMap();

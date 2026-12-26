@@ -44,6 +44,22 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
         &[
             "mc.yandex.ru",
             "mc.yandex.com",
+            "mc.yandex.az",
+            "mc.yandex.by",
+            "mc.yandex.co.il",
+            "mc.yandex.com.am",
+            "mc.yandex.com.ge",
+            "mc.yandex.com.tr",
+            "mc.yandex.ee",
+            "mc.yandex.fr",
+            "mc.yandex.kg",
+            "mc.yandex.kz",
+            "mc.yandex.lt",
+            "mc.yandex.lv",
+            "mc.yandex.md",
+            "mc.yandex.tj",
+            "mc.yandex.tm",
+            "mc.yandex.uz",
             "mc.webvisor.org",
             "mc.webvisor.com",
         ],
@@ -61,6 +77,7 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
             "lr-in.com",
             "lr-in-prod.com",
             "lr-intake.com",
+            "lgrckt-in.com",
         ],
     ),
     ("Mouseflow", &["mouseflow.com"]),
@@ -277,7 +294,7 @@ pub struct Item {
 
 const KINDS: &[&str] = &[
     "record", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device", "battery",
-    "screen", "lang", "rtc",
+    "screen", "lang", "rtc", "voices", "media", "browser",
 ];
 
 #[derive(Default)]

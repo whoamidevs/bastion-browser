@@ -77,27 +77,32 @@
   const noted = new Set();
   let queue = [];
   const send = () => { const k = queue; queue = []; post({ axsh: 1, k }); };
+  // Отпечаток часто снимают во фрейме, который тут же убирают вместе с его таймерами:
+  // из фреймов сообщаем сразу.
+  const framed = win !== win.top;
   const push = (kind, by, hid) => {
-    const key = `${kind}|${by}`;
+    const key = `${kind}|${by}|${hid ? 1 : 0}`;
     if (noted.has(key) || noted.size > 60) return;
     noted.add(key);
-    if (!queue.length) later(send, 200);
+    if (!queue.length && !framed) later(send, 200);
     queue.push([kind, by, hid ? 1 : 0]);
+    if (framed) send();
   };
-  // Адрес скрипта, который нас позвал: первый http(s) в стеке.
-  const caller = () => {
+  // Адреса скриптов в стеке, от того, кто нас позвал.
+  const stack = () => {
     const old = NError.stackTraceLimit;
     try {
       NError.stackTraceLimit = 25;
-      const m = /https?:\/\/([^\s/:)?#]+)/.exec(new NError().stack || '');
-      return m ? m[1].toLowerCase() : here.hostname || top;
-    } catch { return here.hostname || top; } finally { NError.stackTraceLimit = old; }
+      return (new NError().stack || '').match(/https?:\/\/[^\s)]+/g) || [];
+    } catch { return []; } finally { NError.stackTraceLimit = old; }
   };
+  const hostIn = (url) => { const m = /^https?:\/\/([^\s/:)?#]+)/.exec(url || ''); return m ? m[1].toLowerCase() : here.hostname || top; };
   const asked = new Set();
   const note = (kind, hid) => {
-    if (asked.has(kind)) return;
-    asked.add(kind);
-    push(kind, caller(), hid);
+    const key = hid ? kind : `${kind}!`;
+    if (asked.has(key)) return;
+    asked.add(key);
+    push(kind, hostIn(stack()[0]), hid);
   };
   // Сайт без поддомена: a.b.example.co.uk → example.co.uk.
   const base = (host) => {
@@ -133,8 +138,9 @@
     if (name && !under(here.hostname, C.recorders.find((r) => r[0] === name)[1])) push('record', name, e.type === 'error');
   };
   const listen = EventTarget.prototype.addEventListener;
-  apply(listen, win, ['load', watchScript, true]);
-  apply(listen, win, ['error', watchScript, true]);
+  // На документ, а не на окно: `load` элементов до окна не доходит.
+  apply(listen, doc, ['load', watchScript, true]);
+  apply(listen, doc, ['error', watchScript, true]);
 
   const GROUP = {
     mousemove: 1, pointermove: 1, touchmove: 1,
@@ -142,15 +148,35 @@
     click: 4, mousedown: 4, pointerdown: 4, touchstart: 4,
     scroll: 8, wheel: 8, copy: 8, visibilitychange: 8,
   };
+  // Защита от роботов и отчёты об ошибках заменяют addEventListener своим: верхний в
+  // стеке тогда всегда их скрипт. Зовём замену сами и считаем её строки в стеке.
+  let ours;
+  let depth = -1;
+  const wraps = new WeakMap();
+  const wrapped = (self) => {
+    const now = (self || win).addEventListener;
+    if (now === ours || typeof now !== 'function') return 0;
+    let n = wraps.get(now);
+    if (n === undefined) {
+      wraps.set(now, 0);
+      depth = 0;
+      try { apply(now, new EventTarget(), ['message', () => {}]); } catch { /* замена ждёт окно */ }
+      n = depth;
+      depth = -1;
+      wraps.set(now, n);
+    }
+    return n;
+  };
   // Мышь, клавиши и ещё что-то на всей странице от одного скрипта — это он следит.
   const heard = new Map();
   let looked = 0;
   method(EventTarget.prototype, 'addEventListener', (native) => (self, a) => {
+    if (depth === 0) { depth = stack().length; return undefined; }
     const group = GROUP[a[0]];
     if (group && (self == null || self === win || self === doc || self === doc.documentElement || self === doc.body)
       && (C.deaf || looked < 400)) {
       looked++;
-      const by = caller();
+      const by = hostIn(stack()[wrapped(self)]);
       const drop = C.deaf && group < 4 && base(by) !== own;
       const all = (heard.get(by) || 0) | group;
       heard.set(by, all);
@@ -159,6 +185,7 @@
     }
     return apply(native, self, a);
   });
+  ours = EventTarget.prototype.addEventListener;
 
   // ---------- «ушёл со вкладки» ----------
   if (C.stay) {
@@ -368,8 +395,29 @@
   const HC = proto('HTMLCanvasElement');
   const OC = proto('OffscreenCanvas');
   const written = new WeakSet();
+  // Столько разных семейств страница для себя не меряет: это перебор установленных.
+  const FONTS = 20;
   const fonts = new Set();
   let lastFont = '';
+  const tried = (family) => {
+    if (fonts.size >= FONTS) return;
+    fonts.add(family);
+    if (fonts.size === FONTS) note('fonts', false);
+  };
+  // То же по размерам элементов. Размеры читают часто, поэтому смотрим первые чтения,
+  // а потом возвращаем родное свойство.
+  for (const n of ['offsetWidth', 'offsetHeight']) {
+    const E = HTMLElement.prototype;
+    const native = descOf(E, n);
+    let left = 20000;
+    let mine;
+    getter(E, n, (v, self) => {
+      if (left-- > 0 && fonts.size < FONTS) { const f = self.style.fontFamily; if (f) tried(f); }
+      else if (descOf(E, n).get === mine) define(E, n, native);
+      return v;
+    });
+    mine = descOf(E, n).get;
+  }
   const readData = new Map();
   for (const X of [C2D, O2D]) {
     if (!X) continue;
@@ -379,12 +427,11 @@
     }
     method(X, 'measureText', (native) => (self, a) => {
       const r = apply(native, self, a);
-      if (fonts.size < 40) {
+      if (fonts.size < FONTS) {
         const f = self.font;
         if (f !== lastFont) {
           lastFont = f;
-          fonts.add(f.replace(/^.*?\d[\d.]*px\S*\s*/, ''));
-          if (fonts.size === 40) note('fonts', false);
+          tried(f.replace(/^.*?\d[\d.]*px\S*\s*/, ''));
         }
       }
       return r;
@@ -449,7 +496,7 @@
     });
   }
 
-  // ---------- видеокарта (WebGL) ----------
+  // ---------- видеокарта (WebGL, WebGPU) ----------
   const fixed = C.device !== 'default';
   const GPUS = C.gpus;
   const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[0];
@@ -474,6 +521,13 @@
         return r;
       });
     }
+  }
+
+  method(proto('GPU'), 'requestAdapter', (native) => (self, a) => { note('gpu', fixed); return apply(native, self, a); });
+  if (fixed) {
+    const I = proto('GPUAdapterInfo');
+    getter(I, 'vendor', (v) => v && (/NVIDIA|AMD/.exec(gpu[0]) || ['intel'])[0].toLowerCase());
+    for (const n of ['architecture', 'device', 'description']) getter(I, n, () => '');
   }
 
   // ---------- звук (OfflineAudioContext) ----------
@@ -526,6 +580,11 @@
   screenOf('availHeight', size[1] - 48);
   screenOf('colorDepth', 24);
   screenOf('pixelDepth', 24);
+
+  // ---------- голоса, камеры, точная версия браузера ----------
+  method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', false); return apply(native, self, a); });
+  method(proto('MediaDevices'), 'enumerateDevices', (native) => (self, a) => { note('media', false); return apply(native, self, a); });
+  method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => { note('browser', false); return apply(native, self, a); });
 
   // ---------- WebRTC ----------
   if (C.rtc) {

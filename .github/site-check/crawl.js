@@ -46,7 +46,7 @@ async function visit(browser, site, mode) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, locale: 'ru-RU', timezoneId: 'Europe/Moscow', ignoreHTTPSErrors: true });
   const r = { status: 0, url: '', title: '', text: 0, nodes: 0, errors: [], noted: [], facts: [], scripts: {}, marks: {}, posts: {} };
   const add = (to) => ({ frame }, text) => {
-    if (to.length > 4000) return;
+    if (to.length > 9000) return;
     try { to.push([hostOf(frame.url()), frame.parentFrame() ? 1 : 0, JSON.parse(text)]); } catch { /* не наше */ }
   };
   try {
@@ -97,7 +97,7 @@ async function visit(browser, site, mode) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME || undefined, headless: !!process.env.HEADLESS, args: ['--disable-blink-features=AutomationControlled'] });
+  const browser = await chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME || undefined, headless: !!process.env.HEADLESS, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-blink-features=AutomationControlled'] });
   const file = fs.createWriteStream(path.join(out, `sites-${part}.jsonl`));
   const queue = [...sites];
   await Promise.all(Array.from({ length: 3 }, async () => {
