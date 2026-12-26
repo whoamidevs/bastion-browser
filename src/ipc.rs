@@ -2925,7 +2925,7 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let mut s = crate::settings::Settings::default();
-        assert!(!s.discord, "статус видят другие: сам не включается");
+        assert!(s.discord, "включён, пока не выключат");
         s.apply(parse_in(
             r#","discord":true,"discord_show":"page","discord_text":" Привет\n всем ","discord_time":false"#,
         ));
@@ -2936,6 +2936,9 @@ mod tests {
         // Интерфейс без этих полей их не трогает.
         s.apply(parse_in(""));
         assert_eq!(s, on);
+        assert!(!s.discord_chosen);
+        s.apply(parse_in(r#","discord":false"#));
+        assert!(!s.discord && s.discord_chosen);
     }
 
     #[test]
