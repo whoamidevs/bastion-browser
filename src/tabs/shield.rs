@@ -81,6 +81,7 @@ pub const RECORDERS: &[(&str, &[&str])] = &[
             "lr-in-prod.com",
             "lr-intake.com",
             "lgrckt-in.com",
+            "intake-lr.com",
         ],
     ),
     ("Mouseflow", &["mouseflow.com"]),

@@ -216,7 +216,8 @@
   ours = EventTarget.prototype.addEventListener;
 
   // Незнакомая программа записи: следит за каждым изменением страницы и хочет знать, что
-  // было до него. Из 270 проверенных сайтов так делали только они (.github/site-check).
+  // было до него. На проверенных сайтах (.github/site-check) это почти всегда запись:
+  // Sentry, Amplitude, Glassbox, Datadog; изредка — замена блоков страницы на лету.
   method(proto('MutationObserver'), 'observe', (native) => (self, a) => {
     const [t, o] = a;
     const r = apply(native, self, a);
