@@ -47,6 +47,26 @@ try {
   Need ($spoof.lang -eq 'de-DE,de' -and $spoof.accept -like 'de-DE*') "язык подменён на странице и в запросах ($($spoof.accept))"
   Need ($off.rtc -eq 'function' -and $spoof.rtc -eq 'undefined') 'WebRTC убран'
   Need ($watch.native -and $spoof.native) 'функции выглядят родными'
+
+  # «Настройки → Слежка»: раздел открывается мышью, а уровень «Максимум» записывается.
+  # Места — от угла развёрнутого окна (его рамка в 8 точек уходит за край экрана).
+  Json "$Out\settings\settings.json" @{ onboarded = $true; check_updates = $false; adblock_updates = $false; discord = $false; start_maximized = $true }
+  $env:BASTION_PROFILE = "$Out\settings"
+  $app = Start-Process $Exe -PassThru
+  try {
+    Start-Sleep 10
+    $r = Rect $app
+    [void][W]::SetForegroundWindow($app.MainWindowHandle)
+    Keys '^{,}' 3
+    Click ($r.L + 108) ($r.T + 596) 2
+    [void](Shot $r "$Out\settings.png")
+    Click ($r.L + 604) ($r.T + 334) 2
+    [void](Shot $r "$Out\settings-max.png")
+    $saved = Get-Content -Raw "$Out\settings\settings.json" | ConvertFrom-Json
+    Need ($saved.shield -and $saved.shield_canvas -ne 'default' -and $saved.shield_device -ne 'default') "в настройках «Слежка» выбран «Максимум» ($($saved.shield_canvas), $($saved.shield_device))"
+  } finally {
+    Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  }
 } finally {
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
 }
