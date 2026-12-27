@@ -210,10 +210,31 @@ begin
   Result := not Relaunch and FileExists(TorEditionUninstaller);
 end;
 
+function SetTimer(Wnd, Id, Elapse: LongWord; Proc: NativeInt): LongWord;
+  external 'SetTimer@user32.dll stdcall';
+function KillTimer(Wnd, Id: LongWord): LongWord;
+  external 'KillTimer@user32.dll stdcall';
+
+{ Страницу «закрыть приложения?» установщик показывает без своего события, поэтому
+  ждём её по таймеру. Ответ человек уже дал: рядом с «Обновить» сказано, что Bastion
+  закроется сам. }
+procedure AgreeToClose(Wnd, Msg, Id, Time: LongWord);
+begin
+  if (WizardForm.CurPageID = wpPreparing) and WizardForm.PreparingYesRadio.Visible and
+    WizardForm.PreparingYesRadio.Checked and WizardForm.NextButton.Visible and
+    WizardForm.NextButton.Enabled then begin
+    KillTimer(0, Id);
+    WizardForm.NextButton.OnClick(WizardForm.NextButton);
+  end;
+end;
+
 procedure InitializeWizard;
 begin
-  if Updating then
+  if Updating then begin
     WizardForm.Caption := CustomMessage('UpdTitle');
+    if not WizardSilent then
+      SetTimer(0, 0, 100, CreateCallback(@AgreeToClose));
+  end;
 end;
 
 { Лицензию приняли при первой установке. Задачи спрашиваем, если установщика ещё не

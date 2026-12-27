@@ -137,7 +137,7 @@ Need ($again.HasExited -and (Running $exe).Count -gt 0) 'старая копия
 Screen 'old-copy'
 Remove-Bastion
 
-# 3. Отдельный Bastion Tor (его AppId; настоящая сборка не публиковалась, хватит пустышки).
+# 3. Стоит 0.8.3 и отдельный Bastion Tor (его AppId; настоящая сборка не публиковалась, хватит пустышки).
 $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
 if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
 @"
@@ -154,10 +154,11 @@ Source: "$PSCommandPath"; DestDir: "{app}"; DestName: "bastion-tor.exe"
 "@ | Set-Content "$Out\stub.iss" -Encoding utf8BOM
 & $iscc /Q "$Out\stub.iss"
 Start-Process "$Out\stub.exe" $silent -Wait
+Start-Process "$Old\Bastion-Setup-x64.exe" $silent -Wait
 $torData = "$env:LOCALAPPDATA\Bastion Tor\data"
 New-Item -ItemType Directory -Force $torData | Out-Null
 '[]' | Set-Content "$torData\bookmarks.json"
-Need ((Entries).Count -eq 1) 'стоит отдельный Bastion Tor'
+Need ((Version) -eq '0.8.3' -and (Entries).Count -eq 2) 'стоят 0.8.3 и отдельный Bastion Tor'
 # Без -Wait: он ждал бы и открытый установщиком Bastion. Ключи — как в src/update.rs.
 $p = Start-Process $Setup '/LANG=ru /SILENT /SUPPRESSMSGBOXES /NOCANCEL /NORESTART /RELAUNCH=1' -PassThru
 $titles = @()
@@ -168,7 +169,7 @@ for ($i = 0; $i -lt 200 -and -not $p.HasExited; $i++) {
 }
 Need ($titles -contains 'Обновление Bastion') "обновление из браузера показывает окошко ($(($titles | Select-Object -Unique) -join ', '))"
 Start-Sleep 12
-Need ((Entries).Count -eq 2) 'обновление изнутри браузера Bastion Tor не трогает'
+Need ((Version) -eq $new -and (Entries).Count -eq 2) 'обновление изнутри браузера Bastion Tor не трогает'
 $p = Start-Process $Setup "$silent `"/LOG=$Out\tor-edition.log`"" -Wait -PassThru
 Start-Sleep 3
 Need ($p.ExitCode -eq 0 -and (Entries).Count -eq 1 -and (Entries)[0].GetValue('DisplayName') -eq 'Bastion') 'остался один Bastion, с Tor внутри'
