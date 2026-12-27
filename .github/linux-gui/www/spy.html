@@ -35,7 +35,30 @@
     const o = a.createOscillator(); o.connect(a.destination); o.start();
     out.audio = (await a.startRendering()).getChannelData(0).reduce((s, v) => s + Math.abs(v), 0);
   } catch { out.audio = 0; }
-  out.accept = await fetch('/accept').then((r) => r.ok ? r.text() : '').catch(() => '');
+  const ask = (path) => fetch(path).then((r) => r.ok ? r.text() : '').catch(() => '');
+  out.accept = await ask('/accept');
+  out.gpc = [navigator.globalPrivacyControl, await ask('/gpc')].join('|');
+  // Свои cookie остаются, чужой сайт во фрейме — без своих.
+  document.cookie = 'mine=1';
+  out.own = await ask('/cookies');
+  out.foreign = await new Promise((done) => {
+    addEventListener('message', (e) => done(e.data.foreign));
+    const f = document.createElement('iframe');
+    f.src = 'http://127.0.0.1:8011/frame.html';
+    document.body.append(f);
+    setTimeout(() => done('нет ответа'), 4000);
+  });
+  // Отчёты: из списка телеметрии, незнакомый вдогонку, от самого движка и обычный запрос.
+  await ask('/posts');
+  navigator.sendBeacon('/client-telemetry/beacon');
+  fetch('/client-telemetry/fetch', { method: 'POST' }).catch(() => {});
+  navigator.sendBeacon('/unknown');
+  fetch('/save', { method: 'POST' }).catch(() => {});
+  const csp = document.createElement('iframe');
+  csp.src = '/csp.html';
+  document.body.append(csp);
+  await new Promise((done) => setTimeout(done, 2000));
+  out.posts = await ask('/posts');
   const f = document.createElement('iframe');
   document.body.append(f);
   out.frame = f.contentWindow.Intl.DateTimeFormat().resolvedOptions().timeZone;

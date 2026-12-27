@@ -51,7 +51,7 @@ impl App {
 
     /// Подмена User-Agent и Referer: новый выбор — сразу всем живым вкладкам.
     pub(super) fn sync_identity(&self) {
-        if !identity::set(self.settings.identity()) {
+        if !identity::set(self.settings.identity(self.net.active())) {
             return;
         }
         let apps = self.web_apps.live.iter().map(|app| &app.webview);

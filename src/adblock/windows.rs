@@ -17,11 +17,12 @@ use webview2_com::{
     ContentLoadingEventHandler, FrameChildFrameCreatedEventHandler, FrameCreatedEventHandler,
     FrameWebMessageReceivedEventHandler,
     Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
         COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2, ICoreWebView2_4,
         ICoreWebView2_22, ICoreWebView2Environment, ICoreWebView2Frame, ICoreWebView2Frame2,
@@ -38,7 +39,7 @@ use super::{Cosmetic, Kind};
 use crate::tabs::TabId;
 
 /// Виды запросов, которые проверяем.
-const CONTEXTS: [COREWEBVIEW2_WEB_RESOURCE_CONTEXT; 10] = [
+const CONTEXTS: [COREWEBVIEW2_WEB_RESOURCE_CONTEXT; 11] = [
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
@@ -48,6 +49,7 @@ const CONTEXTS: [COREWEBVIEW2_WEB_RESOURCE_CONTEXT; 10] = [
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER,
 ];
 
@@ -96,7 +98,8 @@ fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Option<Kind> {
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST
         | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH
         | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE => Kind::Xhr,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING => Kind::Ping,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING
+        | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_CSP_VIOLATION_REPORT => Kind::Ping,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER => Kind::Other,
         _ => return None,
     })
@@ -139,13 +142,13 @@ fn subscribe(
     // «не блокировать на этом сайте» — для его адреса. Скрипты документа ещё не
     // начались: косметика спросит уже про него.
     let loading = ContentLoadingEventHandler::create(Box::new(move |sender, _| {
-        super::reset(tab);
         crate::tabs::shield::reset(tab);
         if let Some(core) = sender {
             let mut raw = PWSTR::null();
             // SAFETY: core — отправитель события, указатель на локальную переменную.
             unsafe { core.Source(&mut raw)? };
             let source = take_pwstr(raw);
+            super::reset(tab, &source);
             PAGES.with(|p| {
                 let mut pages = p.borrow_mut();
                 let page = pages.entry(tab).or_default();
@@ -296,7 +299,7 @@ fn on_request(
         let response = env.CreateWebResourceResponse(None, 403, w!("Blocked"), w!(""))?;
         args.SetResponse(&response)?;
     }
-    super::count(tab);
+    super::count(tab, &uri, &source);
     // Пустая рамка и значок битой картинки на месте рекламы — тоже реклама:
     // странице — какие картинки и фреймы схлопнуть (cosmetic.js).
     if matches!(kind, Kind::Image | Kind::Frame) {

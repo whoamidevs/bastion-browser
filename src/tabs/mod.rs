@@ -4,6 +4,7 @@ pub mod cookies;
 pub mod dark;
 pub mod error_page;
 pub mod external;
+pub mod foreign;
 pub mod fullscreen;
 pub mod identity;
 pub mod links;

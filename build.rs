@@ -178,7 +178,14 @@ fn filter_lists() {
     // Отпечаток встроенных списков: по нему Linux узнаёт, что правила WebKit уже
     // скомпилированы из них (src/adblock/linux.rs). FNV-1a — для этого хватает.
     let mut stamp: u64 = 0xcbf2_9ce4_8422_2325;
-    for id in ["easylist", "ruadlist", "cookies"] {
+    for id in [
+        "easylist",
+        "ruadlist",
+        "cookies",
+        "easyprivacy",
+        "counters",
+        "telemetry",
+    ] {
         let src = format!("assets/adblock/{id}.txt");
         println!("cargo:rerun-if-changed={src}");
         let text = match fs::read_to_string(&src) {

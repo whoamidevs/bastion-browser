@@ -410,7 +410,7 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
 
 /// Менеджер cookie того окружения WebKitGTK, где живёт webview.
 #[cfg(target_os = "linux")]
-fn manager(webview: &WebView) -> anyhow::Result<webkit2gtk::CookieManager> {
+pub(super) fn manager(webview: &WebView) -> anyhow::Result<webkit2gtk::CookieManager> {
     use anyhow::Context;
     use webkit2gtk::{WebViewExt, WebsiteDataManagerExt};
     use wry::WebViewExtUnix;

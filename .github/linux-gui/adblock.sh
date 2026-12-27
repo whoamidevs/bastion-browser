@@ -82,4 +82,7 @@ done
 count=$(grep -c "заблокировано во вкладке" "$OUT/bastion-2.log" || true)
 echo "счётчик (второй запуск): $count"
 [ "$count" -gt 0 ] || { echo "счётчик не работает"; fail=1; }
+for who in Google Яндекс; do
+  grep "заблокировано во вкладке" "$OUT/bastion-2.log" | grep -q "name: \"$who\"" || { echo "не назван $who"; fail=1; }
+done
 exit $fail

@@ -3,6 +3,9 @@
 //! У этих webview нет IPC: сайты не могут отправлять команды браузеру.
 //! Заголовок, адрес и новые окна приходят через нативные колбэки WebView2.
 
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use anyhow::{Context, Result};
 use tao::{event_loop::EventLoopProxy, window::Window};
 use wry::{
@@ -45,6 +48,18 @@ pub fn styled(builder: WebViewBuilder<'_>, look: Look) -> WebViewBuilder<'_> {
     builder
 }
 
+/// Не слать отчёты движка сайтам ([`no_reports`]).
+#[cfg(windows)]
+static NO_REPORTS: AtomicBool = AtomicBool::new(false);
+
+/// Сайт может попросить движок самому присылать отчёты: о сбоях сети, о нарушениях своих
+/// правил, об устаревших приёмах (`Reporting-Endpoints`, `NEL`). Они уходят мимо страницы и
+/// блокировщика. Решается один раз, до первого webview: аргументы у всех одинаковы.
+#[cfg(windows)]
+pub fn no_reports(on: bool) {
+    NO_REPORTS.store(on, Ordering::Relaxed);
+}
+
 /// Аргументы WebView2: умолчания wry, плюс тёмные сайты и прокси при необходимости.
 ///
 /// Кэш «назад-вперёд» и запасной процесс отрисовки не выключаем: без них каждый
@@ -77,6 +92,10 @@ pub fn browser_args(force_dark: bool) -> String {
         "msSmartScreenProtection".to_owned(),
         "AudioServiceOutOfProcess".to_owned(),
     ];
+    #[cfg(windows)]
+    if NO_REPORTS.load(Ordering::Relaxed) {
+        disable.extend(["Reporting".to_owned(), "NetworkErrorLogging".to_owned()]);
+    }
     let mut enable: Vec<String> = Vec::new();
     // Страницы одного сайта — в одном процессе движка: вкладки одного сайта и интерфейсы
     // всех окон (все — `bastion.localhost`) не держат по своему процессу. Каждое лишнее
@@ -362,7 +381,7 @@ fn tab_builder<'a>(
 fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSpec<'_>) {
     let id = spec.id;
     super::local_net::install(webview);
-    crate::adblock::install(webview, id);
+    crate::adblock::install(webview, id, spec.private);
     hotkeys::install_tab(webview, events.clone());
     super::popups::install(webview);
     super::external::install(webview, id, events.clone());

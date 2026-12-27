@@ -28,6 +28,15 @@ impl App {
         });
     }
 
+    /// Кто следил за всё время — в настройки; `clear` — сначала стереть.
+    pub(super) fn shield_watchers(&mut self, clear: bool) {
+        if clear {
+            crate::adblock::forget_watchers();
+            self.adblock.save_if_dirty();
+        }
+        self.send(&ToUi::Watchers(crate::adblock::watchers()));
+    }
+
     /// Список исключений поменялся: скрипт на вкладках — с новым.
     fn shield_sites_changed(&mut self) {
         self.persist_settings();

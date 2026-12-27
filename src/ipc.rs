@@ -269,6 +269,22 @@ pub struct SettingsIn {
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub shield_allowed: Option<Vec<String>>,
     #[serde(default)]
+    pub shield_counters: Option<bool>,
+    #[serde(default)]
+    pub shield_telemetry: Option<bool>,
+    #[serde(default)]
+    pub shield_beacons: Option<bool>,
+    #[serde(default)]
+    pub shield_gpc: Option<bool>,
+    #[serde(default)]
+    pub shield_cookies: Option<bool>,
+    #[serde(default)]
+    pub shield_traits: Option<bool>,
+    #[serde(default)]
+    pub shield_fonts: Option<bool>,
+    #[serde(default)]
+    pub shield_stats: Option<bool>,
+    #[serde(default)]
     pub shield_replay: Option<bool>,
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub shield_ignore: Option<Vec<String>>,
@@ -296,6 +312,8 @@ pub struct SettingsIn {
     pub shield_language: Option<String>,
     #[serde(default)]
     pub shield_webrtc: Option<bool>,
+    #[serde(default)]
+    pub shield_ip: Option<bool>,
     #[serde(default)]
     pub shield_stay: Option<bool>,
     #[serde(default)]
@@ -977,6 +995,11 @@ pub enum UiCmd {
     ShieldSite {
         on: bool,
     },
+    /// Кто следил за всё время; `clear` — сначала стереть.
+    ShieldWatchers {
+        #[serde(default)]
+        clear: bool,
+    },
     /// Сайт — в исключения защиты (вписали в настройках) или из них.
     ShieldAllow {
         site: String,
@@ -1530,8 +1553,11 @@ pub struct TabView<'a> {
     pub volume: u8,
     /// Масштаб страницы в процентах (100 — без масштаба).
     pub zoom: u16,
-    /// Заблокировано рекламы на странице.
+    /// Заблокировано на странице: реклама и слежка.
     pub blocked: u32,
+    /// Чьих запросов больше всего и сколько всего компаний.
+    pub who: Vec<crate::adblock::Who>,
+    pub who_all: usize,
     /// Реклама на сайте вкладки блокируется (не выключена вовсе и не для этого сайта).
     pub ads_blocked: bool,
     /// Что замечено защитой от слежки на странице.
@@ -1797,7 +1823,11 @@ pub enum ToUi<'a> {
         id: u64,
         count: u32,
         total: u64,
+        who: Vec<crate::adblock::Who>,
+        who_all: usize,
     },
+    /// Кто следил за всё время (ответ на `UiCmd::ShieldWatchers`).
+    Watchers(crate::adblock::Watchers),
     /// Прокси вкладок: кнопка на панели и её окошко.
     Proxy(crate::net::View<'a>),
     /// Список изменений для «Что нового»; `error` — не удалось скачать.

@@ -467,7 +467,7 @@ function createPanels(ax) {
           ${row('История', 'Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки<span id="histExt"></span>', '<button class="btn" data-act="history">Открыть историю</button>', 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row('Загрузки', 'Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину', '<button class="btn" data-act="downloads">Открыть загрузки</button>', 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
           <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>Папка загрузок</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>Как в системе</button><button class="btn" data-act="dl-dir">Изменить…</button></span></div>
-          ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
+          ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Ссылки через посредника (Google, VK, Facebook, YouTube) открываются сразу, без него. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
         <h4>Cookie</h4><div class="card">
           ${row('Cookie сайта', 'Скопировать вход на сайт и вставить его в Bastion на другом компьютере, не вводя пароль', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
@@ -1262,7 +1262,7 @@ function createPanels(ax) {
       ax.saveSettings();
       ax.refresh();
       if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast('Перезапустите Bastion, чтобы применить. Начнёт вылетать на видео — верните «Авто»');
-      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast('Перезапустите Bastion, чтобы применить');
+      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey) || (el.dataset.bkey === 'shield_cookies' && ax.system().platform === 'windows')) ax.toast('Перезапустите Bastion, чтобы применить');
     }
   }
 
@@ -2113,7 +2113,7 @@ function createPanels(ax) {
           <div class="card onb-cardw">
             ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
-            ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
             ${row('Статус в Discord', 'Если запущен Discord, друзья увидят в вашем профиле, что открыт Bastion. Сайты он не показывает', toggle('data-bkey', 'discord'))}
           </div>
           <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>

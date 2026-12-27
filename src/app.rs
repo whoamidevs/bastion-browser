@@ -357,6 +357,16 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(ui_look.theme);
+        // Чужие cookie и отчёты самого движка: решается до его запуска.
+        #[cfg(windows)]
+        {
+            crate::tabs::foreign::prepare(
+                &paths.webview_data(),
+                settings.refuses_foreign_cookies(),
+                &settings.shield_sites,
+            );
+            tab_webview::no_reports(settings.adblock().telemetry);
+        }
         // Расширения из магазинов, поставленные прежней версией Bastion, — с нынешними
         // прослойками: движок прочтёт их фон, когда загрузит профиль вкладок. Движок
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.
@@ -382,6 +392,8 @@ impl App {
         // Linux: прокси — на окружение WebKitGTK, общее для интерфейса и вкладок.
         #[cfg(target_os = "linux")]
         crate::net::apply_to(&ui);
+        #[cfg(target_os = "linux")]
+        crate::tabs::foreign::apply(&ui, settings.refuses_foreign_cookies());
         // Интерфейс ещё без подмены: его User-Agent — строка движка.
         crate::tabs::identity::remember_engine(&ui);
         crate::tabs::identity::install_ui(&ui);
@@ -1289,6 +1301,7 @@ impl App {
             UiCmd::AdblockForget { site } => self.adblock_list(&site, false),
             UiCmd::AdblockUpdate => self.adblock_update(),
             UiCmd::ShieldSite { on } => self.shield_site(on),
+            UiCmd::ShieldWatchers { clear } => self.shield_watchers(clear),
             UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
             UiCmd::ShieldForget { site } => self.shield_list(&site, false),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
@@ -2548,6 +2561,8 @@ impl App {
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
         self.settings.apply(incoming);
+        #[cfg(target_os = "linux")]
+        crate::tabs::foreign::apply(&self.win().ui, self.settings.refuses_foreign_cookies());
         crate::reports::set_auto(self.settings.crash_reports);
         crate::stats::set_enabled(self.settings.usage_stats && self.settings.onboarded);
         if !self.settings.search_suggest {
@@ -2795,6 +2810,8 @@ impl App {
     }
 
     fn push_proxy(&self) {
+        // Прокси включили или выключили: звонки на сайтах прячут адрес только с ним.
+        self.sync_identity();
         self.send(&ToUi::Proxy(self.net.view()));
     }
 
@@ -3619,7 +3636,8 @@ impl App {
             let tabs = self
                 .tabs
                 .in_window(win.id)
-                .map(|t| TabView {
+                .map(|t| (t, crate::adblock::who(t.id)))
+                .map(|(t, (who, who_all))| TabView {
                     id: t.id,
                     title: &t.title,
                     url: &t.url,
@@ -3636,6 +3654,8 @@ impl App {
                     volume: t.volume,
                     zoom: crate::tabs::zoom::percent(t.zoom),
                     blocked: crate::adblock::blocked(t.id),
+                    who,
+                    who_all,
                     ads_blocked: !crate::adblock::site_allowed(&t.url),
                     watch: crate::tabs::shield::seen(t.id),
                     shielded: self.shielded(&t.url),

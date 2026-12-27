@@ -1146,6 +1146,17 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .sh-tag{flex:none;padding:2px 8px;border-radius:99px;font-size:calc(var(--fs) - 2px);background:color-mix(in oklab,#e5a03a 16%,transparent);color:color-mix(in oklab,#e5a03a 75%,var(--t1))}
 .sh-tag.ok{background:color-mix(in oklab,var(--acc) 16%,transparent);color:var(--acc)}
 .sh-box .ab-row{margin-top:6px}
+/* Чьи запросы остановлены на странице. */
+.ab-who{margin:8px 8px 0;color:var(--t2);line-height:1.4}
+/* «Кто следит» в настройках: длина полосы — доля страниц, где встретилась компания. */
+.sh-who{display:grid;margin:0;padding:0;list-style:none;grid-template-columns:minmax(0,max-content) minmax(80px,1fr) max-content;column-gap:14px}
+.sh-who li{display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;min-height:30px;padding:0 8px;margin:0 -8px;border-radius:calc(var(--r)*.6);transition:background-color var(--d1)}
+.sh-who li:hover{background:var(--s2)}
+.sh-who b{font-weight:500;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-who li>i{height:6px;border-radius:99px;background:color-mix(in oklab,var(--t3) 18%,transparent)}
+.sh-who li>i>i{display:block;height:100%;border-radius:99px;background:var(--acc)}
+.sh-who span{color:var(--t2);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sh-foot{display:flex;flex-wrap:wrap;gap:8px}
 .abc>.sh-box[hidden],.ab-row[hidden]{display:none}
 .abc.on>*{animation:rise var(--d2) var(--e) both}
 .abc.on>:nth-child(n+2){animation-delay:calc(30ms*var(--k))}

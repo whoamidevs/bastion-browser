@@ -1,35 +1,40 @@
 // Защита от слежки в странице (все фреймы, до скриптов сайта; см. src/tabs/shield.rs).
 // Замечает, что сайт выспрашивает о компьютере и кто слушает мышь с клавиатурой, и
 // по настройкам отвечает подменёнными значениями. `C` — настройки, их страница не видит.
-((C) => {
+// `B` — сама эта функция: её же текст с готовыми ответами (`C.worker`) идёт в воркеры
+// страницы, собранные из `blob:`.
+((B, C) => B(B, C))((B, C) => {
   'use strict';
   const http = /^https?:$/;
   const here = location;
   // Сайт вкладки: у фрейма другого сайта он виден только в ancestorOrigins.
   let top = here.hostname;
-  let web = http.test(here.protocol);
-  const up = here.ancestorOrigins;
-  if (up && up.length) {
-    try { const u = new URL(up[up.length - 1]); top = u.hostname; web = web || http.test(u.protocol); } catch { return; }
-  }
-  if (!web || !top) return;
   const under = (host, list) => list.some((d) => host === d || host.endsWith('.' + d));
-  if (under(top.replace(/^www\./, ''), C.sites)) return;
-  // Проверки «вы не робот» и вход Google сами сверяют браузер: подмена их ломает.
-  if (under(here.hostname, C.skip) || (/(^|\.)google\.[a-z.]+$|recaptcha\.net$/.test(here.hostname) && here.pathname.startsWith('/recaptcha/'))
-    || /^accounts\.google\./.test(top)) return;
+  if (!C.worker) {
+    let web = http.test(here.protocol);
+    const up = here.ancestorOrigins;
+    if (up && up.length) {
+      try { const u = new URL(up[up.length - 1]); top = u.hostname; web = web || http.test(u.protocol); } catch { return; }
+    }
+    if (!web || !top) return;
+    if (under(top.replace(/^www\./, ''), C.sites)) return;
+    // Проверки «вы не робот» и вход Google сами сверяют браузер: подмена их ломает.
+    if (under(here.hostname, C.skip) || (/(^|\.)google\.[a-z.]+$|recaptcha\.net$/.test(here.hostname) && here.pathname.startsWith('/recaptcha/'))
+      || /^accounts\.google\./.test(top)) return;
+  }
 
   // ---------- свои ссылки до скриптов сайта ----------
   const { apply, construct, getOwnPropertyDescriptor: descOf, defineProperty: define } = Reflect;
   const NDate = Date;
   const NProxy = Proxy;
-  const doc = document;
-  const win = window;
+  const win = globalThis;
+  // В воркере документа нет.
+  const doc = win.document;
   const later = setTimeout.bind(win);
   const NError = Error;
   const wv = win.chrome && win.chrome.webview;
   const wvPost = wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
-  const NEvent = CustomEvent;
+  const NEvent = win.CustomEvent;
   const fire = EventTarget.prototype.dispatchEvent;
   const say = JSON.stringify;
   // Linux: сообщение забирает скрипт изолированного мира по секретному имени события.
@@ -41,13 +46,19 @@
   };
 
   // ---------- подменённое выглядит родным ----------
+  // Наша функция → родная, чей текст показать, или сам текст.
   const shown = new WeakMap();
   const natText = Function.prototype.toString;
   const disguise = (fn, native) => { shown.set(fn, native); return fn; };
   const seen = WeakMap.prototype.get;
   define(Function.prototype, 'toString', {
     ...descOf(Function.prototype, 'toString'),
-    value: disguise({ toString() { return apply(natText, apply(seen, shown, [this]) || this, []); } }.toString, natText),
+    value: disguise({
+      toString() {
+        const as = apply(seen, shown, [this]);
+        return typeof as === 'string' ? as : apply(natText, as || this, []);
+      },
+    }.toString, natText),
   });
   const named = (fn, native) => {
     define(fn, 'name', { value: native.name, configurable: true });
@@ -99,6 +110,7 @@
   const hostIn = (url) => { const m = /^https?:\/\/([^\s/:)?#]+)/.exec(url || ''); return m ? m[1].toLowerCase() : here.hostname || top; };
   const asked = new Set();
   const note = (kind, hid) => {
+    if (!doc) return;
     const key = hid ? kind : `${kind}!`;
     if (asked.has(key)) return;
     asked.add(key);
@@ -140,7 +152,7 @@
     h = Math.imul(h ^ (h >>> 13), 3266489909);
     return (h ^ (h >>> 16)) >>> 0;
   };
-  const seed = hash(own);
+  const seed = C.worker ? C.seed : hash(own);
   const pick = (list, salt) => list[hash(own + salt) % list.length];
 
   // ---------- запись действий ----------
@@ -158,8 +170,7 @@
   };
   const listen = EventTarget.prototype.addEventListener;
   // На документ, а не на окно: `load` элементов до окна не доходит.
-  apply(listen, doc, ['load', watchScript, true]);
-  apply(listen, doc, ['error', watchScript, true]);
+  if (doc) for (const type of ['load', 'error']) apply(listen, doc, [type, watchScript, true]);
 
   const GROUP = {
     mousemove: 1, pointermove: 1, touchmove: 1,
@@ -191,7 +202,7 @@
   // Свои скрипты сайта слушают то же ради меню и горячих клавиш, о них молчим.
   const heard = new Map();
   let looked = 0;
-  method(EventTarget.prototype, 'addEventListener', (native) => (self, a) => {
+  method(doc && EventTarget.prototype, 'addEventListener', (native) => (self, a) => {
     if (depth === 0) { depth = stack().length; return undefined; }
     const group = GROUP[a[0]];
     if (group && (self == null || self === win || self === doc || self === doc.documentElement || self === doc.body)
@@ -411,7 +422,7 @@
   }
 
   // ---------- языки ----------
-  const NAV = Navigator.prototype;
+  const NAV = proto('Navigator') || proto('WorkerNavigator');
   const langs = lang && Object.freeze(lang.includes('-') ? [lang, lang.split('-')[0]] : [lang]);
   getter(NAV, 'languages', (v) => { note('lang', !!lang); return langs || v; });
   if (lang) getter(NAV, 'language', () => lang);
@@ -446,21 +457,83 @@
   const tried = (family) => {
     if (fonts.size >= FONTS) return;
     fonts.add(family);
-    if (fonts.size === FONTS) note('fonts', false);
+    if (fonts.size === FONTS) note('fonts', C.fonts);
   };
-  // То же по размерам элементов. Размеры читают часто, поэтому смотрим первые чтения,
-  // а потом возвращаем родное свойство.
-  for (const n of ['offsetWidth', 'offsetHeight']) {
+  // Установлен ли редкий шрифт, узнают по ширине текста: `Редкий, monospace` против просто
+  // `monospace`. Такой текст меряем без редкого имени: обычные шрифты Windows, общие имена
+  // и веб-шрифты самой страницы остаются.
+  const COMMON = new Set(C.common);
+  const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|math|emoji|fangsong|system-ui|ui-[a-z-]+|-apple-system|blinkmacsystemfont|inherit|initial|unset|revert|revert-layer)$/;
+  const NAME = /"[^"]*"|'[^']*'|[^,]+/g;
+  const faces = doc && doc.fonts;
+  const web = new Set();
+  let webSize = -1;
+  const bare = (name) => name.trim().replace(/^(["'])(.*)\1$/, '$2').trim().toLowerCase();
+  const rare = (name) => {
+    if (GENERIC.test(name) || COMMON.has(name)) return false;
+    if (faces && faces.size !== webSize) {
+      webSize = faces.size;
+      web.clear();
+      faces.forEach((f) => web.add(bare(f.family)));
+    }
+    return !web.has(name);
+  };
+  // Список шрифтов без редких; `null` — редких нет.
+  const usual = (list) => {
+    const names = list.match(NAME) || [];
+    const kept = names.filter((n) => !rare(bare(n)));
+    return kept.length === names.length ? null : kept.join(',') || 'serif';
+  };
+  const SIZED = /^(.*?\d[\d.]*(?:px|pt|em|rem|%)\S*\s+)(.*)$/;
+  // Страница, которая следит за своими стилями, увидит и нашу замену: чтобы она не мерила
+  // без конца, замен на документ — не больше этого (перебор шрифтов меньше).
+  let swaps = C.fonts ? 6000 : 0;
+  const swapped = (self, read) => {
+    const style = self.style;
+    const f = style && style.fontFamily;
+    const plain = f && swaps > 0 ? usual(f) : null;
+    if (plain === null) return read();
+    swaps--;
+    const priority = style.getPropertyPriority('font-family');
+    style.setProperty('font-family', plain, priority);
+    try { return read(); } finally { style.setProperty('font-family', f, priority); }
+  };
+  // То же по размерам элементов. Размеры читают часто, поэтому, если шрифты не прячем,
+  // смотрим первые чтения, а потом возвращаем родное свойство.
+  for (const n of doc ? ['offsetWidth', 'offsetHeight'] : []) {
     const E = HTMLElement.prototype;
     const native = descOf(E, n);
     let left = 20000;
     let mine;
     getter(E, n, (v, self) => {
       if (left-- > 0 && fonts.size < FONTS) { const f = self.style.fontFamily; if (f) tried(f); }
-      else if (descOf(E, n).get === mine) define(E, n, native);
-      return v;
+      else if (!C.fonts && descOf(E, n).get === mine) define(E, n, native);
+      return C.fonts ? swapped(self, () => apply(native.get, self, [])) : v;
     });
     mine = descOf(E, n).get;
+  }
+  if (C.fonts) {
+    for (const n of ['getBoundingClientRect', 'getClientRects']) {
+      method(proto('Element'), n, (native) => (self, a) => swapped(self, () => apply(native, self, a)));
+    }
+    for (const n of ['clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight']) {
+      const E = proto('Element');
+      const native = E && descOf(E, n);
+      if (native) getter(E, n, (v, self) => swapped(self, () => apply(native.get, self, [])));
+    }
+    // «Есть ли такой шрифт» — прямым вопросом.
+    const without = (font) => {
+      const m = SIZED.exec(font);
+      return m ? m[1] + (m[2].match(NAME) || []).map((n) => (rare(bare(n)) ? '"-"' : n)).join(',') : font;
+    };
+    method(proto('FontFaceSet'), 'check', (native) => (self, a) => apply(native, self, a.length ? [without(String(a[0])), ...a.slice(1)] : a));
+    const Face = win.FontFace;
+    if (typeof Face === 'function') {
+      const local = (src) => src.replace(/local\(\s*("[^"]*"|'[^']*'|[^)]*)\s*\)/gi, (all, name) => (COMMON.has(bare(name)) ? all : 'local("-")'));
+      const F = new NProxy(Face, { construct: (t, a, target) => construct(t, typeof a[1] === 'string' ? [a[0], local(a[1]), ...a.slice(2)] : a, target === F ? t : target) });
+      define(Face.prototype, 'constructor', { ...descOf(Face.prototype, 'constructor'), value: F });
+      define(win, 'FontFace', { ...descOf(win, 'FontFace'), value: disguise(F, Face) });
+    }
   }
   const readData = new Map();
   for (const X of [C2D, O2D]) {
@@ -470,7 +543,12 @@
       method(X, n, (native) => (self, a) => { const r = apply(native, self, a); written.add(self.canvas); return r; });
     }
     method(X, 'measureText', (native) => (self, a) => {
-      const r = apply(native, self, a);
+      const font = C.fonts && self.font;
+      const m = font && SIZED.exec(font);
+      const plain = m ? usual(m[2]) : null;
+      if (plain !== null) self.font = m[1] + plain;
+      let r;
+      try { r = apply(native, self, a); } finally { if (plain !== null) self.font = font; }
       if (fonts.size < FONTS) {
         const f = self.font;
         if (f !== lastFont) {
@@ -492,11 +570,14 @@
     });
   }
   const natContext = HC && HC.getContext;
-  const natCreate = Document.prototype.createElement;
-  const natDraw = C2D && C2D.drawImage;
-  const natPut = C2D && C2D.putImageData;
+  const natCreate = doc && doc.createElement;
   const natWidth = HC && descOf(HC, 'width');
   const natHeight = HC && descOf(HC, 'height');
+  const NOff = win.OffscreenCanvas;
+  const offContext = OC && OC.getContext;
+  const natDraw = new Map();
+  const natPut = new Map();
+  for (const X of [C2D, O2D]) if (X) { natDraw.set(X, X.drawImage); natPut.set(X, X.putImageData); }
   // Копия холста с подменой; `null` — отдать сам холст (пуст или чужой — родной метод
   // ответит как обычно).
   const altered = (c) => {
@@ -504,15 +585,19 @@
       const w = c.width;
       const h = c.height;
       if (!w || !h) return null;
-      const copy = apply(natCreate, doc, ['canvas']);
-      apply(natWidth.set, copy, [w]);
-      apply(natHeight.set, copy, [h]);
-      const x = apply(natContext, copy, ['2d', { willReadFrequently: true }]);
-      apply(natDraw, x, [c, 0, 0]);
+      const off = !!NOff && c instanceof NOff;
+      const X = off ? O2D : C2D;
+      const copy = off ? new NOff(w, h) : apply(natCreate, doc, ['canvas']);
+      if (!off) {
+        apply(natWidth.set, copy, [w]);
+        apply(natHeight.set, copy, [h]);
+      }
+      const x = apply(off ? offContext : natContext, copy, ['2d', { willReadFrequently: true }]);
+      apply(natDraw.get(X), x, [c, 0, 0]);
       // Чужая картинка на холсте: здесь ошибка, и сайт получит её же от самого холста.
-      const d = apply(readData.get(C2D), x, [0, 0, w, h]);
+      const d = apply(readData.get(X), x, [0, 0, w, h]);
       if (blank) d.data.fill(0); else stir(d.data, w, 0, 0);
-      apply(natPut, x, [d, 0, 0]);
+      apply(natPut.get(X), x, [d, 0, 0]);
       return copy;
     } catch { return null; }
   };
@@ -530,13 +615,9 @@
   }
   if (OC && O2D) {
     method(OC, 'convertToBlob', (native) => (self, a) => {
-      if (!(self instanceof OffscreenCanvas)) return apply(native, self, a);
+      if (!(self instanceof NOff)) return apply(native, self, a);
       print(self);
-      const c = (noisy || blank) && altered(self);
-      if (!c) return apply(native, self, a);
-      const o = new OffscreenCanvas(self.width, self.height);
-      apply(O2D.drawImage, o.getContext('2d'), [c, 0, 0]);
-      return apply(native, o, a);
+      return apply(native, ((noisy || blank) && altered(self)) || self, a);
     });
   }
 
@@ -626,7 +707,8 @@
   // ---------- процессор, память, батарея, экран ----------
   const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : mine.cores;
   getter(NAV, 'hardwareConcurrency', (v) => { note('device', fixed); return fixed ? cores : v; });
-  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? (C.device === 'random' ? pick([4, 8], 'mem') : mine.memory) : v; });
+  const memory = C.device === 'random' ? pick([4, 8], 'mem') : mine.memory;
+  getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? memory : v; });
   method(NAV, 'getBattery', (native) => (self, a) => { note('battery', fixed); return apply(native, self, a); });
   if (fixed) {
     const B = proto('BatteryManager');
@@ -654,18 +736,133 @@
   // ---------- голоса, камеры, точная версия браузера ----------
   method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', C.voices); const r = apply(native, self, a); return C.voices ? [] : r; });
   method(proto('MediaDevices'), 'enumerateDevices', (native) => (self, a) => { note('media', false); return apply(native, self, a); });
-  method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => { note('browser', false); return apply(native, self, a); });
+
+  // ---------- мелкие приметы ----------
+  // Каждая сама по себе говорит мало, а вместе они отличают компьютер от других.
+  const hide = C.traits;
+  // Ответ-обещание с заменой.
+  const then = (r, change) => (hide && r && typeof r.then === 'function' ? r.then(change) : r);
+  const major = (v) => `${String(v).split('.')[0]}.0.0.0`;
+  method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => {
+    note('browser', hide);
+    return then(apply(native, self, a), (v) => {
+      const o = { ...v };
+      if (o.uaFullVersion) o.uaFullVersion = major(o.uaFullVersion);
+      if (o.fullVersionList) o.fullVersionList = o.fullVersionList.map((x) => ({ ...x, version: major(x.version) }));
+      // Windows 10 или 11 — оставляем: от этого зависит, что сайт предложит скачать.
+      if (o.platformVersion && o.platform === 'Windows') o.platformVersion = parseInt(o.platformVersion, 10) >= 13 ? '19.0.0' : '10.0.0';
+      return o;
+    });
+  });
+  const LINK = { effectiveType: '4g', rtt: 50, downlink: 10 };
+  for (const n of Object.keys(LINK)) getter(proto('NetworkInformation'), n, (v) => { note('net', hide); return hide ? LINK[n] : v; });
+  method(proto('Keyboard'), 'getLayoutMap', (native) => (self, a) => { note('keys', hide); return apply(native, self, a); });
+  const K = hide && proto('KeyboardLayoutMap');
+  if (K) {
+    // Раскладка США — как у большинства.
+    const us = new Map([...'abcdefghijklmnopqrstuvwxyz'].map((c) => [`Key${c.toUpperCase()}`, c]).concat([...'0123456789'].map((c) => [`Digit${c}`, c]),
+      [['Backquote', '`'], ['Minus', '-'], ['Equal', '='], ['BracketLeft', '['], ['BracketRight', ']'], ['Backslash', '\\'], ['IntlBackslash', '\\'], ['Semicolon', ';'], ['Quote', "'"], ['Comma', ','], ['Period', '.'], ['Slash', '/']]));
+    for (const n of ['get', 'has', 'entries', 'keys', 'values', 'forEach', Symbol.iterator]) method(K, n, (native) => (self, a) => { apply(native, self, n === 'forEach' ? [() => {}] : a); return us[n](...a); });
+    getter(K, 'size', () => us.size);
+  }
+  // Сколько места отдаст диск: Chrome и сам отвечает так всем, у кого его много.
+  const ROOM = 10 * 2 ** 30;
+  method(proto('StorageManager'), 'estimate', (native) => (self, a) => {
+    note('disk', hide);
+    return then(apply(native, self, a), (v) => ({ ...v, quota: (v.usage || 0) + ROOM }));
+  });
+  for (const n of ['webkitTemporaryStorage', 'webkitPersistentStorage']) {
+    let armed = false;
+    getter(NAV, n, (v) => {
+      if (armed || !v) return v;
+      armed = true;
+      const Q = Reflect.getPrototypeOf(v);
+      if (!shown.has(Q.queryUsageAndQuota)) {
+        method(Q, 'queryUsageAndQuota', (native) => (self, a) => {
+          note('disk', hide);
+          const answer = a[0];
+          return apply(native, self, hide && typeof answer === 'function' ? [(used) => answer(used, used + ROOM), ...a.slice(1)] : a);
+        });
+      }
+      return v;
+    });
+  }
+  method(NAV, 'getInstalledRelatedApps', (native) => (self, a) => { note('apps', hide); return then(apply(native, self, a), () => []); });
+  // Сколько страниц открыто в этой вкладке до неё; «есть куда вернуться» сайту по-прежнему видно.
+  if (hide) getter(proto('History'), 'length', (v) => (v > 2 ? 2 : v));
+
+  // ---------- просьба не продавать данные (Global Privacy Control) ----------
+  if (C.gpc) {
+    const native = descOf(NAV, 'globalPrivacyControl');
+    if (native) getter(NAV, 'globalPrivacyControl', () => true);
+    else {
+      const like = descOf(NAV, 'language');
+      const get = named({ g() { apply(like.get, this, []); return true; } }.g, like.get);
+      define(get, 'name', { value: 'get globalPrivacyControl', configurable: true });
+      disguise(get, apply(Function.prototype.toString, like.get, []).replace(/\blanguage\b/, 'globalPrivacyControl'));
+      define(NAV, 'globalPrivacyControl', { get, set: undefined, enumerable: true, configurable: true });
+    }
+  }
+
+  // ---------- воркеры ----------
+  // Скрипты документа в воркеры не попадают, и там всё было бы настоящим. Воркеру из
+  // `blob:` (так их заводят скрипты отпечатков) подкладываем вперёд эту же функцию с уже
+  // готовыми ответами: ни зерна, ни списков настроек он не узнает. Остальные воркеры
+  // грузятся по адресу, их не трогаем.
+  const NWorker = win.Worker;
+  if ((zone || lang || noisy || blank || fixed) && typeof NWorker === 'function') {
+    const blobs = new Map();
+    const { createObjectURL, revokeObjectURL } = URL;
+    const NURL = URL;
+    const NBlob = Blob;
+    method(URL, 'createObjectURL', (native) => (self, a) => { const url = apply(native, self, a); if (a[0] instanceof NBlob) blobs.set(url, a[0]); return url; });
+    method(URL, 'revokeObjectURL', (native) => (self, a) => { blobs.delete(String(a[0])); return apply(native, self, a); });
+    let first;
+    const F = new NProxy(NWorker, {
+      construct: (t, a, target) => {
+        const to = target === F ? t : target;
+        // Адрес от Trusted Types заменить нечем: такой воркер запускаем как есть.
+        const blob = typeof a[0] === 'string' || a[0] instanceof NURL ? blobs.get(String(a[0])) : null;
+        if (!blob) return construct(t, a, to);
+        first = first || `((B, C) => B(B, C))(${apply(natText, B, [])}, ${say({
+          worker: true, seed, tz: zone, zones: [], lang, canvas: C.canvas, audio: 'default', device: fixed ? 'custom' : 'default',
+          machine: { gpu: 0, cores, memory, screen: size.join('x') }, gpus: [gpu], sites: [], skip: [], recorders: [], common: C.common,
+          fonts: C.fonts, traits: hide, gpc: C.gpc,
+        })});`;
+        const url = apply(createObjectURL, NURL, [new NBlob([first, blob], { type: blob.type })]);
+        later(() => apply(revokeObjectURL, NURL, [url]), 30000);
+        return construct(t, [url, ...a.slice(1)], to);
+      },
+    });
+    define(NWorker.prototype, 'constructor', { ...descOf(NWorker.prototype, 'constructor'), value: F });
+    define(win, 'Worker', { ...descOf(win, 'Worker'), value: disguise(F, NWorker) });
+  }
 
   // ---------- WebRTC ----------
   if (C.rtc) {
     for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceTransport']) { try { delete win[k]; } catch { /* нет — и не надо */ } }
   } else {
-    const R = win.RTCPeerConnection;
+    const R = doc && win.RTCPeerConnection;
     if (typeof R === 'function') {
-      const F = new NProxy(R, { construct: (t, a, target) => { note('rtc', false); return construct(t, a, target === F ? t : target); } });
+      // Прокси включён, а WebRTC шлёт UDP мимо него: так сайт узнаёт настоящий адрес. Оставляем
+      // только серверы-посредники самого сайта и только по TCP — он идёт через прокси.
+      const tcp = (url) => {
+        const m = /^(turns?):([^?]+)/i.exec(String(url));
+        return m ? `${m[1]}:${m[2]}?transport=tcp` : '';
+      };
+      const covert = (config) => {
+        const c = { ...config, iceTransportPolicy: 'relay' };
+        c.iceServers = [...(c.iceServers || [])].map((s) => {
+          const { url, ...rest } = s;
+          return { ...rest, urls: [].concat(s.urls || url || []).map(tcp).filter(Boolean) };
+        }).filter((s) => s.urls.length);
+        return c;
+      };
+      const F = new NProxy(R, { construct: (t, a, target) => { note('rtc', C.ip); return construct(t, C.ip ? [covert(a[0]), ...a.slice(1)] : a, target === F ? t : target); } });
+      if (C.ip) method(R.prototype, 'setConfiguration', (native) => (self, a) => apply(native, self, [covert(a[0])]));
       define(R.prototype, 'constructor', { ...descOf(R.prototype, 'constructor'), value: F });
       disguise(F, R);
       for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection']) if (win[k] === R) define(win, k, { ...descOf(win, k), value: F });
     }
   }
-})(__CONFIG__);
+}, __CONFIG__);

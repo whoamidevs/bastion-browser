@@ -189,6 +189,22 @@ pub struct Settings {
     /// Какие из них всё же загружать (имена из `shield::RECORDERS`).
     #[serde(deserialize_with = "identity::lenient")]
     pub shield_allowed: Vec<String>,
+    /// Не загружать счётчики и сбор статистики (EasyPrivacy, RU AdList: Counters).
+    pub shield_counters: bool,
+    /// Не отправлять отчёты сайтов самим себе (assets/adblock/telemetry.txt).
+    pub shield_telemetry: bool,
+    /// Не отправлять никакие отчёты, ответа на которые страница не ждёт.
+    pub shield_beacons: bool,
+    /// Просить сайты не продавать данные: сигнал Global Privacy Control.
+    pub shield_gpc: bool,
+    /// Не принимать cookie чужих сайтов (Windows — после перезапуска).
+    pub shield_cookies: bool,
+    /// Скрывать мелкие приметы: тип сети, раскладку, место на диске, точную версию браузера.
+    pub shield_traits: bool,
+    /// Скрывать шрифты, которых нет у большинства.
+    pub shield_fonts: bool,
+    /// Вести счёт, какие компании следили на сайтах (только на этом компьютере).
+    pub shield_stats: bool,
     /// Не давать незнакомым программам записывать страницу.
     pub shield_replay: bool,
     /// Какие признаки слежки не показывать (виды из `shield::KINDS`).
@@ -219,6 +235,8 @@ pub struct Settings {
     pub shield_language: String,
     /// Убрать у страниц WebRTC.
     pub shield_webrtc: bool,
+    /// Пока вкладки идут через прокси, звонки на сайтах не выдают настоящий адрес.
+    pub shield_ip: bool,
     /// Не говорить сайту, что человек ушёл на другую вкладку.
     pub shield_stay: bool,
     /// Не давать чужим скриптам слушать мышь и клавиатуру всей страницы.
@@ -294,6 +312,14 @@ impl Default for Settings {
             shield: true,
             shield_recorders: true,
             shield_allowed: Vec::new(),
+            shield_counters: true,
+            shield_telemetry: true,
+            shield_beacons: false,
+            shield_gpc: true,
+            shield_cookies: true,
+            shield_traits: true,
+            shield_fonts: false,
+            shield_stats: true,
             shield_replay: false,
             shield_ignore: Vec::new(),
             shield_dot: true,
@@ -308,6 +334,7 @@ impl Default for Settings {
             shield_voices: false,
             shield_language: String::new(),
             shield_webrtc: false,
+            shield_ip: true,
             shield_stay: false,
             shield_deaf: false,
             shield_sites: Vec::new(),
@@ -479,6 +506,30 @@ impl Settings {
         if let Some(names) = incoming.shield_allowed {
             self.shield_allowed = names;
         }
+        if let Some(on) = incoming.shield_counters {
+            self.shield_counters = on;
+        }
+        if let Some(on) = incoming.shield_telemetry {
+            self.shield_telemetry = on;
+        }
+        if let Some(on) = incoming.shield_beacons {
+            self.shield_beacons = on;
+        }
+        if let Some(on) = incoming.shield_gpc {
+            self.shield_gpc = on;
+        }
+        if let Some(on) = incoming.shield_cookies {
+            self.shield_cookies = on;
+        }
+        if let Some(on) = incoming.shield_traits {
+            self.shield_traits = on;
+        }
+        if let Some(on) = incoming.shield_fonts {
+            self.shield_fonts = on;
+        }
+        if let Some(on) = incoming.shield_stats {
+            self.shield_stats = on;
+        }
         if let Some(on) = incoming.shield_replay {
             self.shield_replay = on;
         }
@@ -521,6 +572,9 @@ impl Settings {
         if let Some(on) = incoming.shield_webrtc {
             self.shield_webrtc = on;
         }
+        if let Some(on) = incoming.shield_ip {
+            self.shield_ip = on;
+        }
         if let Some(on) = incoming.shield_stay {
             self.shield_stay = on;
         }
@@ -557,12 +611,22 @@ impl Settings {
             } else {
                 0
             },
+            counters: self.shield && self.shield_counters,
+            telemetry: self.shield && self.shield_telemetry,
+            beacons: self.shield && self.shield_beacons,
+            stats: self.shield && self.shield_stats,
             sites: self.adblock_sites.clone(),
         }
     }
 
-    /// Подмена User-Agent и Referer для вкладок и защита от слежки.
-    pub fn identity(&self) -> identity::Prefs {
+    /// Не принимать cookie чужих сайтов.
+    pub fn refuses_foreign_cookies(&self) -> bool {
+        self.shield && self.shield_cookies
+    }
+
+    /// Подмена User-Agent и Referer для вкладок и защита от слежки. `proxied` — вкладки
+    /// сейчас идут через прокси или WARP.
+    pub fn identity(&self, proxied: bool) -> identity::Prefs {
         identity::Prefs {
             agent: self.user_agent,
             agent_custom: self.user_agent_custom.clone(),
@@ -577,10 +641,14 @@ impl Settings {
                 machine: self.shield_machine(),
                 language: self.shield_language.clone(),
                 no_webrtc: self.shield_webrtc,
+                hide_ip: self.shield_ip && proxied,
                 stay: self.shield_stay,
                 deaf: self.shield_deaf,
                 no_replay: self.shield_replay,
                 no_voices: self.shield_voices,
+                gpc: self.shield_gpc,
+                traits: self.shield_traits,
+                fonts: self.shield_fonts,
                 sites: self.shield_sites.clone(),
             },
         }

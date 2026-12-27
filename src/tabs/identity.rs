@@ -101,7 +101,13 @@ impl Prefs {
         cfg!(any(windows, target_os = "linux"))
             && (self.agent != Agent::Default
                 || self.referer != Referer::Default
-                || (cfg!(windows) && self.language()))
+                || (cfg!(windows) && (self.language() || self.asks())))
+    }
+
+    /// Запросы со страниц — с просьбой не продавать данные (`Sec-GPC`) или без точной
+    /// версии браузера.
+    fn asks(&self) -> bool {
+        self.shield.enabled && (self.shield.gpc || self.shield.traits)
     }
 
     /// Сайтам называем другой язык (на Windows — и заголовком `Accept-Language`).
@@ -135,10 +141,14 @@ static PREFS: RwLock<Prefs> = RwLock::new(Prefs {
         machine: super::shield::Machine::new(),
         language: String::new(),
         no_webrtc: false,
+        hide_ip: false,
         stay: false,
         deaf: false,
         no_replay: false,
         no_voices: false,
+        gpc: false,
+        traits: false,
+        fonts: false,
         sites: Vec::new(),
     },
 });
@@ -367,6 +377,49 @@ fn agent_for(prefs: &Prefs, url: &str, engine: Option<&str>, day: u64) -> Option
     agent_string(agent, &prefs.agent_custom, engine, day)
 }
 
+/// Точные версии в подсказках Client Hints — без хвоста, как отвечает и
+/// `navigator.userAgentData` (`shield.js`): `"Chromium";v="158.0.3650.96"` →
+/// `"Chromium";v="158.0.0.0"`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn coarse_versions(hint: &str) -> String {
+    let mut out = String::with_capacity(hint.len());
+    let mut rest = hint;
+    while let Some(at) = rest.find(|c: char| c.is_ascii_digit()) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(rest.len());
+        let version = &rest[..end];
+        match version.split_once('.') {
+            Some((major, _)) => {
+                out.push_str(major);
+                out.push_str(".0.0.0");
+            }
+            None => out.push_str(version),
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Версия Windows в подсказке — только десятая или одиннадцатая.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn coarse_windows(hint: &str) -> &'static str {
+    let major: u32 = hint
+        .trim_matches('"')
+        .split('.')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    if major >= 13 {
+        "\"19.0.0\""
+    } else {
+        "\"10.0.0\""
+    }
+}
+
 /// Что сделать с заголовком Referer запроса.
 #[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -403,6 +456,15 @@ fn referer_mode(prefs: &Prefs) -> (u32, String) {
         Referer::Site => (2, String::new()),
         Referer::Custom => (3, prefs.referer_custom.clone()),
     }
+}
+
+/// Просьба не продавать данные для того же расширения: слать ли и каким сайтам — нет.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn gpc_mode(prefs: &Prefs) -> (bool, Vec<String>) {
+    (
+        prefs.shield.enabled && prefs.shield.gpc,
+        prefs.shield.sites.clone(),
+    )
 }
 
 /// `navigator.platform` и `navigator.vendor`, как у браузера из пресета.
@@ -504,12 +566,13 @@ mod platform {
         Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-            ICoreWebView2, ICoreWebView2NavigationStartingEventArgs, ICoreWebView2Settings2,
+            ICoreWebView2, ICoreWebView2HttpRequestHeaders,
+            ICoreWebView2NavigationStartingEventArgs, ICoreWebView2Settings2,
             ICoreWebView2WebResourceRequestedEventArgs,
         },
         NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr,
     };
-    use windows_core::{HSTRING, Interface, PCWSTR, PWSTR, w};
+    use windows_core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
     use wry::{WebView, WebViewExtWindows};
 
     use super::{Agent, Prefs, Referer, Rewrite};
@@ -744,6 +807,35 @@ mod platform {
         builder
     }
 
+    /// Подсказки, которые сайт попросил через `Accept-CH`, — без точных версий: те же,
+    /// что `navigator.userAgentData` отдаёт скриптам (`shield.js`).
+    fn coarse_hints(headers: &ICoreWebView2HttpRequestHeaders) {
+        let windows: fn(&str) -> String = |hint| super::coarse_windows(hint).to_owned();
+        for (name, coarse) in [
+            (
+                w!("Sec-CH-UA-Full-Version"),
+                super::coarse_versions as fn(&str) -> String,
+            ),
+            (w!("Sec-CH-UA-Full-Version-List"), super::coarse_versions),
+            (w!("Sec-CH-UA-Platform-Version"), windows),
+        ] {
+            let mut has = BOOL::default();
+            let mut raw = PWSTR::null();
+            // SAFETY: заголовки живого запроса, указатели на локальные переменные.
+            let value = unsafe {
+                if headers.Contains(name, &mut has).is_err()
+                    || !has.as_bool()
+                    || headers.GetHeader(name, &mut raw).is_err()
+                {
+                    continue;
+                }
+                coarse(&take_pwstr(raw))
+            };
+            // SAFETY: как выше.
+            let _ = unsafe { headers.SetHeader(name, &HSTRING::from(value)) };
+        }
+    }
+
     fn on_request(
         core: Option<&ICoreWebView2>,
         args: &ICoreWebView2WebResourceRequestedEventArgs,
@@ -752,7 +844,7 @@ mod platform {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let agent = prefs.agent != Agent::Default;
-        if !agent && prefs.referer == Referer::Default && !prefs.language() {
+        if !agent && prefs.referer == Referer::Default && !prefs.language() && !prefs.asks() {
             return Ok(());
         }
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -764,7 +856,7 @@ mod platform {
                 let _ = unsafe { headers.RemoveHeader(name) };
             }
         }
-        if prefs.language() {
+        if prefs.language() || prefs.asks() {
             let page = core.map_or_else(String::new, |core| {
                 let mut raw = PWSTR::null();
                 // SAFETY: core — отправитель события, указатель на локальную переменную.
@@ -777,6 +869,15 @@ mod platform {
                 let value = HSTRING::from(super::super::shield::accept_language(lang));
                 // SAFETY: как выше; значение проверено `valid_language`.
                 unsafe { headers.SetHeader(w!("Accept-Language"), &value)? };
+            }
+            if prefs.shield.covers(&page) {
+                if prefs.shield.gpc {
+                    // SAFETY: как выше.
+                    unsafe { headers.SetHeader(w!("Sec-GPC"), w!("1"))? };
+                }
+                if prefs.shield.traits && !agent {
+                    coarse_hints(&headers);
+                }
             }
         }
         let switched = core.and_then(|core| SWITCHED.with(|s| s.borrow().get(&key(core)).cloned()));
@@ -885,19 +986,21 @@ mod platform {
     fn init_data() -> glib::Variant {
         let (mode, custom) = super::referer_mode(&super::prefs());
         let tabs: Vec<u64> = TABS.with(|t| t.borrow().keys().copied().collect());
-        (mode, custom, tabs).to_variant()
+        let (gpc, sites) = super::gpc_mode(&super::prefs());
+        (mode, custom, tabs, gpc, sites).to_variant()
     }
 
     fn send(context: &WebContext, name: &str, params: &glib::Variant) {
         context.send_message_to_all_extensions(&UserMessage::new(name, Some(params)));
     }
 
-    fn send_referer(context: &WebContext, prefs: &Prefs) {
+    fn send_choice(context: &WebContext, prefs: &Prefs) {
         send(
             context,
             "bastion-referer",
             &super::referer_mode(prefs).to_variant(),
         );
+        send(context, "bastion-gpc", &super::gpc_mode(prefs).to_variant());
     }
 
     /// Язык для сайтов: заголовок `Accept-Language` WebKit составляет сам из языков
@@ -920,7 +1023,7 @@ mod platform {
         CONTEXTS.with(|c| {
             c.borrow_mut().retain(|weak| match weak.upgrade() {
                 Some(context) => {
-                    send_referer(&context, prefs);
+                    send_choice(&context, prefs);
                     set_languages(&context, prefs);
                     true
                 }
@@ -964,7 +1067,7 @@ mod platform {
             });
             // А этот запустился раньше — ему сообщением.
             let prefs = super::prefs();
-            send_referer(&context, &prefs);
+            send_choice(&context, &prefs);
             if prefs.language() {
                 set_languages(&context, &prefs);
             }
@@ -1060,6 +1163,32 @@ mod tests {
 
     fn ua(agent: Agent, engine: Option<&str>) -> Option<String> {
         agent_string(agent, "", engine, DAY)
+    }
+
+    #[test]
+    fn hints_without_exact_versions() {
+        assert_eq!(
+            coarse_versions(
+                r#""Chromium";v="142.0.7444.61", "Not A;Brand";v="99.1.2.3", "X";v="7""#
+            ),
+            r#""Chromium";v="142.0.0.0", "Not A;Brand";v="99.0.0.0", "X";v="7""#
+        );
+        assert_eq!(coarse_versions(""), "");
+        // Windows 11 — от 13, десятая — меньше; пустое и чужое — десятая.
+        assert_eq!(coarse_windows("\"15.0.0\""), "\"19.0.0\"");
+        assert_eq!(coarse_windows("\"10.0.0\""), "\"10.0.0\"");
+        assert_eq!(coarse_windows(""), "\"10.0.0\"");
+    }
+
+    #[test]
+    fn asks_not_to_sell_data_only_when_guarded() {
+        let mut prefs = Prefs::default();
+        prefs.shield.enabled = true;
+        prefs.shield.gpc = true;
+        prefs.shield.sites = vec!["bank.example".into()];
+        assert_eq!(gpc_mode(&prefs), (true, vec!["bank.example".to_owned()]));
+        prefs.shield.enabled = false;
+        assert!(!gpc_mode(&prefs).0);
     }
 
     #[test]

@@ -64,7 +64,7 @@ pub fn fingerprint(format: &str, dir: &Path, extra: Extra) -> String {
     sha.update(format);
     sha.update(env!("CARGO_PKG_VERSION"));
     sha.update(env!("BASTION_ADBLOCK_LISTS"));
-    for source in lists::sources(extra.cookies) {
+    for source in lists::sources(extra) {
         let (len, written) = fs::metadata(lists::path_of(dir, source))
             .map(|m| {
                 let written = m
@@ -79,8 +79,6 @@ pub fn fingerprint(format: &str, dir: &Path, extra: Extra) -> String {
         sha.update(len.to_le_bytes());
         sha.update(written.to_le_bytes());
     }
-    if extra.recorders != 0 {
-        sha.update(crate::tabs::shield::recorder_rules(extra.recorders));
-    }
+    sha.update(extra.rules());
     format!("{:x}", sha.finalize())
 }

@@ -60,7 +60,7 @@ function Serve($dir, $port, $log) {
 }
 # Процесс и все его потомки.
 function Family($root) {
-  $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name
+  $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine
   $ids = [System.Collections.Generic.HashSet[uint32]]::new()
   [void]$ids.Add([uint32]$root)
   do {
