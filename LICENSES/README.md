@@ -7,6 +7,8 @@
 | Список фильтров [EasyList](https://easylist.to/) | `assets/adblock/easylist.txt` | [GPLv3 или CC BY-SA 3.0](https://easylist.to/pages/licence.html) |
 | Список фильтров [RuAdList](https://forums.lanik.us/viewforum.php?f=102) | `assets/adblock/ruadlist.txt` | CC BY 3.0 |
 | Список окошек cookie [EasyList Cookie](https://github.com/easylist/easylist/tree/master/easylist_cookie) | `assets/adblock/cookies.txt` | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) по заголовку списка; правила в репозитории EasyList — [GPLv3 или CC BY-SA 3.0](https://easylist.to/pages/licence.html) |
+| Список счётчиков [EasyPrivacy](https://easylist.to/) | `assets/adblock/easyprivacy.txt` | [GPLv3 или CC BY-SA 3.0](https://easylist.to/pages/licence.html) |
+| Список счётчиков [RU AdList: Counters](https://forums.lanik.us/viewforum.php?f=102) | `assets/adblock/counters.txt` | CC BY 3.0 |
 | Движок фильтров [adblock](https://github.com/brave/adblock-rust) от Brave | зависимость Cargo | MPL-2.0 |
 | [ByeDPI](https://github.com/hufrea/byedpi) | скачивается при включении WARP | MIT, [текст](byedpi.txt) |
 | [usque](https://github.com/Diniboy1123/usque) | скачивается при включении WARP | MIT |
