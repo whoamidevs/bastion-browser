@@ -128,11 +128,13 @@ function createShield(ax) {
         <div class="srow col" data-sh data-kw="уровень защиты слежка подменять максимум замечать"><span class="sl"><b>Уровень</b><small id="shLevel"></small></span>${chips(LEVELS, 'data-sh-level', 'Уровень защиты')}</div>
       </div>
       <h4 data-sh>Что не пускать</h4>
-      <div data-sh><div class="card" id="shAds" hidden><div class="srow"><span class="sl"><b>Блокировка рекламы выключена</b><small>Счётчики, телеметрия и программы записи не загружаются только вместе с ней</small></span><span class="sc"><button class="btn" data-sh-act="ads">Включить</button></span></div></div></div>
-      <div class="card" data-sh>
+      <div data-sh><div class="card" data-sh-noads><div class="srow" data-sh-noads><span class="sl"><b>Блокировка рекламы выключена</b><small>Счётчики, телеметрия и программы записи не загружаются только вместе с ней</small></span><span class="sc"><button class="btn" data-sh-act="ads">Включить</button></span></div></div>
+      <div class="card" data-sh-ads>
         ${row('Счётчики и сбор статистики', 'Google Analytics, Яндекс Метрика, пиксели Facebook, TikTok, VK и тысячи других: по ним собирают, что вы открываете на разных сайтах', tg('shield_counters'), 'data-sh-ads data-kw="счётчик аналитика метрика google analytics пиксель facebook tiktok статистика трекер easyprivacy"')}
         ${row('Телеметрия сайтов', 'Отчёты, которые сайты шлют сами себе: что нажали, сколько смотрели, как быстро открылось. Список собран обходом 1200 популярных сайтов мира', tg('shield_telemetry'), 'data-sh-ads data-kw="телеметрия отчёты логи события rum sentry datadog clickstream"')}
         ${row('Никаких отчётов вдогонку', 'Не уходит ничего, на что страница не ждёт ответа, даже незнакомое. Изредка сайт не запомнит, где вы остановились', tg('shield_beacons'), 'data-sh-ads data-kw="beacon ping отчёт вдогонку уход со страницы"')}
+      </div></div>
+      <div class="card" data-sh>
         ${row('Чужие cookie', '<span id="shCkNote"></span>', tg('shield_cookies'), 'data-kw="cookie куки сторонние чужие third-party рекламные сети межсайтовая слежка"')}
         ${row('Просить не продавать данные', 'Каждый сайт получает сигнал Global Privacy Control. В Калифорнии и ещё нескольких штатах США сайты обязаны его соблюдать, в других местах это просьба', tg('shield_gpc'), 'data-kw="gpc global privacy control не продавать данные do not track dnt"')}
       </div>
@@ -245,7 +247,7 @@ function createShield(ax) {
       if (el.value !== v) el.value = v;
     });
     // Счётчики и телеметрию не пускает блокировщик рекламы: без него эти строки ни при чём.
-    $('#shAds', sheet).hidden = B.adblock !== false;
+    sheet.querySelectorAll('[data-sh-noads]').forEach((el) => { el.hidden = B.adblock !== false; });
     sheet.querySelectorAll('[data-sh-ads]').forEach((el) => { el.hidden = B.adblock === false; });
     $('#shCkNote', sheet).textContent = `Рекламные сети, встроенные в сайты, не хранят в браузере метку, по которой узнают вас на других. ${ax.windows() ? 'Если на сайте перестал работать вход через другой сайт, добавьте его в исключения ниже. Подействует после перезапуска Bastion' : 'Если где-то перестал работать вход через другой сайт, выключите'}`;
     if (B.shield_stats !== false || W?.items.length) askWatchers();

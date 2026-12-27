@@ -26,16 +26,11 @@ jobs:
             [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
             public static double Cycles(int id) { IntPtr h = OpenProcess(0x1000, false, id); ulong c = 0; QueryProcessCycleTime(h, out c); CloseHandle(h); return c / 1e6; } }'
           $exe = (Resolve-Path exe\bastion.exe).Path
-          $variants = [ordered]@{
-            default = @{}
-            off = @{ shield = $false }
-            noreports = @{ shield_telemetry = $false }
-            nocookies = @{ shield_cookies = $false }
-            both = @{ shield_telemetry = $false; shield_cookies = $false }
-            noads = @{ adblock = $false }
-          }
+          $base = 'msPdfOOUI,msSmartScreenProtection,AudioServiceOutOfProcess'
+          $variants = [ordered]@{ plain = ''; nel = ',NetworkErrorLogging'; reporting = ',Reporting'; both = ',Reporting,NetworkErrorLogging' }
           foreach ($name in $variants.Keys) {
-            Json "$env:RUNNER_TEMP\$name\settings.json" (@{ onboarded = $true; check_updates = $false; adblock_updates = $false; discord = $false } + $variants[$name])
+            Json "$env:RUNNER_TEMP\$name\settings.json" @{ onboarded = $true; check_updates = $false; adblock_updates = $false; discord = $false; shield_telemetry = $false }
+            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--disable-features=$base$($variants[$name])"
             $env:BASTION_PROFILE = "$env:RUNNER_TEMP\$name"
             $app = Start-Process $exe -PassThru
             Start-Sleep 14
@@ -48,7 +43,7 @@ jobs:
               if ($p.CommandLine -match '--utility-sub-type=(\S+)') { $type += " $($Matches[1])" }
               Write-Host ("{0,-60} {1,8:N0}" -f $type, ([V]::Cycles($p.ProcessId) - $was[$p.ProcessId]))
             }
-            if ($name -eq 'default') { Write-Host ($all | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.Name -ne 'bastion.exe' }).CommandLine }
+            if ($true) { Write-Host ($all | Where-Object { $_.CommandLine -notmatch '--type=' -and $_.Name -ne 'bastion.exe' }).CommandLine }
             Get-Content "$env:RUNNER_TEMP\$name\bastion.log" -ErrorAction SilentlyContinue | Select-Object -Last 12
             Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
             Start-Sleep 2
