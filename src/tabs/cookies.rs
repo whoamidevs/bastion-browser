@@ -1,4 +1,4 @@
-//! Cookie одного сайта: текст для буфера обмена и обратно, чтение и запись в профиль.
+//! Cookie одного сайта: текст для буфера обмена и обратно, чтение, запись в профиль и удаление.
 //!
 //! Текст — JSON, который понимают и расширения вроде Cookie-Editor, так что cookie
 //! переносятся и между Bastion и другим браузером. Вставлять можно ещё и строку
@@ -408,6 +408,32 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
+#[cfg(windows)]
+pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    use windows_core::HSTRING;
+
+    let manager = manager(webview)?;
+    for c in cookies {
+        // SAFETY: объекты живые, строки живут до конца вызовов.
+        let removed = unsafe {
+            manager
+                .CreateCookie(
+                    &HSTRING::from(&c.name),
+                    &HSTRING::from(&c.value),
+                    &HSTRING::from(&c.domain),
+                    &HSTRING::from(&c.path),
+                )
+                .and_then(|cookie| manager.DeleteCookie(&cookie))
+        };
+        // Одна неудача не мешает остальным; остаток покажет `stored`.
+        if let Err(err) = removed {
+            eprintln!("cookie не удалена движком: {}", err.code());
+        }
+    }
+    Ok(())
+}
+
 /// Менеджер cookie того окружения WebKitGTK, где живёт webview.
 #[cfg(target_os = "linux")]
 pub(super) fn manager(webview: &WebView) -> anyhow::Result<webkit2gtk::CookieManager> {
@@ -533,6 +559,18 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
+#[cfg(target_os = "linux")]
+pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    use webkit2gtk::CookieManagerExt;
+    let manager = manager(webview)?;
+    for c in cookies {
+        let mut cookie = soup::Cookie::new(&c.name, &c.value, &c.domain, &c.path, -1);
+        manager.delete_cookie(&mut cookie, None::<&gtk::gio::Cancellable>, |_| {});
+    }
+    Ok(())
+}
+
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn read(
     _webview: &WebView,
@@ -544,6 +582,11 @@ pub fn read(
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn write(_webview: &WebView, _cookies: &[Cookie]) -> anyhow::Result<()> {
     anyhow::bail!("на этой системе cookie пока не записываются")
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn remove(_webview: &WebView, _cookies: &[Cookie]) -> anyhow::Result<()> {
+    anyhow::bail!("на этой системе cookie пока не удаляются")
 }
 
 #[cfg(test)]

@@ -29,6 +29,19 @@ const APP_NAMES = {
   'ms-settings': 'Параметры Windows', obsidian: 'Obsidian', notion: 'Notion', figma: 'Figma',
 };
 
+// «Удалить cookie» в окошках замка и щита. Первый щелчок спрашивает, второй удаляет:
+// сайт выбирает и страницу обновляет Rust (src/app/cookies.rs).
+const cookieBtnHtml = () => `<button class="btn ck-del" data-ck-del>${icon('trash')}<span>Удалить cookie сайта</span></button>`;
+function cookieBtnClick(b, send, done) {
+  if (!b.classList.contains('sure')) {
+    b.classList.add('sure');
+    b.querySelector('span').textContent = 'Точно удалить? Вы выйдете с сайта';
+    return;
+  }
+  send({ cmd: 'cookies_delete' });
+  done();
+}
+
 function createPermissions(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -174,6 +187,7 @@ function createPermissions(ax) {
       <div class="trp-list pm-clist">${rows || '<div class="pm-none">Сайт пока ни о чём не просил</div>'}</div>
       ${links.length ? `<div class="pm-h">Открывать приложения без вопроса</div><div class="trp-list pm-clist">${linkRows}</div>` : ''}
       ${cardChanged ? `<div class="pm-reload"><span>Изменения вступят в силу после обновления страницы</span><button class="btn primary" data-pm-act="reload">Обновить</button></div>` : ''}
+      ${cookieBtnHtml()}
       <div class="pm-foot"><button class="lnk" data-pm-act="all">${icon('shield')}Все сайты</button>
         ${decided.length ? '<button class="lnk" data-pm-act="forget">Сбросить разрешения</button>' : ''}</div>`;
     // Высота могла измениться (подсказка «Обновить»): над панелью снизу окошко растёт вверх.
@@ -214,6 +228,7 @@ function createPermissions(ax) {
   card.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if ('ckDel' in b.dataset) { cookieBtnClick(b, ax.send, closeCard); return; }
     if (b.dataset.pmLink) { ax.send({ cmd: 'forget_app_link', site: b.dataset.pmLink, scheme: b.dataset.pmScheme }); return; }
     switch (b.dataset.pmAct) {
       case 'reload': closeCard(); ax.send({ cmd: 'reload' }); break;

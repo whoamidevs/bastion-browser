@@ -93,6 +93,7 @@ function createAdblock(ax) {
       <p class="ab-who" id="abcWho" hidden></p>
       <label class="trp-row ab-row" id="abcRow"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
       <div class="sh-box" id="abcWatch"></div>
+      ${cookieBtnHtml()}
       <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Реклама</button><button class="lnk" data-ab-act="shield">${icon('eyeOff')}Слежка</button></div>`;
   }
 
@@ -195,6 +196,8 @@ function createAdblock(ax) {
     closeCard();
   });
   card.addEventListener('click', (e) => {
+    const del = e.target.closest('button[data-ck-del]');
+    if (del) { cookieBtnClick(del, ax.send, closeCard); return; }
     const b = e.target.closest('button[data-ab-act]');
     if (b && b.dataset.abAct === 'settings') { closeCard(); ax.openSettings('security'); }
     if (b && b.dataset.abAct === 'shield') { closeCard(); ax.openSettings('shield'); }

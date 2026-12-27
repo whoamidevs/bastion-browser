@@ -540,6 +540,11 @@ pub enum UiCmd {
     CookiesPaste {
         site: String,
     },
+    /// Удалить cookie сайта; без `site` — сайта активной вкладки, и она обновится.
+    CookiesDelete {
+        #[serde(default)]
+        site: Option<String>,
+    },
     #[cfg(windows)]
     ExtensionsList,
     #[cfg(windows)]
@@ -1406,7 +1411,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(container, 32, "password_id")?;
             short(entry, 32, "password_id")?;
         }
-        UiCmd::CookiesCopy { site } | UiCmd::CookiesPaste { site } => short(site, 2048, "site")?,
+        UiCmd::CookiesCopy { site }
+        | UiCmd::CookiesPaste { site }
+        | UiCmd::CookiesDelete { site: Some(site) } => short(site, 2048, "site")?,
         UiCmd::PasswordCopy { text } => short(text, 4096, "password")?,
         UiCmd::TranslatePrefs { prefs } if !prefs.is_valid() => {
             return Err(IpcError::Invalid("translate"));
@@ -1748,7 +1755,7 @@ pub enum ToUi<'a> {
     Toast {
         text: &'a str,
     },
-    /// Чем кончилось копирование или вставка cookie (без самих cookie).
+    /// Чем кончилось копирование, вставка или удаление cookie (без самих cookie).
     CookiesDone {
         text: &'a str,
     },

@@ -1,9 +1,12 @@
-//! «Настройки → Данные → Cookie сайта»: скопировать вход на сайт и вставить его.
+//! «Настройки → Данные → Cookie сайта»: скопировать вход на сайт, вставить его или
+//! удалить. Удаляет и кнопка в окошках замка и щита — у сайта активной вкладки.
 //!
-//! Только по щелчку человека в настройках и только один сайт за раз: сайтам команда
-//! недоступна (у вкладок нет IPC). Настройки не открываются в окне инкогнито, поэтому
-//! речь всегда о cookie обычных вкладок.
+//! Только по щелчку человека и только один сайт за раз: сайтам команда недоступна
+//! (у вкладок нет IPC). Настройки не открываются в окне инкогнито, поэтому там речь
+//! всегда о cookie обычных вкладок; кнопка в окошке берёт cookie самой вкладки, так что
+//! в инкогнито удаляет только их.
 
+use anyhow::Context;
 use wry::WebView;
 
 use crate::{
@@ -11,7 +14,7 @@ use crate::{
     ipc::ToUi,
     system::clipboard,
     tabs::{
-        WinId,
+        TabId, WinId,
         cookies::{self, Cookie},
     },
 };
@@ -25,6 +28,24 @@ enum Job {
         wanted: Vec<Cookie>,
         left: usize,
     },
+    /// `tab` — удаляем из окошка этой вкладки, а не из настроек.
+    Delete {
+        tab: Option<TabId>,
+    },
+    /// После удаления: всё ли движок убрал.
+    Gone {
+        had: Vec<Cookie>,
+        tab: Option<TabId>,
+    },
+}
+
+impl Job {
+    fn tab(&self) -> Option<TabId> {
+        match self {
+            Self::Delete { tab } | Self::Gone { tab, .. } => *tab,
+            Self::Copy | Self::Check { .. } => None,
+        }
+    }
 }
 
 /// Ответ движка (`UserEvent::Cookies`).
@@ -49,9 +70,20 @@ impl super::App {
         Ok(&self.win().ui)
     }
 
+    /// Webview, чьи cookie нужны: самой вкладки (у инкогнито они свои) или общие.
+    fn cookie_view(&mut self, tab: Option<TabId>) -> anyhow::Result<&WebView> {
+        let Some(id) = tab else {
+            return self.cookie_host();
+        };
+        self.tabs
+            .get(id)
+            .and_then(|tab| tab.webview.as_ref())
+            .context("вкладка уже закрыта или спит")
+    }
+
     fn cookies_read(&mut self, site: String, job: Job) {
-        let (win, events) = (self.cur, self.events.clone());
-        let started = self.cookie_host().and_then(|host| {
+        let (win, events, tab) = (self.cur, self.events.clone(), job.tab());
+        let started = self.cookie_view(tab).and_then(|host| {
             cookies::read(host, move |found| {
                 let _ = events.send_event(UserEvent::Cookies(Answer {
                     win,
@@ -62,13 +94,21 @@ impl super::App {
             })
         });
         if let Err(err) = started {
-            self.cookies_failed(&err);
+            self.cookies_failed(&err, tab);
         }
     }
 
-    fn cookies_failed(&self, err: &anyhow::Error) {
+    fn cookies_failed(&self, err: &anyhow::Error, tab: Option<TabId>) {
         eprintln!("cookie сайта: {err:#}");
-        self.cookies_say("Не получилось обратиться к cookie: перезапустите Bastion и повторите");
+        if tab.is_some() {
+            self.send(&ToUi::Toast {
+                text: "Не получилось удалить cookie",
+            });
+        } else {
+            self.cookies_say(
+                "Не получилось обратиться к cookie: перезапустите Bastion и повторите",
+            );
+        }
     }
 
     fn cookies_say(&self, text: &str) {
@@ -112,7 +152,53 @@ impl super::App {
                     left: parsed.foreign + parsed.skipped,
                 },
             ),
-            Err(err) => self.cookies_failed(&err),
+            Err(err) => self.cookies_failed(&err, None),
+        }
+    }
+
+    pub(super) fn cookies_delete(&mut self, site: &str) {
+        match cookies::site(site) {
+            Some(site) => self.cookies_read(site, Job::Delete { tab: None }),
+            None => self.cookies_say("Не похоже на адрес сайта"),
+        }
+    }
+
+    pub(super) fn cookies_delete_here(&mut self) {
+        let here = self
+            .active_tab()
+            .and_then(|tab| Some((tab.id, cookies::site(&tab.url)?)));
+        match here {
+            Some((id, site)) => self.cookies_read(site, Job::Delete { tab: Some(id) }),
+            None => self.send(&ToUi::Toast {
+                text: "У этой страницы нет cookie",
+            }),
+        }
+    }
+
+    /// Итог удаления: в настройках — строкой под кнопками, из окошка — в строке адреса.
+    fn cookies_deleted(&mut self, site: &str, tab: Option<TabId>, had: usize, left: usize) {
+        let Some(id) = tab else {
+            self.cookies_say(&if had == 0 {
+                format!("У {site} нет cookie")
+            } else if left == 0 {
+                format!("Cookie {site} удалены: {had}. Обновите страницу сайта")
+            } else {
+                format!("Cookie {site} удалены не все: осталось {left} из {had}")
+            });
+            return;
+        };
+        self.send(&ToUi::Toast {
+            text: &if had == 0 {
+                "У сайта нет cookie".to_owned()
+            } else if left == 0 {
+                format!("Cookie удалены: {had}")
+            } else {
+                format!("Удалены не все cookie: осталось {left}")
+            },
+        });
+        // Открытая страница ещё считает, что вход есть.
+        if had > left {
+            self.reload_tab(id);
         }
     }
 
@@ -123,11 +209,26 @@ impl super::App {
         let found = match found {
             Ok(found) => cookies::of_site(found, &site),
             Err(err) => {
-                self.cookies_failed(&err);
+                self.cookies_failed(&err, job.tab());
                 return;
             }
         };
         match job {
+            Job::Delete { tab } if found.is_empty() => self.cookies_deleted(&site, tab, 0, 0),
+            Job::Delete { tab } => {
+                let removed = self
+                    .cookie_view(tab)
+                    .and_then(|host| cookies::remove(host, &found));
+                match removed {
+                    Ok(()) => self.cookies_read(site, Job::Gone { had: found, tab }),
+                    Err(err) => self.cookies_failed(&err, tab),
+                }
+            }
+            // Открытая страница могла тут же поставить новые: считаем только прежние.
+            Job::Gone { had, tab } => {
+                let left = cookies::stored(&had, &found);
+                self.cookies_deleted(&site, tab, had.len(), left);
+            }
             Job::Copy if found.is_empty() => {
                 self.cookies_say(&format!("У {site} нет cookie: сначала войдите на сайт"));
             }

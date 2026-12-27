@@ -1003,6 +1003,8 @@ impl App {
             UiCmd::PasswordCopy { text } => self.password_copy(text),
             UiCmd::CookiesCopy { site } => self.cookies_copy(&site),
             UiCmd::CookiesPaste { site } => self.cookies_paste(&site),
+            UiCmd::CookiesDelete { site: Some(site) } => self.cookies_delete(&site),
+            UiCmd::CookiesDelete { site: None } => self.cookies_delete_here(),
             #[cfg(windows)]
             UiCmd::ExtensionsList => self.run_extensions(extensions::Action::List),
             #[cfg(windows)]

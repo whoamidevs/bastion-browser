@@ -1132,6 +1132,8 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .abc .trp-ic.off{background:var(--s2);color:var(--t3)}
 .ab-row{margin-top:10px;cursor:pointer}
 .abc .pm-foot{justify-content:flex-start}
+.ck-del{width:calc(100% - 16px);margin:10px 8px 0}
+.ck-del.sure{background:color-mix(in oklab,#e0524d 20%,transparent);color:color-mix(in oklab,#e0524d 70%,var(--t1))}
 .ab-spy{position:absolute;right:1px;top:2px;width:7px;height:7px;border-radius:50%;background:#e5a03a;pointer-events:none;box-shadow:0 0 0 1.5px var(--s1)}
 /* Что замечено защитой от слежки (ui/shield.js) — под рекламой в том же окошке. */
 .abc>.sh-box{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}

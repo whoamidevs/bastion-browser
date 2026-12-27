@@ -470,9 +470,9 @@ function createPanels(ax) {
           ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Ссылки через посредника (Google, VK, Facebook, YouTube) открываются сразу, без него. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
         <h4>Cookie</h4><div class="card">
-          ${row('Cookie сайта', 'Скопировать вход на сайт и вставить его в Bastion на другом компьютере, не вводя пароль', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
+          ${row('Cookie сайта', 'Удалить cookie одного сайта и выйти с него — или скопировать вход и вставить его в Bastion на другом компьютере', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука удалить удаление очистить стереть почистить выйти скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
           <div id="ckBox" hidden>
-            <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button></span><span class="chips" id="ckSites"></span></div>
+            <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button><button class="btn" data-act="ck-delete">${icon('trash')}Удалить</button></span><span class="chips" id="ckSites"></span></div>
             <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
             <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
           </div>
@@ -897,7 +897,7 @@ function createPanels(ax) {
       ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
   }
-  // Cookie сайта. Сами cookie сюда не приходят: копирует и вставляет Rust.
+  // Cookie сайта. Сами cookie сюда не приходят: копирует, вставляет и удаляет Rust.
   let cookieAsk = null;
   function toggleCookies(on) {
     // Кнопка могла быть и в ответе помощника: показываем сам раздел.
@@ -928,17 +928,19 @@ function createPanels(ax) {
     input.classList.toggle('bad', !site);
     if (!site) { ax.toast(input.value.trim() ? 'Не похоже на адрес сайта' : 'Впишите сайт, например youtube.com'); input.focus(); return; }
     cookieAsk = { what, site };
-    const copy = what === 'copy';
-    $('#ckAskTitle', sheet).textContent = copy ? `Скопировать cookie ${site}?` : `Вставить cookie ${site} из буфера обмена?`;
-    $('#ckAskNote', sheet).textContent = copy
-      ? 'С этими cookie любой войдёт в ваш аккаунт без пароля и кода. Никому их не отправляйте, даже если просит «поддержка». Через 2 минуты буфер обмена очистится.'
-      : 'Нынешний вход на этот сайт заменится входом из буфера. Вставляйте только свои cookie: с чужими вы окажетесь в чужом аккаунте.';
-    $('#ckYes', sheet).textContent = copy ? 'Скопировать' : 'Вставить';
+    const [title, note, yes] = {
+      copy: [`Скопировать cookie ${site}?`, 'С этими cookie любой войдёт в ваш аккаунт без пароля и кода. Никому их не отправляйте, даже если просит «поддержка». Через 2 минуты буфер обмена очистится.', 'Скопировать'],
+      paste: [`Вставить cookie ${site} из буфера обмена?`, 'Нынешний вход на этот сайт заменится входом из буфера. Вставляйте только свои cookie: с чужими вы окажетесь в чужом аккаунте.', 'Вставить'],
+      delete: [`Удалить cookie ${site}?`, 'Вы выйдете из аккаунта на этом сайте и всех его поддоменах, а его настройки могут сброситься. Другие сайты это не затронет.', 'Удалить'],
+    }[what];
+    $('#ckAskTitle', sheet).textContent = title;
+    $('#ckAskNote', sheet).textContent = note;
+    $('#ckYes', sheet).textContent = yes;
     box.hidden = false;
     box.scrollIntoView({ block: 'nearest' });
   }
   function runCookies() {
-    if (cookieAsk) ax.send({ cmd: cookieAsk.what === 'copy' ? 'cookies_copy' : 'cookies_paste', site: cookieAsk.site });
+    if (cookieAsk) ax.send({ cmd: `cookies_${cookieAsk.what}`, site: cookieAsk.site });
     askCookies(null);
   }
   // Чем кончилось: в строке адреса такая фраза не помещается.
@@ -1308,6 +1310,7 @@ function createPanels(ax) {
       case 'cookies': toggleCookies(); break;
       case 'ck-copy': askCookies('copy'); break;
       case 'ck-paste': askCookies('paste'); break;
+      case 'ck-delete': askCookies('delete'); break;
       case 'ck-yes': runCookies(); break;
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
