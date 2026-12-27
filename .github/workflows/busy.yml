@@ -30,7 +30,12 @@ jobs:
           $variants = [ordered]@{ plain = ''; nel = ',NetworkErrorLogging'; reporting = ',Reporting'; both = ',Reporting,NetworkErrorLogging' }
           foreach ($name in $variants.Keys) {
             Json "$env:RUNNER_TEMP\$name\settings.json" @{ onboarded = $true; check_updates = $false; adblock_updates = $false; discord = $false; shield_telemetry = $false }
-            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--disable-features=$base$($variants[$name])"
+            $args2 = "--disable-features=$base$($variants[$name])"
+            foreach ($hive in 'HKLM:', 'HKCU:') {
+              $key = "$hive\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+              New-Item -Force $key | Out-Null
+              New-ItemProperty -Force -Path $key -Name 'bastion.exe' -Value $args2 -PropertyType String | Out-Null
+            }
             $env:BASTION_PROFILE = "$env:RUNNER_TEMP\$name"
             $app = Start-Process $exe -PassThru
             Start-Sleep 14
