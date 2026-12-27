@@ -25,6 +25,8 @@ pub enum UserEvent {
     KeyboardOnWindow(isize),
     /// Блокировка рекламы: движок собран, списки проверены, что-то заблокировано.
     Adblock(crate::adblock::Event),
+    /// Защита от слежки заметила новое на странице вкладки (или страница сменилась).
+    Shield(TabId),
     #[cfg(windows)]
     Extensions(crate::app::extensions::Event),
     /// Прокси вкладок перестал или снова начал отвечать (`net::relay`).
@@ -147,6 +149,8 @@ pub enum UserEvent {
     ShowFallback,
     /// Снимок страницы под окном интерфейса готов или не успел.
     Snapshot(crate::tabs::snapshot::Event),
+    /// Картинка страницы для обзора вкладок: пора снять или готова (`app::overview`).
+    Thumb(crate::tabs::thumbs::Event),
     /// Запасной таймер: интерфейс так и не сообщил, что лист закрытых настроек ушёл.
     SettingsLeft,
     /// Просыпающаяся вкладка: пора спросить страницу, нарисовалась ли она, или ответ.
@@ -191,6 +195,8 @@ pub enum UserEvent {
     },
     /// Поисковая система ответила подсказками на набранный текст (`suggest`).
     Completions(crate::suggest::Answer),
+    /// Прогноз для виджета «Погода» (`weather`).
+    Weather(crate::weather::Answer),
     /// Посредник ИИ ответил на вопрос помощника (`agent`).
     Agent(crate::agent::Reply),
     /// Вопрос из строки панели ИИ не вписался в разговор: поля Google на странице нет.

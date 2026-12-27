@@ -14,7 +14,9 @@ impl App {
     /// Приводит статус к настройкам и активной вкладке. Зовётся после каждого события:
     /// вкладку, адрес, заголовок и окно меняют десятки мест, а без перемен это дёшево.
     pub(super) fn sync_discord(&mut self) {
-        let wanted = self.settings.discord.then(|| self.discord_activity());
+        // Статус видят другие: сначала человек узнаёт о нём из приветствия.
+        let on = self.settings.discord && self.settings.onboarded;
+        let wanted = on.then(|| self.discord_activity());
         self.discord.set(wanted, &self.events);
     }
 

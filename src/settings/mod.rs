@@ -10,6 +10,7 @@ use crate::{
     tabs::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
+        shield::{self, Canvas, Device},
         sleep,
     },
     web_apps::{self, WebApp},
@@ -81,6 +82,14 @@ pub struct Settings {
     pub proxy_bypass: Vec<String>,
     /// IPv6 внутри туннеля WARP. Выключен: WARP у многих теряет IPv6, и сайты висят.
     pub warp_ipv6: bool,
+    /// Режим Tor: вкладки и сам Bastion ходят только через сеть Tor.
+    pub tor: bool,
+    /// Цепочка Tor прервалась — ждать человека, а не строить новую сразу.
+    pub tor_stop: bool,
+    /// Как подключаться к сети Tor и свои мосты, по одному в строке.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub tor_mode: crate::net::tor::Mode,
+    pub tor_bridges: String,
     /// Прежний «прокси только для ИИ»: читается, чтобы перенести адрес в `proxy`,
     /// и больше не записывается.
     #[serde(skip_serializing)]
@@ -161,15 +170,62 @@ pub struct Settings {
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
-    /// Статус в Discord (см. `discord`, PRIVACY.md). Его видят другие люди, поэтому
-    /// сам не включается.
+    /// Статус в Discord (см. `discord`, PRIVACY.md). Включён, пока его не выключат;
+    /// до приветствия, где об этом сказано, не показывается (см. `App::sync_discord`).
     pub discord: bool,
+    /// Человек сам включал или выключал статус. Раньше он был выключен по умолчанию, и
+    /// `discord: false` без этой отметки — прежнее умолчание, а не выбор (`fix_discord`).
+    pub discord_chosen: bool,
     #[serde(deserialize_with = "identity::lenient")]
     pub discord_show: crate::discord::Show,
     /// Своя строка статуса (для `text`). Хранится и при другом выборе.
     pub discord_text: String,
     /// Показывать, сколько времени открыт Bastion.
     pub discord_time: bool,
+    /// Защита от слежки: замечать, что сайты выспрашивают, и подменять (см. `tabs::shield`).
+    pub shield: bool,
+    /// Не загружать программы записи действий: Вебвизор, Hotjar, Clarity…
+    pub shield_recorders: bool,
+    /// Какие из них всё же загружать (имена из `shield::RECORDERS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_allowed: Vec<String>,
+    /// Не давать незнакомым программам записывать страницу.
+    pub shield_replay: bool,
+    /// Какие признаки слежки не показывать (виды из `shield::KINDS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_ignore: Vec<String>,
+    /// Оранжевая точка на щите, когда сайт собирает отпечаток или записывает действия.
+    pub shield_dot: bool,
+    /// Часовой пояс для сайтов: пусто — настоящий, `random` — свой на каждом сайте.
+    pub shield_timezone: String,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_canvas: Canvas,
+    /// Звук; `None` (настройки прежних сборок) — как картинки.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_audio: Option<Canvas>,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_device: Device,
+    /// Свой компьютер для `Device::Custom` (см. `shield::Machine`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_gpu: u8,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_cores: u8,
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_memory: u8,
+    pub shield_screen: String,
+    /// Не показывать сайтам список голосов.
+    pub shield_voices: bool,
+    /// Язык для сайтов (`en-US`): пусто — настоящий.
+    pub shield_language: String,
+    /// Убрать у страниц WebRTC.
+    pub shield_webrtc: bool,
+    /// Не говорить сайту, что человек ушёл на другую вкладку.
+    pub shield_stay: bool,
+    /// Не давать чужим скриптам слушать мышь и клавиатуру всей страницы.
+    pub shield_deaf: bool,
+    /// Сайты, на которых защита от слежки молчит.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub shield_sites: Vec<String>,
     /// Каким браузером вкладки представляются сайтам.
     #[serde(deserialize_with = "identity::lenient")]
     pub user_agent: Agent,
@@ -196,6 +252,10 @@ impl Default for Settings {
             proxy_custom: String::new(),
             proxy_bypass: Vec::new(),
             warp_ipv6: false,
+            tor: false,
+            tor_stop: false,
+            tor_mode: crate::net::tor::Mode::Auto,
+            tor_bridges: String::new(),
             ai_proxy: String::new(),
             moved_ai_proxy: false,
             ai_new_chat: true,
@@ -226,10 +286,31 @@ impl Default for Settings {
             adblock_updates: true,
             adblock_cookies: true,
             adblock_sites: Vec::new(),
-            discord: false,
+            discord: true,
+            discord_chosen: false,
             discord_show: crate::discord::Show::App,
             discord_text: String::new(),
             discord_time: true,
+            shield: true,
+            shield_recorders: true,
+            shield_allowed: Vec::new(),
+            shield_replay: false,
+            shield_ignore: Vec::new(),
+            shield_dot: true,
+            shield_timezone: String::new(),
+            shield_canvas: Canvas::Default,
+            shield_audio: None,
+            shield_device: Device::Default,
+            shield_gpu: 0,
+            shield_cores: 8,
+            shield_memory: 8,
+            shield_screen: "1920x1080".into(),
+            shield_voices: false,
+            shield_language: String::new(),
+            shield_webrtc: false,
+            shield_stay: false,
+            shield_deaf: false,
+            shield_sites: Vec::new(),
             user_agent: Agent::Default,
             user_agent_custom: String::new(),
             referer: Referer::Default,
@@ -256,6 +337,10 @@ impl Settings {
             custom: self.proxy_custom.clone(),
             ipv6: self.warp_ipv6,
             bypass: self.proxy_bypass.clone(),
+            tor_on: self.tor,
+            tor: self.tor_mode,
+            tor_stop: self.tor_stop,
+            tor_bridges: self.tor_bridges.clone(),
         }
     }
 
@@ -282,6 +367,16 @@ impl Settings {
         }
         if let Some(list) = incoming.proxy_bypass {
             self.proxy_bypass = clean_bypass(&list);
+        }
+        if let Some(mode) = incoming.tor_mode {
+            self.tor_mode = mode;
+        }
+        if let Some(on) = incoming.tor_stop {
+            self.tor_stop = on;
+        }
+        // Мосты приложение уже проверило.
+        if let Some(bridges) = incoming.tor_bridges {
+            self.tor_bridges = bridges.trim().to_string();
         }
         if let Some(on) = incoming.warp_ipv6 {
             self.warp_ipv6 = on;
@@ -363,6 +458,7 @@ impl Settings {
             self.ui_cpu = on;
         }
         if let Some(on) = incoming.discord {
+            self.discord_chosen |= on != self.discord;
             self.discord = on;
         }
         if let Some(show) = incoming.discord_show {
@@ -374,6 +470,64 @@ impl Settings {
         if let Some(on) = incoming.discord_time {
             self.discord_time = on;
         }
+        if let Some(on) = incoming.shield {
+            self.shield = on;
+        }
+        if let Some(on) = incoming.shield_recorders {
+            self.shield_recorders = on;
+        }
+        if let Some(names) = incoming.shield_allowed {
+            self.shield_allowed = names;
+        }
+        if let Some(on) = incoming.shield_replay {
+            self.shield_replay = on;
+        }
+        if let Some(kinds) = incoming.shield_ignore {
+            self.shield_ignore = kinds;
+        }
+        if let Some(on) = incoming.shield_dot {
+            self.shield_dot = on;
+        }
+        if let Some(audio) = incoming.shield_audio {
+            self.shield_audio = Some(audio);
+        }
+        if let Some(gpu) = incoming.shield_gpu {
+            self.shield_gpu = gpu;
+        }
+        if let Some(cores) = incoming.shield_cores {
+            self.shield_cores = cores;
+        }
+        if let Some(memory) = incoming.shield_memory {
+            self.shield_memory = memory;
+        }
+        if let Some(screen) = incoming.shield_screen {
+            self.shield_screen = screen;
+        }
+        if let Some(on) = incoming.shield_voices {
+            self.shield_voices = on;
+        }
+        if let Some(zone) = incoming.shield_timezone {
+            self.shield_timezone = zone;
+        }
+        if let Some(canvas) = incoming.shield_canvas {
+            self.shield_canvas = canvas;
+        }
+        if let Some(device) = incoming.shield_device {
+            self.shield_device = device;
+        }
+        if let Some(language) = incoming.shield_language {
+            self.shield_language = language;
+        }
+        if let Some(on) = incoming.shield_webrtc {
+            self.shield_webrtc = on;
+        }
+        if let Some(on) = incoming.shield_stay {
+            self.shield_stay = on;
+        }
+        if let Some(on) = incoming.shield_deaf {
+            self.shield_deaf = on;
+        }
+        self.fix_shield();
         if let Some(agent) = incoming.user_agent {
             self.user_agent = agent;
         }
@@ -398,17 +552,63 @@ impl Settings {
             // сама качает файлы, для поведенческих антивирусов похожа на троян.
             updates: self.adblock_updates && self.onboarded,
             cookies: self.adblock_cookies,
+            recorders: if self.shield && self.shield_recorders {
+                shield::recorder_set(&self.shield_allowed)
+            } else {
+                0
+            },
             sites: self.adblock_sites.clone(),
         }
     }
 
-    /// Подмена User-Agent и Referer для вкладок.
+    /// Подмена User-Agent и Referer для вкладок и защита от слежки.
     pub fn identity(&self) -> identity::Prefs {
         identity::Prefs {
             agent: self.user_agent,
             agent_custom: self.user_agent_custom.clone(),
             referer: self.referer,
             referer_custom: self.referer_custom.clone(),
+            shield: shield::Prefs {
+                enabled: self.shield,
+                timezone: self.shield_timezone.clone(),
+                canvas: self.shield_canvas,
+                audio: self.shield_audio.unwrap_or(self.shield_canvas),
+                device: self.shield_device,
+                machine: self.shield_machine(),
+                language: self.shield_language.clone(),
+                no_webrtc: self.shield_webrtc,
+                stay: self.shield_stay,
+                deaf: self.shield_deaf,
+                no_replay: self.shield_replay,
+                no_voices: self.shield_voices,
+                sites: self.shield_sites.clone(),
+            },
+        }
+    }
+
+    fn shield_machine(&self) -> shield::Machine {
+        shield::Machine {
+            gpu: self.shield_gpu,
+            cores: self.shield_cores,
+            memory: self.shield_memory,
+            screen: self.shield_screen.clone(),
+        }
+        .clean()
+    }
+
+    /// Негодные пояс и язык — как есть, негодный свой компьютер — обычный.
+    fn fix_shield(&mut self) {
+        let machine = self.shield_machine();
+        self.shield_gpu = machine.gpu;
+        self.shield_cores = machine.cores;
+        self.shield_memory = machine.memory;
+        self.shield_screen = machine.screen;
+        shield::clean_names(&mut self.shield_ignore, &mut self.shield_allowed);
+        if !shield::valid_zone(&self.shield_timezone) {
+            self.shield_timezone.clear();
+        }
+        if !shield::valid_language(&self.shield_language) {
+            self.shield_language.clear();
         }
     }
 
@@ -459,14 +659,30 @@ impl Settings {
         }
     }
 
+    /// Настройки прежних версий: статус, который не трогали, включается. Меняли, что в нём
+    /// показывать, — значит, его включали, а потом выключили сами: таким и остаётся.
+    fn fix_discord(&mut self) {
+        if self.discord || self.discord_chosen {
+            return;
+        }
+        let touched = self.discord_show != crate::discord::Show::App
+            || !self.discord_text.is_empty()
+            || !self.discord_time;
+        self.discord = !touched;
+        self.discord_chosen = touched;
+    }
+
     fn sanitized(mut self) -> Self {
         self.fix_search();
+        self.fix_discord();
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
         self.web_apps = web_apps::clean(&self.web_apps);
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
+        self.shield_sites = sleep::clean_sites(&self.shield_sites);
+        self.fix_shield();
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».
         if !std::path::Path::new(self.download_dir.trim()).is_absolute() {
@@ -532,6 +748,29 @@ pub fn clean_bypass(list: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn discord_is_on_until_switched_off() {
+        let on = |json: &str| {
+            let settings: Settings = serde_json::from_str(json).unwrap();
+            let settings = settings.sanitized();
+            // Записали и прочитали снова: решение то же.
+            let again = serde_json::to_string(&settings).unwrap();
+            let again: Settings = serde_json::from_str(&again).unwrap();
+            assert_eq!(again.sanitized().discord, settings.discord, "{json}");
+            settings.discord
+        };
+        assert!(on("{}"));
+        // Прежние версии писали своё умолчание.
+        assert!(on(
+            r#"{"discord":false,"discord_show":"app","discord_text":"","discord_time":true}"#
+        ));
+        // Выключил сам человек.
+        assert!(!on(r#"{"discord":false,"discord_chosen":true}"#));
+        assert!(!on(r#"{"discord":false,"discord_show":"site"}"#));
+        assert!(!on(r#"{"discord":false,"discord_time":false}"#));
+    }
 
     fn incoming(engine: &str, custom: &str) -> serde_json::Result<SettingsIn> {
         serde_json::from_value(serde_json::json!({

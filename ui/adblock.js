@@ -41,20 +41,24 @@ function createAdblock(ax) {
   let shownBtn = '';
   function renderOmni(t) {
     const host = ax.isPage(t) ? hostOf(t.url) : '';
-    const show = !!host && V.enabled && !t.sleeping;
+    const watching = ax.shield.enabled();
+    const show = !!host && (V.enabled || watching) && !t.sleeping;
     btn.hidden = !show;
     if (cardOpen() && (!show || t.id !== cardTab)) closeCard();
     if (!show) return;
-    const on = t.ads_blocked !== false;
+    const on = !V.enabled || t.ads_blocked !== false;
     const n = on ? Number(t.blocked || 0) : 0;
-    const key = `${on}|${n}`;
+    // Страница записывает действия или снимает отпечаток, и это не подменено.
+    const spy = watching && t.shielded !== false && ax.shield.alarming(t);
+    const key = `${on}|${n}|${spy}`;
     if (key !== shownBtn) {
       shownBtn = key;
       btn.classList.toggle('off', !on);
-      btn.innerHTML = `${icon('shield')}${n ? `<b class="ab-n">${n > 99 ? '99+' : n}</b>` : ''}`;
+      btn.innerHTML = `${icon('shield')}${n ? `<b class="ab-n">${n > 99 ? '99+' : n}</b>` : ''}${spy ? '<i class="ab-spy"></i>' : ''}`;
     }
-    const title = !on ? `Реклама на ${host} не блокируется`
-      : n ? `Заблокировано рекламы на странице: ${num(n)}` : 'Блокировка рекламы';
+    const title = (!on ? `Реклама на ${host} не блокируется`
+      : n ? `Заблокировано рекламы на странице: ${num(n)}` : V.enabled ? 'Блокировка рекламы' : 'Защита от слежки')
+      + (spy ? '. Сайт следит за вами: нажмите, чтобы посмотреть' : '');
     if (btn.title !== title) btn.title = title;
     if (cardOpen()) fillCard();
   }
@@ -86,17 +90,26 @@ function createAdblock(ax) {
   function buildCard() {
     card.innerHTML = `<div class="trp-head"><span class="trp-ic" id="abcIc">${icon('shield')}</span>
         <span class="trp-t"><b id="abcHead"></b><small id="abcSub"></small></span></div>
-      <label class="trp-row ab-row"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
-      <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Настройки блокировки</button></div>`;
+      <label class="trp-row ab-row" id="abcRow"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
+      <div class="sh-box" id="abcWatch"></div>
+      <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Реклама</button><button class="lnk" data-ab-act="shield">${icon('eyeOff')}Слежка</button></div>`;
   }
 
   function fillCard() {
     const t = ax.activeTab();
     if (!t) return;
     const host = hostOf(t.url);
+    fillWatch(t, host);
     const on = t.ads_blocked !== false;
     const n = Number(t.blocked || 0);
     const set = (id, text) => { const el = $('#' + id, card); if (el && el.textContent !== text) el.textContent = text; };
+    $('#abcRow', card).hidden = !V.enabled;
+    if (!V.enabled) {
+      set('abcHead', 'Блокировка рекламы выключена');
+      set('abcSub', 'Включить можно в настройках');
+      $('#abcIc', card)?.classList.add('off');
+      return;
+    }
     set('abcHead', on
       ? (n ? `${num(n)} ${plural(n, 'запрос заблокирован', 'запроса заблокировано', 'запросов заблокировано')}` : 'Рекламы на странице не найдено')
       : 'Реклама не блокируется');
@@ -107,6 +120,18 @@ function createAdblock(ax) {
     $('#abcIc', card)?.classList.toggle('off', !on);
     const box = $('#abSite', card);
     if (box && box.checked !== on) box.checked = on;
+  }
+
+  // Замеченное приходит, пока окошко открыто: оно растёт, и дыра в странице — за ним.
+  let shownWatch = '';
+  function fillWatch(t, host) {
+    const box = $('#abcWatch', card);
+    const html = ax.shield.enabled() ? ax.shield.cardHtml(t, host) : '';
+    if (!box || (html === shownWatch && box.childElementCount)) return;
+    shownWatch = html;
+    box.hidden = !html;
+    box.innerHTML = html;
+    if (cardOpen()) { place(); sendHole(holeRect()); }
   }
 
   function place() {
@@ -150,6 +175,11 @@ function createAdblock(ax) {
 
   btn.addEventListener('click', openCard);
   card.addEventListener('change', (e) => {
+    if (e.target.id === 'shSite') {
+      ax.send({ cmd: 'shield_site', on: !!e.target.checked });
+      closeCard();
+      return;
+    }
     if (e.target.id !== 'abSite') return;
     // Rust запомнит сайт и обновит страницу: изменение видно сразу.
     ax.send({ cmd: 'adblock_site', on: !!e.target.checked });
@@ -158,6 +188,7 @@ function createAdblock(ax) {
   card.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-ab-act]');
     if (b && b.dataset.abAct === 'settings') { closeCard(); ax.openSettings('security'); }
+    if (b && b.dataset.abAct === 'shield') { closeCard(); ax.openSettings('shield'); }
   });
   document.addEventListener('mousedown', (e) => {
     if (cardOpen() && !e.target.closest('#abc') && !e.target.closest('#abBtn')) closeCard();
@@ -246,5 +277,13 @@ function createAdblock(ax) {
     if (m.id === ax.activeTab()?.id) renderOmni(t);
   }
 
-  return { renderOmni, sectionHtml, syncSheet, onState, onBlocked, close: closeCard, isOpen: cardOpen };
+  // Защита от слежки заметила новое на странице (или страница сменилась).
+  function onWatched(m) {
+    const t = ax.tabs().find((x) => x.id === m.id);
+    if (!t) return;
+    t.watch = Array.isArray(m.items) ? m.items : [];
+    if (m.id === ax.activeTab()?.id) renderOmni(t);
+  }
+
+  return { onWatched, renderOmni, sectionHtml, syncSheet, onState, onBlocked, close: closeCard, isOpen: cardOpen };
 }

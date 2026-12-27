@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\gui.ps1"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"
-1..10 | ForEach-Object { Add-Content $hosts "127.0.0.1 p$_.bench$_.example" }
+# Одной записью: на десяти подряд файл иногда оказывался занят («Stream was not readable»).
+Add-Content $hosts (1..10 | ForEach-Object { "127.0.0.1 p$_.bench$_.example" })
 Copy-Item "$PSScriptRoot\app.html" $Www
 $web = Serve $Www 8088 "$Out\http.log"
 $settings = @{
@@ -41,9 +42,20 @@ $run = [ordered]@{}
 foreach ($name in $list.Keys) {
   $cmd = $list[$name]
   $rest = @($cmd | Select-Object -Skip 1)
-  $run[$name] = Start-Process $cmd[0] ($rest + 'http://p1.bench1.example:8088/p1.html') -PassThru
+  $first = 'http://p1.bench1.example:8088/p1.html'
+  $asked = { @(Select-String -Path "$Out\http.log" -Pattern 'GET /p1\.html').Count }
+  $before = & $asked
+  $run[$name] = Start-Process $cmd[0] ($rest + $first) -PassThru
+  for ($i = 0; $i -lt 15 -and (& $asked) -le $before; $i++) { Start-Sleep 1 }
+  # Edge при первом запуске с новым профилем иногда теряет адрес из командной строки. Без этой
+  # вкладки сравнение нечестное, поэтому просим ещё раз. Самому Bastion второй попытки нет.
+  if ($name -ne 'Bastion' -and (& $asked) -le $before) {
+    Write-Host "${name}: первая страница потерялась, открываем снова"
+    Start-Process $cmd[0] ($rest + $first)
+    Start-Sleep 5
+  }
 }
-Start-Sleep 15
+Start-Sleep 10
 foreach ($i in 2..10) {
   foreach ($name in $list.Keys) {
     $rest = @($list[$name] | Select-Object -Skip 1)

@@ -51,6 +51,10 @@ pub struct Status {
     pub browsers: Vec<crate::storage::import::Found>,
     /// Можно ли установить из самого приложения (на Linux — через пакетный менеджер).
     pub can_install: bool,
+    /// Этот запуск — в режиме Tor.
+    pub tor: bool,
+    /// `tor` стоит вместе с Bastion: режим можно включить.
+    pub tor_ready: bool,
     pub version: &'static str,
     /// Что увидят сайты с каждым пресетом User-Agent (`default` — строка движка).
     pub agents: Vec<(crate::tabs::identity::Agent, String)>,
@@ -63,6 +67,8 @@ pub fn status() -> Status {
         default_browser: is_default_browser(),
         browsers: crate::storage::import::detect(),
         can_install: cfg!(windows),
+        tor: crate::net::tor_on(),
+        tor_ready: crate::net::tor::home().is_some(),
         version: crate::update::current_string(),
         agents: crate::tabs::identity::presets(),
     }

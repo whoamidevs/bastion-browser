@@ -254,6 +254,52 @@ pub struct SettingsIn {
     pub proxy_bypass: Option<Vec<String>>,
     #[serde(default)]
     pub warp_ipv6: Option<bool>,
+    /// Tor: как подключаться и свои мосты (проверяет приложение).
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub tor_mode: Option<crate::net::tor::Mode>,
+    #[serde(default)]
+    pub tor_bridges: Option<String>,
+    #[serde(default)]
+    pub tor_stop: Option<bool>,
+    /// Защита от слежки. Нет поля — не менять; список сайтов — своими командами.
+    #[serde(default)]
+    pub shield: Option<bool>,
+    #[serde(default)]
+    pub shield_recorders: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_allowed: Option<Vec<String>>,
+    #[serde(default)]
+    pub shield_replay: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_ignore: Option<Vec<String>>,
+    #[serde(default)]
+    pub shield_dot: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_audio: Option<crate::tabs::shield::Canvas>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_gpu: Option<u8>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_cores: Option<u8>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_memory: Option<u8>,
+    #[serde(default)]
+    pub shield_screen: Option<String>,
+    #[serde(default)]
+    pub shield_voices: Option<bool>,
+    #[serde(default)]
+    pub shield_timezone: Option<String>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_canvas: Option<crate::tabs::shield::Canvas>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_device: Option<crate::tabs::shield::Device>,
+    #[serde(default)]
+    pub shield_language: Option<String>,
+    #[serde(default)]
+    pub shield_webrtc: Option<bool>,
+    #[serde(default)]
+    pub shield_stay: Option<bool>,
+    #[serde(default)]
+    pub shield_deaf: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -521,6 +567,12 @@ pub enum UiCmd {
     ProxySetupCancel,
     /// Окошко кнопки: «Скопировать журнал WARP».
     WarpLog,
+    /// Включить или выключить режим Tor: Bastion перезапустится.
+    Tor {
+        on: bool,
+    },
+    /// Новая цепочка Tor — сайты увидят другой адрес.
+    TorCircuit,
     /// Лист закрытых настроек плавно ушёл: можно показывать страницу под ним.
     SettingsLeft,
     /// Ctrl+H, ссылка «История»: открыть вкладку истории (или перейти на неё).
@@ -575,6 +627,10 @@ pub enum UiCmd {
     Suggest {
         q: String,
     },
+    /// Виджет «Погода»: прогноз для города. Ответ — `ToUi::Weather`.
+    Weather {
+        city: String,
+    },
     /// Быстрый поиск: закладки, история и вкладки других окон. `alt` — запрос в другой
     /// раскладке. Ответ — `ToUi::Quick`.
     QuickSearch {
@@ -582,10 +638,15 @@ pub enum UiCmd {
         #[serde(default)]
         alt: String,
     },
-    /// Быстрый поиск закрыли с клавиатуры: она снова у страницы активной вкладки.
+    /// Обзор вкладок открыли или закрыли. Ответ на `open` — `ToUi::Thumbs`.
+    Overview {
+        open: bool,
+    },
+    /// Быстрый поиск или обзор вкладок закрыли с клавиатуры: она снова у страницы
+    /// активной вкладки.
     QuickClosed,
     SaveSettings {
-        settings: SettingsIn,
+        settings: Box<SettingsIn>,
     },
     ThemeColors {
         window: String,
@@ -911,6 +972,18 @@ pub enum UiCmd {
     },
     /// Проверить списки фильтров сейчас.
     AdblockUpdate,
+    /// Защита от слежки на сайте активной вкладки (`on`) или нет; страница
+    /// перезагружается.
+    ShieldSite {
+        on: bool,
+    },
+    /// Сайт — в исключения защиты (вписали в настройках) или из них.
+    ShieldAllow {
+        site: String,
+    },
+    ShieldForget {
+        site: String,
+    },
     /// «Не спрашивать» для всех сайтов (`block`) или снова спрашивать.
     PermissionDefault {
         kind: crate::storage::permissions::Perm,
@@ -946,16 +1019,28 @@ pub enum UiCmd {
     ReportFileDrop {
         slot: usize,
     },
-    /// Кусок своей картинки фона окна (JPEG): `offset` — сколько байт уже пришло,
-    /// `data` — следующие байты в base64.
+    /// Кусок своего фона — картинки (JPEG) или видео для живых обоев (`video`):
+    /// `offset` — сколько байт уже пришло, `data` — следующие байты в base64.
     WallpaperChunk {
         offset: u64,
         data: String,
+        #[serde(default)]
+        video: bool,
     },
-    /// Все куски картинки фона пришли — она заменяет прежнюю.
-    WallpaperCommit,
-    /// Картинку фона убрали.
-    WallpaperClear,
+    /// Все куски фона пришли — он заменяет прежний. `size` — сколько байт во всём видео.
+    WallpaperCommit {
+        #[serde(default)]
+        video: bool,
+        #[serde(default)]
+        size: u64,
+    },
+    /// Свой фон убрали.
+    WallpaperClear {
+        #[serde(default)]
+        video: bool,
+    },
+    /// Играют живые обои: видно ли окно (ответ — `ToUi::Front`).
+    Front,
 }
 
 /// Где открыть закладку: в этой вкладке, в новой или в новой фоновой
@@ -1040,6 +1125,7 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(q, MAX_INPUT, "query")?
         }
         UiCmd::Suggest { q } | UiCmd::Find { q, .. } => short(q, 2048, "query")?,
+        UiCmd::Weather { city } => short(city, crate::weather::MAX_CITY * 4, "city")?,
         UiCmd::QuickSearch { q, alt } => {
             short(q, 2048, "query")?;
             short(alt, 2048, "query")?;
@@ -1172,7 +1258,20 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             if let Some(custom) = &settings.proxy_custom {
                 short(custom, 512, "proxy")?;
             }
+            if let Some(bridges) = &settings.tor_bridges {
+                use crate::net::tor::{MAX_BRIDGE, MAX_BRIDGES};
+                short(bridges, MAX_BRIDGE * MAX_BRIDGES, "bridges")?;
+            }
             // С запасом на пробелы по краям: точную проверку делают настройки.
+            if let Some(zone) = &settings.shield_timezone {
+                short(zone, 64, "shield_timezone")?;
+            }
+            if let Some(screen) = &settings.shield_screen {
+                short(screen, 16, "shield_screen")?;
+            }
+            if let Some(lang) = &settings.shield_language {
+                short(lang, 16, "shield_language")?;
+            }
             if let Some(ua) = &settings.user_agent_custom {
                 short(ua, 2 * crate::tabs::identity::MAX_AGENT, "user_agent")?;
             }
@@ -1324,7 +1423,10 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
                 return Err(IpcError::Invalid("decision"));
             }
         }
-        UiCmd::AdblockAllow { site } | UiCmd::AdblockForget { site } => {
+        UiCmd::AdblockAllow { site }
+        | UiCmd::AdblockForget { site }
+        | UiCmd::ShieldAllow { site }
+        | UiCmd::ShieldForget { site } => {
             short(site, 2048, "site")?;
         }
         UiCmd::ForgetSite { site } | UiCmd::ForgetAppLink { site, .. } => {
@@ -1366,13 +1468,17 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::ReportFileDrop { slot } if *slot >= crate::reports::SLOTS => {
             return Err(IpcError::Invalid("report_file"));
         }
-        UiCmd::WallpaperChunk { offset, data } => {
+        UiCmd::WallpaperChunk {
+            offset,
+            data,
+            video,
+        } => {
             short(
                 data,
                 crate::ui::wallpaper::MAX_CHUNK.div_ceil(3) * 4,
                 "wallpaper",
             )?;
-            if *offset > crate::ui::wallpaper::MAX_BYTES {
+            if *offset > crate::ui::wallpaper::Kind::new(*video).max_bytes() {
                 return Err(IpcError::Invalid("wallpaper"));
             }
         }
@@ -1428,6 +1534,10 @@ pub struct TabView<'a> {
     pub blocked: u32,
     /// Реклама на сайте вкладки блокируется (не выключена вовсе и не для этого сайта).
     pub ads_blocked: bool,
+    /// Что замечено защитой от слежки на странице.
+    pub watch: Vec<crate::tabs::shield::Item>,
+    /// Защита действует на сайте вкладки (не выключена вовсе и не для этого сайта).
+    pub shielded: bool,
     /// Закреплена: узкая, только значок, в начале полосы.
     pub pinned: bool,
     /// Группа вкладки (из `ToUi::State::groups`).
@@ -1581,10 +1691,20 @@ pub enum ToUi<'a> {
         tabs: Vec<QuickTab>,
         items: Vec<Suggestion>,
     },
+    /// Картинки страниц для обзора вкладок; придёт снова, когда какая-то обновится.
+    Thumbs {
+        items: Vec<crate::tabs::thumbs::View>,
+    },
     /// Подсказки поисковой системы на набранный `q` (могут прийти позже `Suggestions`).
     Completions {
         q: &'a str,
         items: &'a [String],
+    },
+    /// Прогноз для города `city` или почему его нет (`city` — не нашёлся, `net`).
+    Weather {
+        city: &'a str,
+        forecast: Option<&'a crate::weather::Forecast>,
+        error: Option<&'a str>,
     },
     /// Ответ модели на вопрос помощника `id` или почему его нет (`off`, `net`,
     /// `limit`, `slow`, `upstream`, `bad`).
@@ -1660,6 +1780,18 @@ pub enum ToUi<'a> {
     Discord {
         status: &'a crate::discord::State,
     },
+    /// Защита от слежки: сайты-исключения и включён ли Tor (пояс в нём — UTC).
+    Shield {
+        sites: &'a [String],
+        tor: bool,
+        /// Известные программы записи действий.
+        recorders: Vec<&'static str>,
+    },
+    /// Замечено на странице вкладки.
+    Watched {
+        id: u64,
+        items: Vec<crate::tabs::shield::Item>,
+    },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
         id: u64,
@@ -1700,6 +1832,11 @@ pub enum ToUi<'a> {
         link: &'a str,
         /// Показать «Всегда разрешать для этого сайта».
         remember: bool,
+    },
+    /// Видно ли окно на экране и активно ли оно (`UiCmd::Front`).
+    Front {
+        seen: bool,
+        focused: bool,
     },
     /// Сайт просит разрешения; `id = 0` — закрыть окошко.
     PermissionAsk {
@@ -1873,6 +2010,8 @@ impl ToUi<'_> {
             | Self::Adblock(_)
             | Self::Discord { .. }
             | Self::Blocked { .. }
+            | Self::Shield { .. }
+            | Self::Watched { .. }
             | Self::Proxy(_)
             | Self::Translate(_)
             | Self::Permissions { .. }
@@ -2037,6 +2176,15 @@ mod tests {
         ));
         let out = serde_json::to_string(&ToUi::SettingsLeave).unwrap_or_default();
         assert_eq!(out, r#"{"type":"settings_leave"}"#);
+    }
+
+    #[test]
+    fn parses_overview() {
+        assert!(matches!(
+            parse(r#"{"cmd":"overview","open":true}"#),
+            Ok(UiCmd::Overview { open: true })
+        ));
+        assert!(parse(r#"{"cmd":"overview"}"#).is_err());
     }
 
     #[test]
@@ -2841,7 +2989,7 @@ mod tests {
     fn parses_wallpaper() {
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_chunk","offset":0,"data":"/9j/"}"#),
-            Ok(UiCmd::WallpaperChunk { offset: 0, data }) if data == "/9j/"
+            Ok(UiCmd::WallpaperChunk { offset: 0, data, video: false }) if data == "/9j/"
         ));
         // Полный кусок влезает в предел сообщения, кусок больше — нет.
         let chunk = |len: usize| {
@@ -2855,17 +3003,26 @@ mod tests {
         assert!(parse(&chunk(full + 4)).is_err());
         let far = format!(
             r#"{{"cmd":"wallpaper_chunk","offset":{},"data":"AAAA"}}"#,
-            crate::ui::wallpaper::MAX_BYTES + 1
+            crate::ui::wallpaper::Kind::Image.max_bytes() + 1
         );
         assert!(parse(&far).is_err());
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_commit"}"#),
-            Ok(UiCmd::WallpaperCommit)
+            Ok(UiCmd::WallpaperCommit { video: false, .. })
         ));
         assert!(matches!(
             parse(r#"{"cmd":"wallpaper_clear"}"#),
-            Ok(UiCmd::WallpaperClear)
+            Ok(UiCmd::WallpaperClear { video: false })
         ));
+        // Видео бывает больше картинки, но и у него есть предел.
+        let video = |offset: u64| {
+            parse(&format!(
+                r#"{{"cmd":"wallpaper_chunk","offset":{offset},"data":"AAAA","video":true}}"#
+            ))
+        };
+        let max = crate::ui::wallpaper::Kind::Video.max_bytes();
+        assert!(video(max).is_ok());
+        assert!(video(max + 1).is_err());
     }
 
     #[test]
@@ -2883,7 +3040,7 @@ mod tests {
         if let Ok(UiCmd::SaveSettings { settings }) = parse(
             r#"{"cmd":"save_settings","settings":{"appearance":{},"double_search":true,"proxy":"","sleep_minutes":5,"live_tabs":3,"crash_reports":false}}"#,
         ) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.crash_reports);
     }
@@ -2897,8 +3054,8 @@ mod tests {
             other => panic!("{other:?}"),
         };
         let mut s = crate::settings::Settings::default();
-        assert!(!s.discord, "статус видят другие: сам не включается");
-        s.apply(parse_in(
+        assert!(s.discord, "включён, пока не выключат");
+        s.apply(*parse_in(
             r#","discord":true,"discord_show":"page","discord_text":" Привет\n всем ","discord_time":false"#,
         ));
         let on = s.clone();
@@ -2906,8 +3063,11 @@ mod tests {
         assert_eq!(s.discord_show, crate::discord::Show::Page);
         assert_eq!(s.discord_text, "Привет всем");
         // Интерфейс без этих полей их не трогает.
-        s.apply(parse_in(""));
+        s.apply(*parse_in(""));
         assert_eq!(s, on);
+        assert!(!s.discord_chosen);
+        s.apply(*parse_in(r#","discord":false"#));
+        assert!(!s.discord && s.discord_chosen);
     }
 
     #[test]
@@ -2921,16 +3081,16 @@ mod tests {
         let mut s = crate::settings::Settings::default();
         assert!(s.usage_stats, "по умолчанию включено");
         if let Some(settings) = parse_in(r#","usage_stats":false"#) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.usage_stats);
         // Интерфейс без переключателя поле не шлёт — выключенное так и остаётся.
         if let Some(settings) = parse_in("") {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(!s.usage_stats);
         if let Some(settings) = parse_in(r#","usage_stats":true"#) {
-            s.apply(settings);
+            s.apply(*settings);
         }
         assert!(s.usage_stats);
     }

@@ -1,0 +1,74 @@
+name: Память функций на Windows
+
+# Сколько оперативной памяти добавляет каждая функция Bastion (features.ps1): чистый профиль и
+# одна изменённая настройка против запуска без неё, каждый круг на своей машине. Итоги — в
+# примечаниях к запуску; по ним обновляют таблицу ui/memcost.js.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/memory-features/**
+      - .github/workflows/memory-features.yml
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - run: bash .github/memory-pages/build.sh "$RUNNER_TEMP/pages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: memory-pages
+          path: ${{ runner.temp }}/pages
+          retention-days: 1
+
+  build:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked
+      - name: Tor рядом с программой, как после установки
+        shell: pwsh
+        run: |
+          packaging\tor\fetch.ps1
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target\release\bastion.exe out
+          Copy-Item target\tor-bundle\tor out\tor -Recurse
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bastion-dir
+          path: out
+          retention-days: 1
+
+  measure:
+    needs: [build, pages]
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
+        part: [nt, site, tabs]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: bastion-dir, path: exe }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: memory-pages, path: pages }
+      - name: Замер
+        shell: pwsh
+        run: .github/memory-features/features.ps1 (Resolve-Path exe) (Resolve-Path pages) "$env:RUNNER_TEMP\features" ${{ matrix.round }} ${{ matrix.part }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: features-${{ matrix.part }}-${{ matrix.round }}
+          path: ${{ runner.temp }}/features/*.png
+          retention-days: 14

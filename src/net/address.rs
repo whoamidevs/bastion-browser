@@ -82,7 +82,7 @@ mod tests {
         match route? {
             Route::Http(u) => Some((u.host, u.port, false)),
             Route::Socks5(u) => Some((u.host, u.port, true)),
-            Route::Direct => None,
+            Route::Direct | Route::Tor(_) | Route::Hold => None,
         }
     }
 

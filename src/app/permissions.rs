@@ -61,6 +61,10 @@ impl App {
             });
             return Some(granted);
         }
+        // Место Windows узнаёт сама, мимо Tor: в режиме Tor его не получает никто.
+        if crate::net::tor_on() && request.kinds.contains(&Perm::Geolocation) {
+            return Some(false);
+        }
         let mut all_allowed = true;
         for &kind in &request.kinds {
             match self.permission_state(request.tab, request.site.as_deref(), kind) {

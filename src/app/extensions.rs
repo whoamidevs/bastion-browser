@@ -98,12 +98,16 @@ pub(super) enum Action {
 /// Прослойки Bastion в расширениях из магазинов — нынешние (до запуска движка вкладок).
 /// Возвращает ID расширений, которые после запуска нужно перезапустить (`Action::Restart`).
 pub(super) fn refresh_installed(root: &std::path::Path) -> Vec<String> {
+    // Режим Tor: движок без расширений, обновим при обычном запуске.
+    if crate::net::tor_on() {
+        return Vec::new();
+    }
     background::refresh(&root.join("extension-store"))
 }
 
 pub(super) fn build_host(window: &Window, context: &mut WebContext, look: Look) -> Result<WebView> {
     let builder = WebViewBuilder::new_with_web_context(context)
-        .with_browser_extensions_enabled(true)
+        .with_browser_extensions_enabled(!crate::net::tor_on())
         .with_visible(false);
     webview::build_child(webview::styled(builder, look), window)
         .context("не удалось открыть профиль вкладок")
@@ -333,6 +337,10 @@ impl super::App {
     }
 
     pub(super) fn run_extensions(&mut self, action: Action) {
+        // В режиме Tor движок запущен без расширений, и управлять нечем.
+        if crate::net::tor_on() {
+            return;
+        }
         if self.extensions_busy {
             const WAIT: &str = "Дождитесь завершения операции с расширениями";
             // Значок на панели ошибок списка не показывает — щелчок не должен пропадать молча.

@@ -486,6 +486,7 @@ fn curl() -> Command {
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
+    crate::net::guard_curl(&mut cmd);
     cmd
 }
 

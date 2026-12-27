@@ -71,15 +71,33 @@
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
     layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
     tabTitles: true, showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
-    // Фон окна: как в теме, свой цвет, градиент или своя картинка (bgImage — метка
+    // Фон из галереи (ui/backdrops.js) и показывать ли фон за панелями окна.
+    bgScene: 'aurora', bgPanels: true,
+    // Новая вкладка: где какие виджеты и что в них (ui/widgets.js); null — как всегда.
+    ntLayout: null,
+    // Фон окна: как в теме, из галереи, свой цвет, градиент или своя картинка (bgImage — метка
     // версии файла wallpaper.jpg в профиле, 0 — картинки нет).
     bgKind: 'theme', bgColor: '#2b2140', bgFrom: '#5b3fd9', bgVia: '#c2477f', bgTo: '#f0a24f', bgAngle: 135, bgImage: 0,
+    // Живые обои (ui/live.js): сцена, метка версии своего видео (0 — нет), скорость, плавность
+    // (eco, normal, max) и стоять ли им, когда Bastion не активен.
+    bgLive: 'aurora', bgVideo: 0, liveSpeed: 1, liveQuality: 'normal', liveIdle: false,
     bgDim: 0.25, bgNewtab: true, glass: 0.5, glassBlur: 18, depth: 0,
     // Свои цвета частей поверх темы; пусто — из темы.
     colTab: '', colOmni: '', colText: '', colIcons: '',
     // Быстрый поиск по Ctrl+Shift+A и история в нём.
     quickSearch: true, quickHistory: true,
+    // Подписи «сколько памяти» у настроек (ui/memcost.js).
+    memCost: true,
+    // Панель (ui/barkit.js): что на ней и в каком порядке; null — как всегда. barOrder и
+    // actsOrder — прежний порядок групп: из него собирается панель, пока свою не настроили.
+    bar: null, barHide: [], sideOmniLow: false,
+    // Обзор вкладок: сочетание ('cse' — Ctrl+Shift+E, 'tick' — Ctrl+`, 'f4'), картинки
+    // страниц, размер карточек (s, m, l) и кнопка перед вкладками. Первые три читает и Rust.
+    overview: true, overviewKey: 'cse', overviewShots: true, overviewSize: 'm', overviewBtn: true,
     barOrder: ['nav', 'tabs', 'omni', 'acts'], actsOrder: ['dl', 'ext', 'net', 'apps', 'ai', 'set'],
+    // Вид панели: размер, вкладки, адресная строка, кнопки, кнопки окна, панель закладок.
+    barSize: 'm', tabShape: 'card', tabWidth: 190, omniShape: 'fill', omniWidth: 30, omniAlign: 'center',
+    btnShape: 'plain', winLook: 'win', winSide: 'right', bmLook: 'full', bmCenter: false,
     // Мини-приложения (ui/webapps.js): сторона, ширина и что открывали последним.
     webappsSide: 'right', webappsWidth: 400, webappsLast: '',
     // Рабочие пространства (переключатель) и открепляемая боковая панель: sideFree —
@@ -88,6 +106,7 @@
   };
   const BAR_PARTS = DEFAULTS.barOrder;
   const ACT_PARTS = DEFAULTS.actsOrder;
+  const NAV_PARTS = ['back', 'forward', 'reload'];
   // Свой порядок частей: только известные, каждая один раз. Недостающая (новая кнопка
   // в обновлении) встаёт перед той, перед которой стоит по умолчанию.
   const orderOf = (v, all) => {
@@ -105,7 +124,7 @@
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, search_suggest: true, helper_ai: true, discord: false, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, tor_mode: 'auto', tor_bridges: '', tor_stop: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, shield: true, shield_recorders: true, shield_allowed: [], shield_replay: false, shield_ignore: [], shield_dot: true, shield_timezone: '', shield_canvas: 'default', shield_audio: null, shield_gpu: 0, shield_cores: 8, shield_memory: 8, shield_screen: '1920x1080', shield_voices: false, shield_device: 'default', shield_language: '', shield_webrtc: false, shield_stay: false, shield_deaf: false, search_suggest: true, helper_ai: true, discord: true, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   // Мини-приложения (ui/webapps.js): создаются ниже, а снимок и раскладка о них спрашивают.
@@ -182,7 +201,7 @@
   // щелчок по нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', qs: '#qs', side: '#side' };
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', qs: '#qs', bk: '#bkp', side: '#side' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -240,6 +259,8 @@
   function setOverlay(reason, on) {
     // Окошко масштаба уступает место любому окну поверх страницы.
     if (on) zm.close();
+    // Обзор вкладок непрозрачный: живые обои под ним стоят.
+    if (reason === 'ovw') Live.cover(on);
     if (LIVE[reason]) {
       if (on) overlayReasons.add(reason); else overlayReasons.delete(reason);
       holes.set(reason, on);
@@ -300,7 +321,10 @@
     spaces: () => (spacesOn() ? S.spaces : null),
     // Меню панели: перенести её к другому краю окна или открыть раскладку.
     barDown: () => barDown(),
+    barSide: () => A.layout === 'side',
+    barTune: !INCOGNITO,
     bar(what) {
+      if (what === 'tune') { bk.open(); return; }
       if (what === 'move') setA('barPos', barDown() ? 'top' : 'bottom');
       else if (what === 'layout') openSettings('layout');
       else if (what === 'tasks') send({ cmd: 'open_tasks' });
@@ -322,6 +346,14 @@
   }
   // ---------- узкое окно: кнопки справа, которым не хватило места, — в «»» (ui/barfit.js) ----------
   const bf = createBarFit({ esc, ms, setOverlay, barDown: () => barDown(), layout: () => A.layout });
+  // ---------- настройка панели (ui/barkit.js) ----------
+  const bk = createBarKit({
+    esc, ms, setOverlay, barDown: () => barDown(), toast: (t) => toast(t), icon,
+    get A() { return A; },
+    DEFAULTS, list: () => barList(), setList: (list) => setBar(list), derived: () => barDerived(DEFAULTS),
+    act: (action) => hotkey(action), system: () => SYS, activeTab: () => activeTab(), copyText: (t) => copyText(t),
+    reveal: () => revealSide(), changed() { applyAppearance(); saveSettings(); },
+  });
   // ---------- ссылки на приложения (ui/applink.js) ----------
   const xap = createAppLink({ esc, send, setOverlay });
   // ---------- разрешения сайтов (ui/permissions.js) ----------
@@ -329,18 +361,20 @@
   const pm = createPermissions({ esc, send, setOverlay, isPage, whenVisible: (cb) => snap.whenVisible(cb), toast: (t) => toast(t), activeTab: () => activeTab(), favHtml: (u) => favHtml(u), openSettings: (s) => openSettings(s) });
   // ---------- локальный менеджер паролей (ui/passwords.js) ----------
   const pw = createPasswords({ esc, send, setOverlay, whenVisible: (cb) => snap.whenVisible(cb), overlayOpen: () => overlayReasons.size > 0, copyText: (t) => copyText(t), toast: (t) => toast(t), activeTab: () => activeTab(), isPage, favHtml: (u) => favHtml(u), openSettings: (s) => openSettings(s) });
+  // ---------- защита от слежки (ui/shield.js) ----------
+  const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync() });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
-  const ab = createAdblock({ esc, send, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
+  const ab = createAdblock({ esc, send, shield: sh, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
 
   // ---------- прокси WARP (ui/warp.js) ----------
   const wp = createWarp({
     esc, send, closeOthers: () => { zm.close(); ab.close(); }, openSettings: (s) => openSettings(s),
     copyText: (t) => copyText(t), toast: (t) => toast(t),
     report: () => { panels.bugSoon(); openSettings('system'); },
-    btnKept: () => A.netBtnKept === true, keepBtn: (on) => keepNetBtn(on),
+    btnKept: () => A.netBtnKept === true, keepBtn: (on) => keepNetBtn(on), system: () => SYS,
   });
   // Выключили WARP щитом — щит остаётся на панели, чтобы им же включить WARP снова;
-  // выключили в «Настройки → WARP и прокси» — прячется (#42, #104). Сохраняем сразу:
+  // выключили в «Настройки → Tor, WARP и прокси» — прячется (#42, #104). Сохраняем сразу:
   // другие окна узнают об этом раньше, чем о выключенном WARP, и их щит не мигнёт.
   function keepNetBtn(on) {
     if ((A.netBtnKept === true) === on) return;
@@ -373,34 +407,75 @@
   // ---------- раскладка ----------
   // Панель (вкладки и адресная строка) у нижнего края окна — для одной и двух строк.
   function barDown() { return A.layout !== 'side' && A.barPos === 'bottom'; }
+  // Что на панели, по порядку. Пока панель не настраивали — из прежних «Порядка» и
+  // выключателей кнопок (`from` — чьи настройки).
+  function barDerived(from = A) {
+    const acts = orderOf(from.actsOrder, ACT_PARTS).filter((x) => (x !== 'ai' || from.showAiBtn !== false) && (x !== 'net' || from.showNetBtn !== false));
+    const part = { nav: from.showNav === false ? [] : NAV_PARTS, tabs: ['tabs'], omni: ['omni'], acts };
+    return orderOf(from.barOrder, BAR_PARTS).flatMap((p) => part[p]);
+  }
+  const barList = () => (Array.isArray(A.bar) ? bk.clean(A.bar) : barDerived());
+  // Прежние выключатели «Кнопки навигации», «Кнопка ИИ» и «Кнопка прокси» — та же панель.
+  const BAR_SHOW = { showNav: NAV_PARTS, showAiBtn: ['ai'], showNetBtn: ['net'] };
+  function syncBarShow() {
+    if (!Array.isArray(A.bar)) return;
+    for (const [k, ids] of Object.entries(BAR_SHOW)) A[k] = ids.some((id) => A.bar.includes(id));
+  }
+  function setBar(list) {
+    A.bar = list && bk.clean(list);
+    syncBarShow();
+  }
+  function showOnBar(key) {
+    if (!Array.isArray(A.bar)) return;
+    const ids = BAR_SHOW[key];
+    const rest = A.bar.filter((x) => !ids.includes(x));
+    if (A[key]) {
+      const at = rest.indexOf('set');
+      rest.splice(key === 'showNav' ? 0 : at < 0 ? rest.length : at, 0, ...ids);
+    }
+    A.bar = rest;
+  }
   let placed = '';
   function place() {
     const l = A.layout;
     app.dataset.layout = l;
     app.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
     placeSide();
-    const order = orderOf(A.barOrder, BAR_PARTS);
-    const acts = orderOf(A.actsOrder, ACT_PARTS);
-    const key = `${l}|${order}|${acts}`;
+    const list = barList();
+    const low = A.sideOmniLow === true || (!A.bar && orderOf(A.barOrder, BAR_PARTS).join() !== BAR_PARTS.join());
+    const key = `${l}|${list}|${low}`;
     if (key === placed) { bf.fit(); queueLayout(); return; }
     placed = key;
-    const [nav, tabs, omni, actsEl, wc, grow] = ['#nav', '#tabs', '#omni', '#acts', '#wc', '#growA'].map((s) => $(s));
+    const [nav, mid, tabs, omni, actsEl, wc, grow] = ['#nav', '#mid', '#tabs', '#omni', '#acts', '#wc', '#growA'].map((s) => $(s));
     const [pin, spaces, head] = ['#sidePin', '#spaces', '#spHead'].map((s) => $(s));
-    const part = { nav, tabs, omni, acts: actsEl };
-    // Порядок частей на панели — свой (Настройки → Раскладка → Порядок), кнопки окна — всегда с краю.
-    const parts = (...only) => order.filter((p) => only.includes(p)).map((p) => part[p]);
+    // Панель — список (ui/barkit.js): вкладки и адресная строка делят его на три ряда кнопок —
+    // до них (#nav), между ними (#mid) и после (#acts). Кнопки окна — всегда с краю.
+    const big = (id) => (id === 'tabs' && l !== 'two') || id === 'omni';
+    const runs = [[], [], []];
+    const bigs = [];
+    for (const id of list) {
+      if (big(id)) bigs.push(id === 'tabs' ? tabs : omni);
+      else if (id !== 'tabs') runs[l === 'two' && bigs.length ? 2 : bigs.length].push(id);
+    }
+    if (l === 'side') {
+      // Сбоку: до трёх первых кнопок — наверху рядом с кнопками окна, остальные — внизу панели.
+      const top = runs[0].splice(0, 3);
+      runs[2] = [...runs[0], ...runs[1], ...runs[2]];
+      runs[0] = top;
+      runs[1] = [];
+    }
     if (l === 'two') {
       $('#row1').append(tabs, wc);
-      $('#row2').append(...parts('nav', 'omni', 'acts'));
-      $('#parts').append(grow);
+      $('#row2').append(nav, omni, actsEl);
+      $('#parts').append(grow, mid);
       $('#row2').after($('#bmbar'));
     } else if (l === 'side') {
       $('#sideTop').append(pin, nav, grow, wc);
-      // Сбоку адресная строка по умолчанию над вкладками; свой порядок — как на панели.
-      const own = order.join() !== BAR_PARTS.join();
+      $('#parts').append(mid);
+      // Сбоку адресная строка над вкладками, а кто перенёс её вниз — под ними.
       const before = tabs.parentNode === $('#side') ? tabs.previousElementSibling : null;
       const slot = before === head ? head.previousElementSibling : before;
-      $('#side').append(...(own ? parts('omni', 'tabs', 'acts') : [omni, tabs, actsEl]));
+      $('#side').append(...(low ? [tabs, omni, actsEl] : [omni, tabs, actsEl]));
       // Место островка (ui/island.js) — прямо над вкладками, где бы они теперь ни стояли.
       if (slot && slot !== omni && slot !== actsEl && slot.id !== 'sideTop') $('#side').insertBefore(slot, tabs);
       // Название открытого пространства — над его вкладками, переключатель — внизу панели.
@@ -409,7 +484,7 @@
       // Вкладки сбоку: панель закладок — над страницей, а не над всем окном.
       $('#main').prepend($('#bmbar'));
     } else {
-      $('#row1').append(...parts('nav', 'tabs', 'omni', 'acts'), wc);
+      $('#row1').append(nav, bigs[0], mid, bigs[1], actsEl, wc);
       $('#parts').append(grow);
       $('#row2').after($('#bmbar'));
     }
@@ -418,10 +493,11 @@
       tabs.before(spaces);
       $('#parts').append(pin, head);
     }
-    // Кнопки справа: «Обновить» и ответы — всегда первыми, остальные — в своём порядке.
-    const ACT = { dl: ['#dlBtn'], ext: ['#extensionActions', '#chromeExtensionInstall', '#extensionsBtn'], net: ['#netBtn'], apps: ['#waBtn'], ai: ['#aiBtn'], set: ['#setBtn'] };
-    // «»» — то, что не влезло в узкое окно, — всегда последней.
-    actsEl.append(...['#bivBtn', '#ansBtn', '#updBtn'].map((s) => $(s)), ...acts.flatMap((a) => ACT[a].map((s) => $(s))), $('#moreBtn'));
+    bk.dress(runs);
+    // «Обновить», ответы и установка расширения — всегда первыми в правом ряду, «»» — то, что
+    // не влезло в узкое окно, — всегда последней.
+    actsEl.prepend(...['#bivBtn', '#ansBtn', '#updBtn', '#chromeExtensionInstall'].map((s) => $(s)));
+    actsEl.append($('#moreBtn'));
     bf.fit();
     queueLayout();
   }
@@ -490,9 +566,12 @@
   // это он же, размытый и прикрытый цветом темы (--veil), а на новой вкладке он чистый.
   // Страница сайта — свой webview поверх интерфейса: её всё это не касается.
   function applyLook(st) {
-    const kind = ['color', 'gradient', 'image'].includes(A.bgKind) ? A.bgKind : 'theme';
+    const kind = ['scene', 'color', 'gradient', 'image', 'live', 'video'].includes(A.bgKind) ? A.bgKind : 'theme';
+    const live = kind === 'live' || (kind === 'video' && +A.bgVideo > 0);
     let wall = '';
-    if (kind === 'color') {
+    if (kind === 'scene') {
+      wall = Backdrops.css(A.bgScene);
+    } else if (kind === 'color') {
       const c = hex(A.bgColor, DEFAULTS.bgColor);
       wall = `linear-gradient(${c},${c})`;
     } else if (kind === 'gradient') {
@@ -501,9 +580,17 @@
       if (stops.length) wall = `linear-gradient(${Math.round(clamp(A.bgAngle, 0, 360, 135))}deg,${stops.join(',')})`;
     } else if (kind === 'image' && +A.bgImage > 0) {
       wall = `url("wallpaper.jpg?v=${Math.round(+A.bgImage)}")`;
+    } else if (live) {
+      // Под живыми обоями и за панелями — их снимок.
+      wall = Live.css(A);
     }
-    root.toggleAttribute('data-wall', !!wall);
-    root.toggleAttribute('data-wall-nt', !!wall && A.bgNewtab !== false);
+    Live.apply(A, live && !INCOGNITO ? kind : '');
+    const onNt = !!wall && A.bgNewtab !== false;
+    root.toggleAttribute('data-wall', !!wall && A.bgPanels !== false);
+    root.toggleAttribute('data-wall-nt', onNt);
+    // Светлый фон в тёмной теме (и наоборот): цвета новой вкладки — под фон, а не под тему.
+    const tone = !onNt ? '' : kind === 'scene' ? Backdrops.tone(A.bgScene) : live ? Live.tone(A) : '';
+    if (tone && tone !== root.dataset.mode) root.dataset.ntTone = tone; else delete root.dataset.ntTone;
     if (wall) st.setProperty('--wall', wall); else st.removeProperty('--wall');
     const dim = clamp(A.bgDim, 0, 0.9, 0.25);
     const glass = clamp(A.glass, 0, 1, 0.5);
@@ -630,10 +717,9 @@
     st.setProperty('--font', A.font === 'custom' && custom ? `"${custom}",${FONTS.system}` : (FONTS[A.font] || FONTS.system));
     applyLook(st);
     if (INCOGNITO) incognitoLook(st);
-    app.classList.toggle('no-nav', !A.showNav);
+    bk.look();
     app.classList.toggle('tab-icons', !A.tabTitles);
-    app.classList.toggle('no-ai-btn', !A.showAiBtn);
-    app.classList.toggle('no-net-btn', A.showNetBtn === false);
+    syncOvBtn();
     bm.configure(A.bookmarksBar !== false);
     applyUserCss(A.customCss);
     renderDs();
@@ -646,6 +732,8 @@
     biv.reposition();
     renderOmni();
     panels.sync();
+    bk.sync();
+    newtab.onLook();
     sendThemeColors();
   }
   darkScheme.addEventListener('change', () => { if (A.mode === 'system') applyAppearance(); });
@@ -660,7 +748,7 @@
     st.setProperty('--c', 0.02);
     st.setProperty('--acc', INCOGNITO_ACCENT);
     st.setProperty('--acc-fg', fgFor(INCOGNITO_ACCENT));
-    for (const a of ['data-wall', 'data-wall-nt', 'data-col-tab', 'data-col-omni']) root.removeAttribute(a);
+    for (const a of ['data-wall', 'data-wall-nt', 'data-nt-tone', 'data-col-tab', 'data-col-omni']) root.removeAttribute(a);
     for (const k of ['--wall', '--tab-on', '--tab-on-fg', '--omni-bg', '--omni-bg-fg', '--ic', '--t1', '--t2', '--t3']) st.removeProperty(k);
   }
 
@@ -743,6 +831,9 @@
         double_search: !!B.double_search,
         proxy_mode: B.proxy_mode === 'custom' ? 'custom' : 'warp',
         proxy_custom: String(B.proxy_custom || ''),
+        tor_mode: B.tor_mode || 'auto',
+        tor_bridges: String(B.tor_bridges || ''),
+        tor_stop: !!B.tor_stop,
         proxy_bypass: Array.isArray(B.proxy_bypass) ? B.proxy_bypass.map(String) : null,
         warp_ipv6: !!B.warp_ipv6,
         ai_new_chat: B.ai_new_chat !== false,
@@ -766,6 +857,25 @@
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         adblock_cookies: B.adblock_cookies !== false,
+        shield: B.shield !== false,
+        shield_recorders: B.shield_recorders !== false,
+        shield_allowed: B.shield_allowed || [],
+        shield_replay: !!B.shield_replay,
+        shield_ignore: B.shield_ignore || [],
+        shield_dot: B.shield_dot !== false,
+        shield_audio: B.shield_audio || null,
+        shield_gpu: Number(B.shield_gpu) || 0,
+        shield_cores: Number(B.shield_cores) || 8,
+        shield_memory: Number(B.shield_memory) || 8,
+        shield_screen: String(B.shield_screen || ''),
+        shield_voices: !!B.shield_voices,
+        shield_timezone: String(B.shield_timezone || ''),
+        shield_canvas: String(B.shield_canvas || 'default'),
+        shield_device: String(B.shield_device || 'default'),
+        shield_language: String(B.shield_language || ''),
+        shield_webrtc: !!B.shield_webrtc,
+        shield_stay: !!B.shield_stay,
+        shield_deaf: !!B.shield_deaf,
         search_suggest: B.search_suggest !== false,
         helper_ai: B.helper_ai !== false,
         // null — бета-версии ещё не включали и не выключали: Rust не трогает поле.
@@ -789,6 +899,7 @@
     A[key] = value;
     // Открепить можно только боковую панель: открепили при вкладках сверху — они уходят вбок.
     if (key === 'sideFree' && value === true) A.layout = 'side';
+    if (BAR_SHOW[key]) showOnBar(key);
     if (['hue', 'tint', 'accent', 'mode', 'oled'].includes(key)) A.preset = 'custom';
     applyAppearance();
     saveSettings();
@@ -796,9 +907,12 @@
   function mergeAppearance(obj) {
     const next = { ...A };
     // Своя картинка фона — файл в профиле владельца темы: метку его версии не берём.
-    // Что он открывал в мини-приложениях — тоже не часть темы.
-    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'webappsLast' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    // Что он открывал в мини-приложениях и его страница с заметками — тоже не часть темы.
+    for (const k of Object.keys(DEFAULTS)) if (k !== 'bgImage' && k !== 'bgVideo' && k !== 'webappsLast' && k !== 'ntLayout' && k in obj && typeof obj[k] === typeof DEFAULTS[k]) next[k] = obj[k];
+    // Тема из версии без своей панели: её «Порядок» и выключатели кнопок действуют как раньше.
+    if (!('bar' in obj) && ['barOrder', 'actsOrder', ...Object.keys(BAR_SHOW)].some((k) => k in obj)) next.bar = null;
     A = next;
+    syncBarShow();
     A.preset = 'custom';
     applyAppearance();
   }
@@ -1180,7 +1294,10 @@
     if (el && !el.classList.contains('out')) tm.open(+el.dataset.id, e.clientX, e.clientY);
   });
   document.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented || A.layout === 'side') return;
+    if (e.defaultPrevented) return;
+    // По кнопке панели — тоже её меню: там «Настроить панель…». Сбоку — только по кнопкам.
+    if (e.target.closest('#nav, #mid, #acts, #sideTop, #newTabBtn') && !e.target.closest('.wc, .side-pin')) { e.preventDefault(); tm.open(null, e.clientX, e.clientY); return; }
+    if (A.layout === 'side') return;
     if (!e.target.closest('#row1, #row2') || e.target.closest('button,input,textarea,select,.tab,.omni,.wc,[data-nodrag]')) return;
     e.preventDefault();
     tm.open(null, e.clientX, e.clientY);
@@ -1322,7 +1439,7 @@
   }
   // В панели что-то делают — она не уезжает, даже если мышь ушла.
   const sideBusy = () => (document.hasFocus() && $('#side').contains(document.activeElement) && document.activeElement.matches('input, textarea, select'))
-    || tm.isOpen() || dl.isOpen() || $('#sug').classList.contains('on') || !!$('#actm.on') || !!$('#tablist .tab.drag');
+    || tm.isOpen() || dl.isOpen() || $('#sug').classList.contains('on') || !!$('#actm.on') || bk.isOpen() || !!$('#tablist .tab.drag');
   function foldLater(delay = 260) {
     clearTimeout(peekTimer);
     peekTimer = setTimeout(function check() {
@@ -1369,15 +1486,21 @@
   });
 
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
+  Live.start({ host: $('#ntWall'), send, onStill: () => applyAppearance() });
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay,
+    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings,
+    get A() { return A; },
+    toast: (t) => toast(t),
+    pickWallpaper: (file, before) => panels.pickWallpaper(file, before), pickVideo: (file, before) => panels.pickVideo(file, before),
+    fgFor: (c) => fgFor(c),
+    focusBar() { inp.focus(); inp.select(); },
     colors: FAV_COLORS,
     system: () => SYS,
     // Поверх открыто окно (настройки, загрузки…): ввод с клавиатуры не перехватываем.
     blocked: () => overlayReasons.size > 0,
     // Поиск новой вкладки работает через подсказки адресной строки.
     sug: { input: (el) => updateSug(el), key: (e) => onOmniKey(e), hide: () => hideSug() },
-    openSettings(section) { dl.close(); upd.close(); panels.open(section); },
+    openSettings: (section) => { dl.close(); upd.close(); openSettings(section); },
     openHistory: () => openHistory(),
     // Кнопка «Помощник»: панель ИИ со строкой помощника.
     toggleHelper() { dl.close(); upd.close(); if (panelOpen()) closeAi(); else openChat(); },
@@ -1415,8 +1538,34 @@
     wp.close();
     qs.open();
   }
+  // ---------- обзор вкладок сеткой (ui/overview.js) ----------
+  const OV_KEYS = { cse: 'Ctrl+Shift+E', tick: 'Ctrl+`', f4: 'F4' };
+  const ov = createOverview({
+    esc, send, ms, setOverlay, NEWTAB, favHtml: (u) => favHtml(u), button: $('#ovBtn'),
+    tabs: () => S.tabs.filter(inSpace),
+    groups: () => S.groups,
+    active: () => S.active,
+    shots: () => A.overviewShots !== false,
+    size: () => (['s', 'l'].includes(A.overviewSize) ? A.overviewSize : 'm'),
+    back() { if (activeTab()?.url === NEWTAB) newtab.focus(); else send({ cmd: 'quick_closed' }); },
+  });
+  function toggleOverview() {
+    if (A.overview === false || overlayReasons.has('onb') || extensionPrompt.open) return;
+    isl.onOmniFocus();
+    ab.close();
+    wp.close();
+    ov.open();
+  }
+  function syncOvBtn() {
+    const b = $('#ovBtn');
+    b.hidden = A.overview === false || A.overviewBtn === false;
+    b.title = `Обзор вкладок (${OV_KEYS[A.overviewKey] || OV_KEYS.cse})`;
+  }
+  $('#ovBtn').addEventListener('click', () => hotkey('overview'));
   // ---------- вкладка загрузок (ui/dlpage.js) ----------
   const dp = createDlPage({ esc, send, toast: (t) => toast(t), copyText: (t) => copyText(t), dl });
+  let wantTune = false;
+  let wantGuide = null;
   function renderContent() {
     const t = activeTab();
     // Новая вкладка на экране: активная или вторая половина пары рядом со страницей.
@@ -1428,6 +1577,9 @@
     c.classList.toggle('zz', zz);
     if (zz) renderWaking(t);
     newtab.render(nt, S.topSites);
+    Live.show(nt);
+    if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
+    if (wantGuide && own) { const then = wantGuide; wantGuide = null; then(); }
     const hs = isHistory(t);
     c.classList.toggle('hs', hs);
     hist.render(hs, t?.id);
@@ -2141,10 +2293,8 @@
   (function watchScale() {
     matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { renderCaps(); watchScale(); }, { once: true });
   })();
-  $('#nav').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]');
-    if (b) send({ cmd: b.dataset.act });
-  });
+  // «Назад», «Вперёд» и «Обновить» — в любом месте панели.
+  for (const b of $$('#nav [data-act]')) b.addEventListener('click', () => send({ cmd: b.dataset.act }));
 
   // ---------- горячие клавиши (когда фокус в интерфейсе) ----------
   function keyAction(e) {
@@ -2152,6 +2302,10 @@
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState('AltGraph');
     const c = e.code;
     if (c === 'Escape' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) return 'task_manager';
+    if (A.overview !== false) {
+      const k = A.overviewKey;
+      if (k === 'tick' ? mod && !e.shiftKey && c === 'Backquote' : k === 'f4' ? c === 'F4' && !mod && !e.altKey && !e.shiftKey : mod && e.shiftKey && c === 'KeyE') return 'overview';
+    }
     if (mod && e.shiftKey && c === 'KeyT') return 'restore_tab';
     if (mod && !e.shiftKey && c === 'KeyT') return 'new_tab';
     if (mod && !e.shiftKey && c === 'KeyN') return 'new_window';
@@ -2186,7 +2340,7 @@
     return null;
   }
   document.addEventListener('keydown', (e) => {
-    if (extensionPrompt.open || qs.key(e)) return;
+    if (extensionPrompt.open || qs.key(e) || ov.key(e)) return;
     const a = keyAction(e);
     if (a) {
       if (overlayReasons.has('onb') && a !== 'reload') { e.preventDefault(); return; }
@@ -2203,6 +2357,8 @@
   }, true);
   function hotkey(a) {
     if (a !== 'quick_search') qs.close();
+    bk.close();
+    if (a !== 'overview') ov.close();
     tm.close();
     bm.close();
     if (a !== 'downloads' && dl.isOpen()) dl.close();
@@ -2217,6 +2373,7 @@
         else { revealSide(); startFind(); }
         break;
       case 'quick_search': toggleQuick(); break;
+      case 'overview': toggleOverview(); break;
       case 'settings': openSettings(); break;
       case 'history': if (!overlayReasons.has('onb')) openHistory(); break;
       case 'downloads': if (!overlayReasons.has('onb')) dl.toggle(); break;
@@ -2264,17 +2421,26 @@
     webApps: wa,
     passwords: pw,
     adblock: ab,
+    shield: sh,
     openUpdate() { dl.close(); upd.open(); },
     openNotes() { dl.close(); upd.openNotes(); },
     closeSettings,
     openHistory: (own) => openHistory(null, own),
+    // «Настроить страницу» из настроек: новая вкладка откроется сразу в правке.
+    customizeBar: (what) => bk.open(what),
+    customizeNewtab() { wantTune = true; send({ cmd: 'new_tab' }); },
+    // Шаг приветствия «Сделайте Bastion своим»: правим саму новую вкладку и панель, они видны рядом.
+    // Bastion открыли ссылкой — новой вкладки на экране нет: откроем её, правка начнётся в ней.
+    guide: newtab.guide,
+    barReady: bk.ready,
+    needNewtab(then) { wantGuide = then; if (then) send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),
     openSettings: (section) => openSettings(section),
     openDownloads: () => openDownloads(),
     applyAppearance,
     saveSettings,
     refresh() { renderDs(); wa.render(); panels.sync(); },
-    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, webappsWidth: A.webappsWidth, webappsLast: A.webappsLast, netBtnKept: A.netBtnKept }; applyAppearance(); },
+    resetAppearance() { A = { ...DEFAULTS, aiWidth: A.aiWidth, webappsWidth: A.webappsWidth, webappsLast: A.webappsLast, netBtnKept: A.netBtnKept, ntLayout: A.ntLayout }; applyAppearance(); },
   });
 
   // ---------- вкладка настроек ----------
@@ -2392,7 +2558,7 @@
   }
   function renderChromeInstall() {
     const button = $('#chromeExtensionInstall');
-    button.hidden = SYS.platform !== 'windows' || !storeInstall(activeTab()?.url);
+    button.hidden = SYS.platform !== 'windows' || SYS.tor || !storeInstall(activeTab()?.url);
     button.disabled = extensionInstallBusy;
     button.classList.toggle('busy', extensionInstallBusy);
     $('#chromeExtensionLabel').textContent = extensionInstallBusy ? 'Загрузка…' : 'Установить в Bastion';
@@ -2446,6 +2612,7 @@
     isl.sync();
     tmem.sync();
     qs.sync();
+    ov.sync();
   }
   const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
   const sitesIn = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -2454,7 +2621,7 @@
     settings(m) {
       const s = m.settings || {};
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, tor_mode: s.tor_mode || 'auto', tor_bridges: s.tor_bridges || '', tor_stop: !!s.tor_stop, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, shield: s.shield !== false, shield_recorders: s.shield_recorders !== false, shield_allowed: s.shield_allowed || [], shield_replay: !!s.shield_replay, shield_ignore: s.shield_ignore || [], shield_dot: s.shield_dot !== false, shield_audio: s.shield_audio || null, shield_gpu: s.shield_gpu || 0, shield_cores: s.shield_cores || 8, shield_memory: s.shield_memory || 8, shield_screen: s.shield_screen || '1920x1080', shield_voices: !!s.shield_voices, shield_timezone: s.shield_timezone || '', shield_canvas: s.shield_canvas || 'default', shield_device: s.shield_device || 'default', shield_language: s.shield_language || '', shield_webrtc: !!s.shield_webrtc, shield_stay: !!s.shield_stay, shield_deaf: !!s.shield_deaf, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
       wa.onSettings(s);
       applyAppearance();
@@ -2554,7 +2721,7 @@
       $('[data-win=maximize]').title = S.maximized ? 'Восстановить' : 'Развернуть';
       renderCaps();
     },
-    system(m) { SYS = { ...SYS, ...(m.status || {}) }; panels.onSystem(); newtab.onSystem(); renderChromeInstall(); $('#extensionsBtn').hidden = SYS.platform !== 'windows'; configureIsland(); },
+    system(m) { SYS = { ...SYS, ...(m.status || {}) }; panels.onSystem(); newtab.onSystem(); renderChromeInstall(); $('#extensionsBtn').hidden = SYS.platform !== 'windows' || !!SYS.tor; configureIsland(); },
     imported(m) { panels.onImported(m); newtab.onImported(m); },
     installed(m) { panels.onInstalled(m); },
     downloads(m) { dl.onList(m); isl.onDownloads(m); dp.onList(m); },
@@ -2582,6 +2749,8 @@
     password_field(m) { pw.onField(m); },
     password_sources(m) { pw.onSources(m); },
     adblock(m) { ab.onState(m); },
+    shield(m) { sh.onState(m); },
+    watched(m) { ab.onWatched(m); },
     discord(m) { panels.onDiscord(m); },
     blocked(m) { ab.onBlocked(m); },
     zoom(m) { zm.onZoom(m); },
@@ -2590,9 +2759,12 @@
     answers(m) { ans.onList(m); },
     report_file(m) { panels.onReportFile(m); },
     wallpaper(m) { panels.onWallpaper(m); },
+    front(m) { Live.front(m); },
+    weather(m) { newtab.onWeather(m); },
     history(m) { hist.onPage(m); },
-    tasks(m) { tk.onData(m); tmem.onData(m); },
+    tasks(m) { tk.onData(m); tmem.onData(m); panels.onTasks(m); },
     quick(m) { qs.onResults(m); },
+    thumbs(m) { ov.onThumbs(m); },
     history_count(m) { hist.onCount(m); },
     bookmarks(m) { bm.onList(m); },
     // Вкладку из другого окна отпустили над этим окном: её место в полосе — по точке.

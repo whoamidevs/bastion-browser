@@ -8,11 +8,15 @@
 <title>Bastion</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="history.css">
+<link rel="stylesheet" href="widgets.css">
 <link rel="stylesheet" href="quick.css">
+<link rel="stylesheet" href="overview.css">
 <link rel="stylesheet" href="tasks.css">
 <link rel="stylesheet" href="dlpage.css">
 <link rel="stylesheet" href="passwords.css">
 <link rel="stylesheet" href="webapps.css">
+<link rel="stylesheet" href="barkit.css">
+<link rel="stylesheet" href="memcost.css">
 <style id="userCss"></style>
 </head>
 <body>
@@ -38,17 +42,21 @@
         <div class="sv-bar" id="svBar" role="separator" aria-orientation="vertical" aria-label="Граница между вкладками" title="Потяните, чтобы изменить ширину. Двойной щелчок — поровну"></div>
       </div>
       <div class="newtab" id="newtab">
-        <i class="nt-wall" aria-hidden="true"></i>
+        <i class="nt-wall" id="ntWall" aria-hidden="true"></i>
         <div class="nt-bg"><i class="nt-glow"></i></div>
-        <div class="nt-main">
-          <div class="clock" id="clock"></div>
-          <div class="date" id="date"></div>
-          <div class="nt-search" id="ntSearch">
-            <span data-i="search"></span>
-            <input id="ntInput" type="text" spellcheck="false" autocomplete="off" placeholder="Поиск или адрес" aria-label="Поиск или адрес">
-          </div>
-          <div class="tiles" id="tiles"></div>
-          <div class="nt-empty" id="ntEmpty" hidden></div>
+        <!-- Места, остальные виджеты и правка — ui/widgets.js. -->
+        <div class="nt-main" id="ntMain">
+          <div class="ntw" data-w="clock"><div class="nw-b"></div></div>
+          <div class="ntw" data-w="search"><div class="nw-b">
+            <div class="nt-search" id="ntSearch">
+              <span data-i="search"></span>
+              <input id="ntInput" type="text" spellcheck="false" autocomplete="off" placeholder="Поиск или адрес" aria-label="Поиск или адрес">
+            </div>
+          </div></div>
+          <div class="ntw" data-w="sites"><div class="nw-b">
+            <div class="tiles" id="tiles"></div>
+            <div class="nt-empty" id="ntEmpty" hidden></div>
+          </div></div>
         </div>
         <div class="nt-undo" id="ntUndo" role="status"></div>
       </div>
@@ -129,6 +137,8 @@
 
   <div class="dlp zmp" id="zmp" role="dialog" aria-label="Масштаб страницы"></div>
 
+  <div class="ovw" id="ovw" role="dialog" aria-label="Обзор вкладок"></div>
+
   <div class="qs" id="qs" role="dialog" aria-label="Быстрый поиск"></div>
 
   <div class="edge n" data-edge="n"></div><div class="edge s" data-edge="s"></div>
@@ -152,7 +162,10 @@
     <button class="ib" data-act="forward" title="Вперёд (Alt+→)" data-i="fwd"></button>
     <button class="ib" data-act="reload" title="Обновить (F5)" data-i="reload"></button>
   </div>
+  <!-- Свои кнопки между вкладками и адресной строкой (ui/barkit.js) -->
+  <div class="nav" id="mid"></div>
   <div class="tabs" id="tabs" data-drag>
+    <button class="ib ov-btn" id="ovBtn" aria-label="Обзор вкладок" aria-pressed="false" data-i="grid"></button>
     <div class="tablist" id="tablist" role="tablist" data-drag></div>
     <button class="ib nt-btn" id="newTabBtn" title="Новая вкладка (Ctrl+T)"><span data-i="plus"></span><span class="nt-label">Новая вкладка</span></button>
   </div>
@@ -222,6 +235,7 @@
 <script src="motion.js"></script>
 <script src="agent.js"></script>
 <script src="helper.js"></script>
+<script src="memcost.js"></script>
 <script src="settings.js"></script>
 <script src="downloads.js"></script>
 <script src="island.js"></script>
@@ -231,9 +245,14 @@
 <script src="translate.js"></script>
 <script src="zoom.js"></script>
 <script src="snapshot.js"></script>
+<script src="backdrops.js"></script>
+<script src="live.js"></script>
+<script src="widgets-more.js"></script>
+<script src="widgets.js"></script>
 <script src="newtab.js"></script>
 <script src="history.js"></script>
 <script src="quick.js"></script>
+<script src="overview.js"></script>
 <script src="tasks.js"></script>
 <script src="dlpage.js"></script>
 <script src="tabmenu.js"></script>
@@ -241,10 +260,12 @@
 <script src="applink.js"></script>
 <script src="permissions.js"></script>
 <script src="passwords.js"></script>
+<script src="shield.js"></script>
 <script src="adblock.js"></script>
 <script src="warp.js"></script>
 <script src="webapps.js"></script>
 <script src="barfit.js"></script>
+<script src="barkit.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

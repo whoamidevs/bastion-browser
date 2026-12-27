@@ -13,10 +13,12 @@ mod downloads_page;
 pub(crate) mod extensions;
 mod history_page;
 mod newtab_tiles;
+mod overview;
 pub(crate) mod passwords;
 mod permissions;
 mod pickers;
 mod quick_search;
+mod shield;
 mod split_view;
 mod tab_actions;
 mod tab_groups;
@@ -130,6 +132,8 @@ pub(crate) struct Win {
     /// Окно свёрнуто: его страницы, интерфейс и панель ИИ — в экономном режиме памяти
     /// (см. `App::sync_minimized`).
     minimized: bool,
+    /// Открыт обзор вкладок (`app/overview.rs`).
+    overview: bool,
 }
 
 /// Поля объявлены в порядке уничтожения: сначала webview, окна — последними.
@@ -241,6 +245,7 @@ pub struct App {
     mini: Option<crate::tabs::mini::Show>,
     /// Подсказки поисковой системы в адресной строке.
     suggest: crate::suggest::Remote,
+    weather: crate::weather::Weather,
     /// Блокировка рекламы: списки, сборка движка, обновления.
     adblock: crate::adblock::Manager,
     /// Прокси для вкладок и панели ИИ (кнопка на панели).
@@ -275,6 +280,7 @@ impl App {
         let events = event_loop.create_proxy();
         // Движок блокировщика собирается в фоне, пока строятся окно и интерфейс:
         // к первым запросам восстановленных вкладок он уже готов.
+        crate::tabs::shield::start(events.clone());
         let adblock = crate::adblock::Manager::start(&paths, &settings.adblock(), events.clone());
         crate::reports::answers::listen(&paths.root, events.clone());
         crate::reports::on_engine_lost(events.clone());
@@ -460,6 +466,7 @@ impl App {
             permissions: permissions::State::default(),
             mini: None,
             suggest: crate::suggest::Remote::default(),
+            weather: crate::weather::Weather::default(),
             adblock,
             net,
             tasks: task_manager::State::default(),
@@ -471,6 +478,7 @@ impl App {
         app.sync_tracking();
         app.sync_identity();
         app.tabs.set_spaces_enabled(app.spaces_setting());
+        app.sync_overview_setting();
         app.restore_session(event_loop, session, open);
         Ok(app)
     }
@@ -517,6 +525,7 @@ impl App {
             #[cfg(windows)]
             UserEvent::KeyboardOnWindow(_) => self.keyboard_from_window(),
             UserEvent::Adblock(event) => self.on_adblock(event),
+            UserEvent::Shield(tab) => self.push_watched(tab),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
             UserEvent::Proxy(health) => self.on_proxy_health(health),
@@ -630,10 +639,13 @@ impl App {
                 }
             }
             UserEvent::Snapshot(event) => {
+                #[cfg(windows)]
+                self.thumbs_from_snapshot(&event);
                 let events = self.events.clone();
                 let step = self.win_mut().snapshot.on_event(event, &events);
                 self.snapshot_step(step);
             }
+            UserEvent::Thumb(event) => self.on_thumb(event),
             UserEvent::SettingsLeft => {
                 let late: Vec<WinId> = self
                     .wins
@@ -680,6 +692,10 @@ impl App {
                 }
             }
             UserEvent::Agent(reply) => self.on_agent(reply),
+            UserEvent::Weather(answer) => {
+                self.weather.remember(&answer);
+                self.send_weather(&answer);
+            }
             UserEvent::AiAskNew(query) => {
                 self.ai_command(true, Some(&query))?;
                 self.push_state();
@@ -746,6 +762,7 @@ impl App {
                 self.push_permissions();
                 self.passwords_refresh();
                 self.push_adblock();
+                self.push_shield();
                 self.push_discord();
                 self.push_update(false);
                 self.push_answers(false);
@@ -980,6 +997,19 @@ impl App {
             UiCmd::ExtensionOpen { id, anchor } => self.open_extension(id, anchor),
             #[cfg(windows)]
             UiCmd::ExtensionPopupClose => self.close_extension_popup(),
+            // Расширение может сменить прокси и увести трафик мимо Tor.
+            #[cfg(windows)]
+            UiCmd::ExtensionLoad { .. }
+            | UiCmd::ExtensionInstall { .. }
+            | UiCmd::FirefoxAddonInstall { .. }
+            | UiCmd::ExtensionInstallConfirm { .. }
+            | UiCmd::ExtensionToggle { .. }
+                if crate::net::tor_on() =>
+            {
+                self.send(&ToUi::Toast {
+                    text: "Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него",
+                });
+            }
             #[cfg(windows)]
             UiCmd::ExtensionLoad { folder } => self.run_extensions(extensions::Action::Load(
                 folder.into(),
@@ -1007,6 +1037,8 @@ impl App {
                 self.net.cancel_setup();
                 self.push_proxy();
             }
+            UiCmd::Tor { on } => self.switch_tor(on),
+            UiCmd::TorCircuit => self.new_tor_circuit(),
             UiCmd::WarpLog => self.send(&ToUi::WarpLog {
                 text: self.net.warp_log(),
             }),
@@ -1027,7 +1059,9 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
+            UiCmd::Weather { city } => self.ask_weather(city.trim()),
             UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
+            UiCmd::Overview { open } => self.set_overview(open),
             UiCmd::QuickClosed => self.focus_switched(),
             UiCmd::AgentAsk { id, body } => self.agent_ask(id, body),
             UiCmd::ToggleBookmark => self.toggle_bookmark(),
@@ -1097,7 +1131,7 @@ impl App {
                     let _ = events.send_event(UserEvent::MadeDefault(result));
                 });
             }
-            UiCmd::SaveSettings { settings } => self.save_settings(settings),
+            UiCmd::SaveSettings { settings } => self.save_settings(*settings),
             // Окно инкогнито всегда своего цвета: тему человека оно не меняет.
             UiCmd::ThemeColors { .. } if self.win().private => {}
             UiCmd::ThemeColors {
@@ -1254,6 +1288,9 @@ impl App {
             UiCmd::AdblockAllow { site } => self.adblock_list(&site, true),
             UiCmd::AdblockForget { site } => self.adblock_list(&site, false),
             UiCmd::AdblockUpdate => self.adblock_update(),
+            UiCmd::ShieldSite { on } => self.shield_site(on),
+            UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
+            UiCmd::ShieldForget { site } => self.shield_list(&site, false),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
             UiCmd::ForgetAppLink { site, scheme } => self.forget_app_link(&site, &scheme),
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
@@ -1284,23 +1321,35 @@ impl App {
                 });
             }
             UiCmd::ReportFileDrop { slot } => crate::reports::detach(slot),
-            UiCmd::WallpaperChunk { offset, data } => {
-                let written = crate::ui::wallpaper::write_chunk(offset, &data);
+            UiCmd::WallpaperChunk {
+                offset,
+                data,
+                video,
+            } => {
+                let kind = crate::ui::wallpaper::Kind::new(video);
+                let written = crate::ui::wallpaper::write_chunk(kind, offset, &data);
                 self.send(&ToUi::Wallpaper {
                     size: *written.as_ref().unwrap_or(&0),
                     done: false,
                     error: written.err(),
                 });
             }
-            UiCmd::WallpaperCommit => {
-                let done = crate::ui::wallpaper::commit();
+            UiCmd::WallpaperCommit { video, size } => {
+                let kind = crate::ui::wallpaper::Kind::new(video);
+                let done = crate::ui::wallpaper::commit(kind, size);
                 self.send(&ToUi::Wallpaper {
                     size: 0,
                     done: done.is_ok(),
                     error: done.err(),
                 });
             }
-            UiCmd::WallpaperClear => crate::ui::wallpaper::clear(),
+            UiCmd::WallpaperClear { video } => {
+                crate::ui::wallpaper::clear(crate::ui::wallpaper::Kind::new(video));
+            }
+            UiCmd::Front => {
+                let (seen, focused) = self.on_screen();
+                self.send(&ToUi::Front { seen, focused });
+            }
         }
         Ok(Flow::Continue)
     }
@@ -1614,6 +1663,9 @@ impl App {
         self.limit_live_tabs();
         self.session_dirty = true;
         self.push_state();
+        for shown in std::iter::once(id).chain(side) {
+            self.thumb_soon(shown);
+        }
         // Вкладка, на которую перешли, могла ждать ответа на запрос разрешения.
         self.show_permission_ask();
         // Под открытым окном был снимок прежней вкладки.
@@ -1854,6 +1906,7 @@ impl App {
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
         crate::adblock::forget(id);
+        crate::tabs::thumbs::forget(id);
         // Закрытые настройки, история, диспетчер задач и загрузки возвращают туда,
         // откуда их открыли.
         let own = self
@@ -2092,6 +2145,7 @@ impl App {
         } else {
             // Загрузилась просыпающаяся страница: не ждём следующей проверки.
             self.on_waking(id, crate::tabs::waking::Event::Check);
+            self.thumb_soon(id);
         }
         self.push_state();
         if !source {
@@ -2481,6 +2535,13 @@ impl App {
             }
             _ => None,
         };
+        // Негодный мост: вписанное не сохраняем, прежние мосты остаются.
+        let rejected = rejected.or_else(|| {
+            let bad = crate::net::tor::parse_bridges(incoming.tor_bridges.as_deref()?).err()?;
+            incoming.tor_bridges = None;
+            incoming.tor_mode = None;
+            Some(format!("Это не похоже на мост Tor: {bad}"))
+        });
         let engine = incoming.search_engine;
         let (agent, referer) = (incoming.user_agent, incoming.referer);
         let sent_sites = incoming.no_sleep_sites.clone();
@@ -2533,6 +2594,7 @@ impl App {
         }
         self.limit_live_tabs();
         self.sync_spaces_setting();
+        self.sync_overview_setting();
         // Частые сайты включили или выключили — открытая новая вкладка меняет плитки сразу.
         if self.settings.newtab_frequent != old_frequent {
             self.push_state();
@@ -2646,11 +2708,72 @@ impl App {
                 self.persist_settings();
                 self.restart_soon();
             }
+            After::TorUp { waited } => {
+                if waited {
+                    self.reload_shown();
+                }
+            }
+            After::ChainBroken { halted } => self.send(&ToUi::Toast {
+                text: if halted {
+                    "Цепочка Tor прервалась: браузер отключён от сети. Нажмите на щит, чтобы подключить новую"
+                } else {
+                    "Цепочка Tor прервалась: соединения отключены, строю новую. Обновите страницу"
+                },
+            }),
+            After::Lost if crate::net::tor_on() => self.send(&ToUi::Toast {
+                text: "Tor отключился — подключаю снова, страницы подождут",
+            }),
             After::Lost => self.send(&ToUi::Toast {
                 text: "WARP отключился — страницы не откроются, пока он не подключится снова или пока его не выключат",
             }),
         }
         self.push_proxy();
+    }
+
+    /// Режим Tor включают на весь запуск: движок стартует с другими аргументами.
+    fn switch_tor(&mut self, on: bool) {
+        if on == self.settings.tor || self.restart {
+            return;
+        }
+        if on && crate::net::tor::home().is_none() {
+            self.send(&ToUi::Toast {
+                text: "Tor не установлен: скачайте установщик Bastion и запустите его, он добавит Tor",
+            });
+            return;
+        }
+        self.settings.tor = on;
+        self.persist_settings();
+        self.send(&ToUi::Toast {
+            text: if on {
+                "Включаю Tor: Bastion перезапустится, вкладки останутся"
+            } else {
+                "Выключаю Tor: Bastion перезапустится, вкладки останутся"
+            },
+        });
+        self.restart_soon();
+    }
+
+    /// «Новая цепочка» в окошке Tor.
+    fn new_tor_circuit(&mut self) {
+        let text = if self.net.new_circuit() {
+            "Новая цепочка Tor: обновите страницу, и сайт увидит другой адрес"
+        } else {
+            "Tor ещё не подключился"
+        };
+        self.send(&ToUi::Toast { text });
+    }
+
+    /// Tor подключался дольше, чем движок ждёт страницу: видимые вкладки открываем заново.
+    fn reload_shown(&self) {
+        for win in &self.wins {
+            for tab in self.tabs.visible(win.id) {
+                if let Some(webview) = &tab.webview
+                    && let Err(err) = webview.reload()
+                {
+                    eprintln!("tor: вкладка не обновилась: {err}");
+                }
+            }
+        }
     }
 
     /// Релей заметил, что прокси перестал или снова начал отвечать.
@@ -3099,6 +3222,7 @@ impl App {
         self.limit_live_tabs();
         self.prune_permission_asks();
         self.passwords_tick();
+        self.thumbs_tick();
         #[cfg(windows)]
         self.drop_idle_extension_host();
         // Скачивание из панели ИИ прервалось бы вместе с её webview.
@@ -3513,6 +3637,8 @@ impl App {
                     zoom: crate::tabs::zoom::percent(t.zoom),
                     blocked: crate::adblock::blocked(t.id),
                     ads_blocked: !crate::adblock::site_allowed(&t.url),
+                    watch: crate::tabs::shield::seen(t.id),
+                    shielded: self.shielded(&t.url),
                     pinned: t.pinned,
                     group: t.group,
                     split: self.tabs.partner(t.id),
@@ -3754,7 +3880,7 @@ fn build_ui(
             .with_default_context_menus(cfg!(debug_assertions))
             // Параметры окружения обязаны совпадать у всех его webview: расширения
             // в нём разрешены, но в профиль интерфейса их никто не ставит.
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!crate::net::tor_on())
             .with_profile_name(ui::PROFILE)
     };
     let builder = tab_webview::styled(builder, look);

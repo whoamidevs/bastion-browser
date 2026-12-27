@@ -155,7 +155,7 @@ impl Popup {
         let link_events = events.clone();
         let ipc_events = events.clone();
         let builder = WebViewBuilder::new_with_web_context(context)
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!crate::net::tor_on())
             .with_bounds(bounds(window, request.anchor, 380.0, 360.0))
             .with_visible(true)
             .with_focused(false)

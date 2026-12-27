@@ -143,11 +143,12 @@ function createPanels(ax) {
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
     { id: 'translate', icon: 'translate', title: 'Перевод', desc: 'Страницы на других языках — в пару кликов.' },
     { id: 'webapps', icon: 'sideApps', title: 'Мини-приложения', desc: 'Telegram, музыка или любой сайт рядом со страницей.' },
-    { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Спящие вкладки не занимают ни мегабайта.' },
+    { id: 'memory', icon: 'cpu', title: 'Память', desc: 'Сколько берёт каждая функция и когда вкладки засыпают.' },
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
-    { id: 'proxy', icon: 'net', title: 'WARP и прокси', desc: 'Вкладки и панель ИИ — через Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
+    { id: 'proxy', icon: 'net', title: 'Tor, WARP и прокси', desc: 'Вкладки и панель ИИ — через сеть Tor, Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
     { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
+    { id: 'shield', icon: 'eyeOff', title: 'Слежка', desc: 'Что сайты узнают о вас и компьютере, кто записывает действия и чем это подменить.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
     { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
     { id: 'keys', icon: 'keyboard', title: 'Клавиши', desc: 'Привычные сочетания плюс пара своих.' },
@@ -159,7 +160,7 @@ function createPanels(ax) {
   ];
   const KEYS = [
     ['Ctrl T', 'Новая вкладка'], ['Ctrl W', 'Закрыть вкладку'], ['Ctrl Shift T', 'Вернуть закрытую'],
-    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl L', 'Адресная строка'], ['Ctrl Shift A', 'Быстрый поиск: вкладки, закладки, история и настройки'],
+    ['Ctrl Tab', 'Следующая вкладка'], ['Ctrl 1…9', 'Вкладка по номеру'], ['Ctrl Alt ← →', 'Соседнее рабочее пространство'], ['Ctrl Shift E', 'Обзор вкладок (клавиши меняются в «Раскладке»)'], ['Ctrl L', 'Адресная строка'], ['Ctrl Shift A', 'Быстрый поиск: вкладки, закладки, история и настройки'],
     ['Ctrl K', 'Панель ИИ'], ['Ctrl Enter', 'Спросить ИИ из адресной строки'], ['Alt Enter', 'Открыть в новой вкладке'],
     ['Ctrl D', 'Закладка'], ['Ctrl H', 'История'], ['Ctrl J', 'Загрузки'], ['Ctrl F', 'Найти на странице'], ['F5', 'Обновить'], ['Alt ← →', 'Назад, вперёд'], ['Ctrl ,', 'Настройки'],
     ['Ctrl Shift R', 'Обновить без кэша'], ['Ctrl + −', 'Масштаб'], ['Ctrl 0', 'Обычный масштаб'], ['Ctrl M', 'Выключить звук вкладки'],
@@ -174,6 +175,8 @@ function createPanels(ax) {
   let section = 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
   const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
+  // Сколько памяти берёт каждая функция: подписи в строках и список в «Памяти» (ui/memcost.js).
+  const mem = createMemCost(ax, { sheet, jump: (el) => helper.showRow(el, show) });
   // Строка помощника в панели ИИ: ответы — копии строк листа, поэтому лист строится сразу.
   function helperPanel(box, opt) {
     if (!built) build();
@@ -226,11 +229,6 @@ function createPanels(ax) {
   const colorPick = (key, label, none = 'Как в теме') => `<span class="cpick" data-cpick="${key}"><small class="cp-auto">${none}</small>
     <label class="cp" title="${label}"><input type="color" data-key="${key}" aria-label="${label}"></label>
     <button class="ib sm cp-x" data-act="col-clear" data-k="${key}" title="${none}" aria-label="${label}: ${none.toLowerCase()}">${icon('x')}</button></span>`;
-  // Части панели и кнопки для «Порядка»: значок и подпись.
-  const ORDER_NAMES = {
-    barOrder: { nav: ['back', 'Назад, вперёд'], tabs: ['layout', 'Вкладки'], omni: ['search', 'Адресная строка'], acts: ['chevrons', 'Кнопки'] },
-    actsOrder: { dl: ['download', 'Загрузки'], ext: ['puzzle', 'Расширения'], net: ['net', 'Прокси'], apps: ['sideApps', 'Мини-приложения'], ai: ['sparkles', 'ИИ'], set: ['sliders', 'Настройки'] },
-  };
   // «Свой адрес» нажат, но годного шаблона ещё нет: поле открыто, система прежняя.
   let customOpen = false;
   // Крупные карточки — для первого запуска: там только первые шесть тем, иначе шаг не влезет в окно.
@@ -238,6 +236,7 @@ function createPanels(ax) {
     `<button class="preset${big ? ' big' : ''}" data-preset="${k}" data-mode="${p.mode}" data-oled="${p.oled}" style="--h:${p.hue};--c:${p.tint};--acc:${p.accent}">
       <span class="pv"><i class="a"><b></b><b></b><b></b></i><i class="b"><b></b><b></b></i><i class="c"></i></span>
       <span class="pn">${p.name}<i class="ok">${icon('check')}</i></span></button>`).join('');
+  const seg3 = (key, opts) => `<span class="seg" data-key="${key}">${opts.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('')}</span>`;
   const layoutCards = () => LAYOUTS.map((l) =>
     `<button class="lcard" data-layout-pick="${l.v}"><span class="lmini" data-l="${l.v}"><i class="t"></i><i class="s"></i><i class="p"></i></span>
       <span class="ln"><b>${l.name}</b><small>${l.note}</small></span></button>`).join('');
@@ -266,13 +265,20 @@ function createPanels(ax) {
         </div>
         <h4>Фон окна</h4><div class="card">
           <div class="srow col" data-kw="фон обои картинка изображение градиент wallpaper background фото"><span class="sl"><b>Фон</b><small>Виден за вкладками и адресной строкой, в отступах вокруг страницы и на новой вкладке. Сами сайты он не меняет</small></span>
-            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
+            <span class="seg" data-key="bgKind"><button data-v="theme">Как в теме</button><button data-v="scene">Галерея</button><button data-v="live">Живые</button><button data-v="video">Видео</button><button data-v="color">Цвет</button><button data-v="gradient">Градиент</button><button data-v="image">Картинка</button></span></div>
+          <div class="srow col" data-show="bgKind=scene" data-kw="галерея фоны обои пейзажи космос градиенты узоры"><div class="bgs" id="bgScenes"></div></div>
+          <div class="srow col" data-show="bgKind=live" data-kw="живые обои анимация анимированный фон движется снег дождь сияние"><div class="bgs" id="bgLives"></div></div>
+          ${row('Своё видео', 'MP4 или WebM до 200 МБ, играет без звука и по кругу. Лежит в профиле Bastion, в сеть не уходит', `<span class="wp"><span class="wp-thumb" id="wvThumb"></span><button class="btn" data-act="wv-pick" id="wvPick">Выбрать…</button><button class="ib sm" data-act="wv-clear" id="wvClear" title="Убрать видео" aria-label="Убрать видео">${icon('trash')}</button><input type="file" id="wvFile" hidden accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.mov,.webm"></span>`, 'data-show="bgKind=video" data-kw="живые обои видео ролик mp4 webm"')}
+          ${row('Скорость обоев', '', `${range('min="0.25" max="2" step="0.25" data-key="liveSpeed"')}<output data-out="liveSpeed"></output>`, 'data-show="bgKind=live|video" data-kw="живые обои скорость анимация"')}
+          ${row('Плавность обоев', '«Экономно» меньше нагружает видеокарту, «Максимум» — 60 кадров в секунду и полная чёткость', '<span class="seg" data-key="liveQuality"><button data-v="eco">Экономно</button><button data-v="normal">Обычно</button><button data-v="max">Максимум</button></span>', 'data-show="bgKind=live" data-kw="живые обои плавность fps кадры качество нагрузка"')}
+          ${row('Останавливать без фокуса', 'Обои замирают, когда вы работаете в другой программе. Если окно не видно совсем, они стоят всегда', toggle('data-key', 'liveIdle'), 'data-show="bgKind=live|video" data-kw="живые обои пауза фокус батарея экономия"')}
           ${row('Цвет фона', '', '<label class="cp big"><input type="color" data-key="bgColor" aria-label="Цвет фона"></label>', 'data-show="bgKind=color"')}
           ${row('Цвета градиента', 'Средний можно убрать крестиком', `<span class="cps"><label class="cp" title="Начало"><input type="color" data-key="bgFrom" aria-label="Начало градиента"></label>${colorPick('bgVia', 'Середина градиента', 'Без середины')}<label class="cp" title="Конец"><input type="color" data-key="bgTo" aria-label="Конец градиента"></label></span>`, 'data-show="bgKind=gradient"')}
           ${row('Направление', '', range('min="0" max="360" step="5" data-key="bgAngle"'), 'data-show="bgKind=gradient"')}
           ${row('Картинка', 'Файл с компьютера. Bastion уменьшает его до размера экрана и хранит в своём профиле — в сеть картинка не уходит', `<span class="wp"><span class="wp-thumb" id="wpThumb"></span><button class="btn" data-act="wp-pick" id="wpPick">Выбрать…</button><button class="ib sm" data-act="wp-clear" id="wpClear" title="Убрать картинку" aria-label="Убрать картинку">${icon('trash')}</button><input type="file" id="wpFile" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp"></span>`, 'data-show="bgKind=image" data-kw="картинка обои фото изображение wallpaper"')}
           ${row('Затемнение', 'Фон тонет в цвете темы — текст на нём читается лучше', range('min="0" max="0.8" step="0.05" data-key="bgDim"'), 'data-show="bgKind!=theme"')}
           ${row('Фон на новой вкладке', 'Вместо свечения — сам фон, чёткий', toggle('data-key', 'bgNewtab'), 'data-show="bgKind!=theme"')}
+          ${row('Фон за панелями окна', 'Виден за вкладками, адресной строкой и вокруг страницы. Выключите — фон останется только на новой вкладке', toggle('data-key', 'bgPanels'), 'data-show="bgKind!=theme"')}
         </div>
         <div data-show="bgKind!=theme"><h4>Стекло</h4><div class="card">
           ${row('Прозрачность панелей', '0 — панели цвета темы, фон виден только на новой вкладке', range('min="0" max="1" step="0.05" data-key="glass"'), 'data-kw="прозрачность стекло glass акрил mica панели"')}
@@ -311,6 +317,15 @@ function createPanels(ax) {
             ${barPreview()}
           </div>
         </div></div>
+        <div id="barKitCard"><h4>Кнопки и вид панели</h4><div class="card">
+          ${row('Кнопки панели', 'Перетаскивайте кнопки, вкладки и адресную строку прямо на панели, убирайте лишнее и добавляйте новое. То же — правый щелчок по пустому месту панели', '<button class="btn" data-act="bar-tune" data-tab="items">Настроить…</button>', 'data-kw="панель сверху верхняя toolbar кнопки порядок расположение переставить переместить перетащить убрать добавить настроить кастомизация вкладки адресная строка"')}
+          ${row('Готовые варианты', 'Девять панелей: как на Mac, в две строки, минимум, капсулы, внизу окна и другие', '<button class="btn" data-act="bar-tune" data-tab="ready">Выбрать…</button>', 'data-kw="готовые варианты панели стиль mac chrome минимализм капсулы"')}
+          ${row('Размер панели', '', seg3('barSize', [['s', 'Компактная'], ['m', 'Обычная'], ['l', 'Крупная']]))}
+          ${row('Вкладки', '', seg3('tabShape', [['card', 'Карточки'], ['pill', 'Капсулы'], ['folder', 'Корешки'], ['line', 'Линия'], ['outline', 'Контур'], ['plain', 'Текст']]), 'data-kw="форма вид вкладок капсулы корешки линия контур"')}
+          ${row('Адресная строка', '', seg3('omniShape', [['fill', 'Заливка'], ['pill', 'Капсула'], ['outline', 'Контур'], ['line', 'Линия'], ['clear', 'Без фона']]), 'data-kw="форма вид адресной строки капсула контур линия"')}
+          ${row('Кнопки', '', seg3('btnShape', [['plain', 'Обычные'], ['round', 'Круглые'], ['tile', 'Плитки'], ['capsule', 'В капсуле']]), 'data-kw="форма вид кнопок круглые плитки капсула"')}
+          ${row('Кнопки окна', '', seg3('winLook', [['win', 'Windows'], ['slim', 'Маленькие'], ['dots', 'Кружки']]), 'data-kw="свернуть развернуть закрыть кружки светофор mac"')}
+        </div></div>
         <h4>Форма</h4><div class="card">
           ${row('Скругления', '', `${range('min="0" max="18" step="1" data-key="radius"')}<output data-out="radius"></output>`)}
           ${row('Отступы', '0 — страница во всё окно', `${range('min="0" max="14" step="1" data-key="gap"')}<output data-out="gap"></output>`)}
@@ -335,14 +350,17 @@ function createPanels(ax) {
         <h4>Рабочие пространства</h4><div class="card">
           ${row('Рабочие пространства', 'Наборы вкладок со своим названием и значком, как в Zen: в полосе — только вкладки открытого. Переключатель — внизу боковой панели, а при вкладках сверху — перед вкладками, когда пространств больше одного. Ctrl+Alt+← и → — соседнее. Вкладку переносят из её меню или бросают на значок пространства. Выключите — вкладки всех пространств снова в одном списке', toggle('data-key', 'spaces'), 'id="spacesRow" data-kw="рабочие пространства пространство workspaces workspace spaces zen zephium наборы вкладок переключатель спейсы контейнеры профили вкладок"')}
         </div>
+        <h4>Обзор вкладок</h4><div class="card">
+          ${row('Обзор вкладок', 'Все вкладки сеткой на месте страницы: щелчок или Enter открывает, стрелки выбирают, Delete и средняя кнопка закрывают, а набранное ищет по названиям', toggle('data-key', 'overview'))}
+          ${row('Сочетание клавиш', 'Ещё раз или Esc — закрыть обзор', '<span class="seg" data-key="overviewKey"><button data-v="cse">Ctrl+Shift+E</button><button data-v="tick">Ctrl+`</button><button data-v="f4">F4</button></span>', 'data-show="overview=true"')}
+          ${row('Картинки страниц', 'Снимаются, пока страница на экране, и хранятся только в памяти. Выключите — на карточках останутся значки сайтов', toggle('data-key', 'overviewShots'), 'data-show="overview=true"')}
+          ${row('Размер карточек', '', '<span class="seg" data-key="overviewSize"><button data-v="s">Мелкие</button><button data-v="m">Средние</button><button data-v="l">Крупные</button></span>', 'data-show="overview=true"')}
+          ${row('Кнопка обзора', 'Перед вкладками, а при вкладках сбоку — рядом с «Новая вкладка»', toggle('data-key', 'overviewBtn'), 'data-show="overview=true"')}
+        </div>
         <h4>Новая вкладка</h4><div class="card">
+          ${row('Виджеты и фон', 'Часы, поиск, сайты, заметки, дела, погода, календарь, таймер: переставляйте, растягивайте, убирайте. То же — кнопкой «Настроить» на самой новой вкладке', '<button class="btn" data-act="nt-tune">Настроить…</button>', 'data-kw="новая вкладка стартовая страница виджеты кастомизация погода заметки календарь фон обои переставить"')}
           ${row('Часто посещаемые сайты', 'Плитки сайтов из истории после закреплённых. Выключите — останутся только сайты, которые вы закрепили или добавили плиткой «+»', toggle('data-bkey', 'newtab_frequent'), 'data-kw="новая вкладка плитки частые посещаемые история закреплённые закрепить свои сайты экспресс-панель ярлыки speed dial"')}
           ${row('Одна пустая вкладка', 'Новая пустая вкладка закрывает прежнюю пустую: сколько ни нажимай Ctrl+T, пустая вкладка одна. Закреплённые и вкладки в группах не закрываются', toggle('data-bkey', 'newtab_single'), 'data-kw="новая вкладка пустая пустые закрывать закрывает предыдущую дубли ctrl+t"')}
-        </div>
-        <h4>Порядок</h4><div class="card">
-          <div class="srow col" data-kw="порядок расположение кнопки переставить переместить перетащить панель вкладки адресная строка"><span class="sl"><b>Части панели</b><small>Перетащите, чтобы поменять местами. Стрелки ← → двигают выбранную</small></span><div class="ord" data-order="barOrder" role="list" aria-label="Порядок частей панели"></div></div>
-          <div class="srow col" data-kw="порядок кнопок загрузки расширения прокси ии настройки переставить"><span class="sl"><b>Кнопки</b><small>Загрузки, расширения, прокси, ИИ и настройки — в каком порядке стоят</small></span><div class="ord" data-order="actsOrder" role="list" aria-label="Порядок кнопок"></div></div>
-          <div class="btns ord-btns"><button class="btn ghost" data-act="order-reset">Как было</button></div>
         </div>
         <h4>Движение</h4><div class="card">
           ${row('Скорость анимаций', '0 — выключены', `${range('min="0" max="2" step="0.25" data-key="speed"')}<output data-out="speed"></output>`)}
@@ -368,9 +386,10 @@ function createPanels(ax) {
       translate: ax.translate.sectionHtml(),
       webapps: ax.webApps.sectionHtml(),
       passwords: ax.passwords.sectionHtml(),
+      shield: ax.shield.sectionHtml(),
       security: ax.adblock.sectionHtml() + ax.perms.sectionHtml(),
       extensions: `
-        <div class="card" id="extUnavailable" hidden><div class="srow">Магазин расширений доступен в Bastion для Windows.</div></div>
+        <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него. Выключите Tor, и они вернутся.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
         <div id="extWindows" hidden>
           <div class="ext-nav">
             <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
@@ -392,6 +411,19 @@ function createPanels(ax) {
         </div>`,
       proxy: `
         <div class="card">
+          <label class="srow" data-kw="включить выключить tor тор анонимность скрыть ip адрес луковая сеть"><span class="sl"><b>Tor</b><small id="torStatus" role="status"></small></span><input type="checkbox" class="tg" id="torSwitch"></label>
+          <div class="srow col" id="torChainRow" data-kw="tor тор цепочка узлы страна ip адрес сменить личность"><span class="sl"><b>Цепочка</b><small>По этим узлам сейчас идут страницы. Сайт видит адрес последнего</small></span>
+            <div id="torChain"></div><button class="btn" data-act="tor-circuit" id="torCircuit">Новая цепочка</button></div>
+          ${row('После обрыва цепочки ждать меня', 'Если цепочка прервалась, все соединения отключаются сразу. Включите, чтобы браузер оставался без сети, пока вы сами не подключите новую цепочку. Иначе новая строится сама', toggle('data-bkey', 'tor_stop'), 'data-kw="tor тор обрыв разрыв kill switch отключить автоматически цепочка"')}
+          <div class="srow col" data-kw="tor тор мосты snowflake obfs4 webtunnel блокировка обход провайдер"><span class="sl"><b>Как подключаться к Tor</b><small id="torNote"></small></span>
+            <span class="seg" id="torSeg"><button data-tor="auto">Авто</button><button data-tor="direct">Напрямую</button><button data-tor="snowflake">Snowflake</button><button data-tor="obfs4">obfs4</button><button data-tor="custom">Свои мосты</button></span></div>
+          <div class="srow col" id="torBridgesRow" data-kw="свои мосты tor bridge webtunnel obfs4 GetBridgesBot"><label class="sl" for="torBridges"><b>Свои мосты</b><small>По одному в строке: webtunnel, obfs4 или snowflake. Выдаёт бот @GetBridgesBot в Telegram: напишите ему /webtunnel</small></label>
+            <textarea id="torBridges" rows="4" maxlength="20000" spellcheck="false" placeholder="webtunnel [2001:db8::1]:443 … url=https://…"></textarea>
+            <button class="btn primary" data-act="tor-apply">Применить</button></div>
+        </div>
+        <div class="note">${icon('net')}<span>Пока включён Tor, всё идёт только через него: не подключился — страницы ждут. Расширения, WebRTC, доступ к местоположению и домашняя сеть на это время отключаются: они могли бы выдать ваш настоящий адрес. Cookie и входы общие с обычным режимом, поэтому сайт, где вы вошли, узнает вас и через Tor. От слежки по отпечатку браузера, как Tor Browser, Bastion не защищает.</span></div>
+        <h4 class="px-part">WARP и свой прокси</h4>
+        <div class="card px-part">
           <div class="srow col" data-kw="прокси proxy warp варп vpn впн socks socks5 usque masque cloudflare обход блокировок свой"><span class="sl"><b>Через что</b><small id="pxNote"></small></span>
             <span class="seg" id="pxSeg"><button data-px="warp">WARP от Cloudflare</button><button data-px="custom">Свой прокси</button></span></div>
           <label class="srow" data-kw="включить выключить warp варп прокси proxy vpn впн cloudflare щит"><span class="sl"><b id="pxSwitchName">Включить WARP</b><small id="pxStatus" role="status"></small></span><input type="checkbox" class="tg" id="pxSwitch"></label>
@@ -405,17 +437,18 @@ function createPanels(ax) {
             <span class="inline"><input type="text" id="pxIn" placeholder="socks5://127.0.0.1:18080" spellcheck="false" maxlength="512"><button class="btn primary" data-act="px-apply">Применить</button></span></div>
           ${row('IPv6 через WARP', 'Включите, если нужен сайт, доступный только по IPv6.', toggle('data-bkey', 'warp_ipv6'), 'id="warpV6Row" data-kw="ipv6 warp варп"')}
         </div>
-        <h4>Сайты напрямую</h4><div class="card">
+        <h4 class="px-part">Сайты напрямую</h4><div class="card px-part">
           ${row('Не пускать через прокси', 'Эти сайты и их поддомены пойдут напрямую — полезно для российских сайтов, которые не работают через VPN. Сайт увидит ваш IP, а DNS спросит системный резолвер.', '', 'data-kw="исключения blacklist whitelist напрямую без прокси vpn russian сайты домены"')}
           <div class="srow" data-kw="добавить сайт напрямую домен"><span class="inline"><input type="text" id="pxBypassIn" placeholder="yandex.ru" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="px-bypass-add">Добавить</button></span></div>
           <div class="ns-list" id="pxBypassList"></div>
         </div>
-        <div class="note">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Bastion — он произойдёт сам.</span></div>`,
+        <div class="note px-part">${icon('net')}<span>Прокси включается и выключается здесь или щитом на панели. Выключили WARP щитом — щит остаётся на месте, выключили здесь — щит прячется. Правый клик по щиту показывает состояние подключения. Через прокси идут вкладки и панель ИИ, а остальные программы на компьютере — напрямую, как и локальная сеть (роутер, localhost). Свой прокси в первый раз подключится после перезапуска Bastion — он произойдёт сам.</span></div>`,
       memory: `
         <div class="card">
           ${row('Диспетчер задач', 'Сколько оперативной памяти и процессора занимает каждая вкладка и сам браузер. Там же — усыпить тяжёлую вкладку. Сколько занимает вкладка, видно и при наведении на неё', '<button class="btn" data-act="tasks">Открыть · Shift+Esc</button>', 'data-kw="диспетчер задач память оперативка процессор нагрузка мегабайты тормозит жрёт shift esc"')}
         </div>
-        <div class="card">
+        ${mem.sectionHtml()}
+        <h4>Сон вкладок</h4><div class="card">
           ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
@@ -532,8 +565,10 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
+    if (s.id === 'look') syncLook(sheet);
     if (s.id === 'proxy') syncProxy(sheet);
     if (s.id === 'helper') helper.opened();
+    mem.watch();
   }
 
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
@@ -563,7 +598,7 @@ function createPanels(ax) {
 
   function sync() {
     if (built) { syncScope(sheet); renderMsgs(); }
-    if (onb.classList.contains('on')) syncScope(onb);
+    if (onb.classList.contains('on')) { syncScope(onb); syncMine(); }
     const ds = document.getElementById('dsBtn');
     if (ds) {
       const name = searchEngineName(ax.B);
@@ -607,9 +642,11 @@ function createPanels(ax) {
       if (dlReset) dlReset.hidden = !dlDir;
       ax.translate.syncSheet();
       ax.adblock.syncSheet();
+      ax.shield.syncSheet();
       ax.perms.syncSheet();
       ax.passwords.syncSheet();
       ax.webApps.syncSheet();
+      mem.sync();
       helper.mirror();
     }
   }
@@ -664,17 +701,17 @@ function createPanels(ax) {
     $$('input[type=range]', box).forEach(syncRange);
     $$('[data-out]', box).forEach((el) => {
       const k = el.dataset.out;
-      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
+      el.textContent = k === 'speed' ? (ax.speed() ? `×${ax.speed()}` : 'выкл') : k === 'liveSpeed' ? `×${A[k]}` : k === 'fontSize' ? `${A[k]}px` : String(A[k]);
     });
     syncProxy(box);
     $$('[data-preset]', box).forEach((b) => b.classList.toggle('on', b.dataset.preset === A.preset));
     $$('[data-accent]', box).forEach((b) => b.classList.toggle('on', b.dataset.accent.toLowerCase() === String(A.accent).toLowerCase()));
     $$('[data-layout-pick]', box).forEach((b) => b.classList.toggle('on', b.dataset.layoutPick === A.layout));
-    // data-show="ключ=значение" — строка видна при этом значении, «ключ!=значение» — при любом другом.
+    // data-show="ключ=значение" — строка видна при этом значении (или одном из «а|б»), «ключ!=значение» — при любом другом.
     $$('[data-show]', box).forEach((el) => {
       const [k, v] = el.dataset.show.split('=');
       const not = k.endsWith('!');
-      el.hidden = (String(A[not ? k.slice(0, -1) : k]) === v) === not;
+      el.hidden = v.split('|').includes(String(A[not ? k.slice(0, -1) : k])) === not;
     });
     const bp = $('#bpos', box);
     if (bp && !bp.classList.contains('drag')) bp.dataset.bar = A.barPos === 'bottom' ? 'bottom' : 'top';
@@ -714,80 +751,35 @@ function createPanels(ax) {
       $('#wpClear', box).hidden = !has;
       $('#wpPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
     }
-    $$('[data-order]', box).forEach(renderOrder);
-  }
-
-  function renderOrder(el) {
-    const key = el.dataset.order;
-    const names = ORDER_NAMES[key];
-    const list = ax.orderOf(ax.A[key], Object.keys(names));
-    const sig = list.join();
-    if (el.dataset.sig === sig || el.classList.contains('drag')) return;
-    el.dataset.sig = sig;
-    const focused = el.contains(document.activeElement) ? document.activeElement.dataset.id : '';
-    el.innerHTML = list.map((id) => `<button class="och" role="listitem" data-id="${id}">${icon(names[id][0])}<span>${names[id][1]}</span></button>`).join('');
-    if (focused) el.querySelector(`[data-id="${focused}"]`)?.focus();
-  }
-  const orderNow = (list) => Array.from(list.children, (c) => c.dataset.id);
-
-  // Перетаскивание в «Порядке»: часть едет за мышью, соседи уступают ей место, когда мышь
-  // переходит за их середину (по середине — чтобы широкая и узкая не менялись туда-обратно).
-  let ordDrag = null;
-  function orderDown(e) {
-    const chip = e.target.closest?.('.och');
-    if (!chip || e.button !== 0) return;
-    const r = chip.getBoundingClientRect();
-    ordDrag = { chip, list: chip.parentElement, dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId };
-    chip.setPointerCapture(e.pointerId);
-  }
-  function orderMove(e) {
-    const d = ordDrag;
-    if (!d || e.pointerId !== d.id) return;
-    if (!d.moved) {
-      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
-      d.moved = true;
-      d.chip.classList.add('lift');
-      d.list.classList.add('drag');
+    const film = $('#wvThumb', box);
+    if (film) {
+      const has = +A.bgVideo > 0;
+      const still = has ? Live.videoStill(A.bgVideo) : '';
+      film.style.backgroundImage = still ? `url("${still}")` : '';
+      film.classList.toggle('none', !has);
+      $('#wvClear', box).hidden = !has;
+      if (!wpSend?.video) $('#wvPick', box).textContent = has ? 'Заменить…' : 'Выбрать…';
     }
-    const kids = Array.from(d.list.children);
-    const at = kids.indexOf(d.chip);
-    for (const c of kids) {
-      if (c === d.chip) continue;
-      const b = c.getBoundingClientRect();
-      if (e.clientY < b.top || e.clientY > b.bottom || e.clientX < b.left || e.clientX > b.right) continue;
-      const after = kids.indexOf(c) > at;
-      const mid = b.left + b.width / 2;
-      if (after && e.clientX > mid) d.list.insertBefore(d.chip, c.nextSibling);
-      else if (!after && e.clientX < mid) d.list.insertBefore(d.chip, c);
-      break;
+    fillScenes();
+  }
+  // Галерея рисуется, когда её открыли: в остальное время она не нужна.
+  function fillScenes() {
+    const bgs = $('#bgScenes');
+    if (bgs && ax.A.bgKind === 'scene') {
+      if (!bgs.firstChild && bgs.parentElement.offsetParent) {
+        bgs.innerHTML = Backdrops.groups.map((g) => g.items.map((i) => `<button data-scene="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
+        Backdrops.paint([...bgs.children].map((b) => [b, b.dataset.scene]));
+      }
+      for (const b of bgs.children) b.classList.toggle('on', b.dataset.scene === ax.A.bgScene);
     }
-    d.chip.style.transform = '';
-    const b = d.chip.getBoundingClientRect();
-    d.chip.style.transform = `translate(${Math.round(e.clientX - d.dx - b.left)}px,${Math.round(e.clientY - d.dy - b.top)}px)`;
-  }
-  function orderUp(e) {
-    const d = ordDrag;
-    if (!d || e.pointerId !== d.id) return;
-    ordDrag = null;
-    d.chip.classList.remove('lift');
-    d.chip.style.transform = '';
-    d.list.classList.remove('drag');
-    if (!d.moved) return;
-    const key = d.list.dataset.order;
-    d.list.dataset.sig = orderNow(d.list).join();
-    ax.setA(key, orderNow(d.list));
-  }
-  function orderKey(e) {
-    const chip = e.target.closest?.('.och');
-    if (!chip || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    e.preventDefault();
-    const list = chip.parentElement;
-    const ids = orderNow(list);
-    const i = ids.indexOf(chip.dataset.id);
-    const j = i + (e.key === 'ArrowLeft' ? -1 : 1);
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    ax.setA(list.dataset.order, ids);
+    const lives = $('#bgLives');
+    if (lives && ax.A.bgKind === 'live') {
+      if (!lives.firstChild && lives.parentElement.offsetParent) {
+        lives.innerHTML = Live.groups.map((g) => g.items.map((i) => `<button data-live="${i.id}" title="${i.name}" aria-label="${i.name}"></button>`).join('')).join('');
+        Live.paint([...lives.children].map((b) => [b, b.dataset.live]));
+      }
+      for (const b of lives.children) b.classList.toggle('on', b.dataset.live === ax.A.bgLive);
+    }
   }
 
   // Своя картинка фона. Интерфейс сам уменьшает её до размера экрана (не больше 3840 px по
@@ -795,8 +787,10 @@ function createPanels(ax) {
   // ни метаданные снимка (место съёмки, камера). В Rust — кусками, как файлы отчёта.
   const WP_CHUNK = 96 * 1024;
   let wpSend = null;
-  async function pickWallpaper(file) {
+  // before — что поменять в виде, когда картинка готова (выбрали на новой вкладке).
+  async function pickWallpaper(file, before) {
     if (!file) return;
+    if (wpSend) { ax.toast('Подождите: прошлый файл ещё сохраняется'); return; }
     if (!/^image\//.test(file.type)) { ax.toast('Это не картинка'); return; }
     const btn = $('#wpPick');
     btn?.classList.add('busy');
@@ -822,27 +816,60 @@ function createPanels(ax) {
     }
     URL.revokeObjectURL(url);
     if (!blob) { btn?.classList.remove('busy'); ax.toast('Эту картинку не открыть'); return; }
-    wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0 };
+    wpSend = { bytes: new Uint8Array(await blob.arrayBuffer()), sent: 0, expect: 0, before };
     sendWallpaperChunk();
   }
-  function sendWallpaperChunk() {
-    const part = wpSend.bytes.subarray(wpSend.sent, wpSend.sent + WP_CHUNK);
-    wpSend.expect = wpSend.sent + part.length;
-    ax.send({ cmd: 'wallpaper_chunk', offset: wpSend.sent, data: b64(part) });
+  // Своё видео для живых обоев: файл как есть, читаем его с диска кусками.
+  async function pickVideo(file, before) {
+    if (!file) return;
+    if (wpSend) { ax.toast('Подождите: прошлый файл ещё сохраняется'); return; }
+    // Занимаем место сразу: пока файл проверяется, второй не выбрать.
+    const mine = { video: true, file, sent: 0, expect: 0, before };
+    wpSend = mine;
+    $('#wvPick')?.classList.add('busy');
+    const bad = await Live.check(file);
+    if (bad) { wpSend = null; $('#wvPick')?.classList.remove('busy'); ax.toast(bad); return; }
+    if (file.size > 20 * 1024 * 1024) ax.toast('Сохраняем видео, это займёт немного времени');
+    sendWallpaperChunk();
+  }
+  async function sendWallpaperChunk() {
+    const job = wpSend;
+    let part;
+    if (job.video) {
+      try { part = new Uint8Array(await job.file.slice(job.sent, job.sent + WP_CHUNK).arrayBuffer()); } catch {
+        // Файл убрали с диска посреди чтения.
+        wpSend = null;
+        $('#wvPick')?.classList.remove('busy');
+        ax.toast('Видео не прочиталось');
+        return;
+      }
+      const btn = $('#wvPick');
+      if (btn) btn.textContent = `${Math.floor(job.sent / job.file.size * 100)}%`;
+    } else part = job.bytes.subarray(job.sent, job.sent + WP_CHUNK);
+    job.expect = job.sent + part.length;
+    ax.send({ cmd: 'wallpaper_chunk', offset: job.sent, data: b64(part), video: !!job.video });
+  }
+  function clearVideo() {
+    ax.send({ cmd: 'wallpaper_clear', video: true });
+    Live.forget();
   }
   function onWallpaper(m) {
     if (!wpSend) return;
-    const done = () => { wpSend = null; $('#wpPick')?.classList.remove('busy'); };
+    const { video } = wpSend;
+    const done = () => { wpSend = null; $(video ? '#wvPick' : '#wpPick')?.classList.remove('busy'); };
     if (m.error) { done(); ax.toast(m.error); return; }
     if (m.done) {
+      const { before } = wpSend;
       done();
-      ax.swap(() => { ax.A.bgKind = 'image'; ax.A.bgImage = Date.now(); ax.applyAppearance(); });
+      if (video) Live.forget();
+      ax.swap(() => { before?.(); ax.A.bgKind = video ? 'video' : 'image'; ax.A[video ? 'bgVideo' : 'bgImage'] = Date.now(); ax.applyAppearance(); });
       ax.saveSettings();
       return;
     }
     if (m.size !== wpSend.expect) return;
     wpSend.sent = m.size;
-    if (wpSend.sent >= wpSend.bytes.length) ax.send({ cmd: 'wallpaper_commit' });
+    const size = video ? wpSend.file.size : wpSend.bytes.length;
+    if (wpSend.sent >= size) ax.send({ cmd: 'wallpaper_commit', video, size });
     else sendWallpaperChunk();
   }
 
@@ -1211,6 +1238,7 @@ function createPanels(ax) {
   function onInput(e) {
     const el = e.target;
     if (el.id === 'wpFile') return;
+    if (el.id === 'torSwitch') { ax.send({ cmd: 'tor', on: el.checked }); return; }
     if (el.id === 'pxSwitch') {
       if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
       // Выключили WARP здесь — значит, совсем: щит, оставленный щитом же, прячется.
@@ -1252,12 +1280,15 @@ function createPanels(ax) {
     const seg = b.closest('.seg');
     // «Картинка», а своей ещё нет — сразу выбор файла (щелчок человека: окно выбора откроется).
     if (seg?.dataset.key === 'bgKind' && b.dataset.v === 'image' && !(+ax.A.bgImage > 0)) $('#wpFile', sheet)?.click();
+    if (seg?.dataset.key === 'bgKind' && b.dataset.v === 'video' && !(+ax.A.bgVideo > 0)) $('#wvFile', sheet)?.click();
     if (seg?.dataset.key && b.dataset.v) {
       const key = seg.dataset.key;
       ax.swap(() => { ax.A[key] = b.dataset.v; if (key === 'mode') ax.A.preset = 'custom'; ax.applyAppearance(); }, e);
       ax.saveSettings();
       return;
     }
+    if (b.dataset.scene) { ax.setA('bgScene', b.dataset.scene); return; }
+    if (b.dataset.live) { ax.setA('bgLive', b.dataset.live); return; }
     if (b.dataset.accent) { ax.setA('accent', b.dataset.accent); return; }
     if (b.dataset.engine) { pickEngine(b.dataset.engine); return; }
     if (b.dataset.ua) { pickAgent(b.dataset.ua); return; }
@@ -1267,6 +1298,7 @@ function createPanels(ax) {
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
     if (b.dataset.px) { pickProxy(b.dataset.px); return; }
+    if (b.dataset.tor) { pickTor(b.dataset.tor); return; }
     switch (b.dataset.act) {
       case 'close': close(); break;
       case 'search-custom': applyCustomSearch(); break;
@@ -1280,6 +1312,8 @@ function createPanels(ax) {
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
       case 'px-bypass-add': addBypassSite(); break;
+      case 'tor-circuit': ax.send({ cmd: 'tor_circuit' }); break;
+      case 'tor-apply': applyBridges(); break;
       case 'warp-install': ax.send({ cmd: 'proxy_setup' }); break;
       case 'warp-cancel': ax.send({ cmd: 'proxy_setup_cancel' }); break;
       case 'warp-unkeep': ax.keepNetBtn(false); syncProxy(sheet); break;
@@ -1304,12 +1338,14 @@ function createPanels(ax) {
         requestExtensions({ cmd: 'extension_remove', id: b.dataset.extensionId });
         break;
       case 'px-apply': applyProxy(); break;
-      // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP.
-      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, webappsLast: undefined, netBtnKept: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
+      // Своя картинка фона остаётся у владельца: в тексте темы её нет. Как и щит WARP
+      // и новая вкладка: там заметки и дела.
+      case 'copy': ax.copyText(JSON.stringify({ ...ax.A, bgImage: undefined, bgVideo: undefined, webappsLast: undefined, netBtnKept: undefined, ntLayout: undefined }, null, 2)); ax.toast('Тема скопирована'); break;
       case 'import-toggle': { const box = $('.import-box', sheet); box.hidden = !box.hidden; break; }
       case 'import-apply': importTheme(); break;
       case 'reset':
         if (+ax.A.bgImage > 0) ax.send({ cmd: 'wallpaper_clear' });
+        if (+ax.A.bgVideo > 0) clearVideo();
         ax.swap(() => { ax.resetAppearance(); }, e); ax.saveSettings(); ax.toast('Настройки вида сброшены'); break;
       case 'col-clear': ax.setA(b.dataset.k, ''); break;
       case 'wp-pick': $('#wpFile', sheet).click(); break;
@@ -1318,10 +1354,14 @@ function createPanels(ax) {
         ax.swap(() => { ax.A.bgImage = 0; ax.A.bgKind = 'theme'; ax.applyAppearance(); }, e);
         ax.saveSettings();
         break;
-      case 'order-reset':
-        ax.A.barOrder = [...ax.DEFAULTS.barOrder];
-        ax.setA('actsOrder', [...ax.DEFAULTS.actsOrder]);
+      case 'wv-pick': $('#wvFile', sheet).click(); break;
+      case 'wv-clear':
+        clearVideo();
+        ax.swap(() => { ax.A.bgVideo = 0; ax.A.bgKind = 'theme'; ax.applyAppearance(); }, e);
+        ax.saveSettings();
         break;
+      case 'nt-tune': ax.customizeNewtab(); break;
+      case 'bar-tune': ax.customizeBar(b.dataset.tab); break;
       case 'import': startImport(b.dataset.browser || onbPick); break;
       case 'install': ax.send({ cmd: 'install' }); b.classList.add('busy'); break;
       case 'default': ax.send({ cmd: 'open_default_apps' }); break;
@@ -1602,7 +1642,62 @@ function createPanels(ax) {
     PX = { ...PX, ...m };
     syncProxy(sheet);
   }
+  const TOR_NOTE = {
+    auto: 'Сначала напрямую, а если Tor заблокирован — через встроенные мосты Snowflake и obfs4',
+    direct: 'Без мостов. Быстрее всего, но провайдер видит, что вы пользуетесь Tor',
+    snowflake: 'Через браузеры добровольцев. Помогает, где Tor заблокирован',
+    obfs4: 'Через встроенные мосты Tor Project',
+    custom: 'Через мосты, которые вы получили сами. Помогает там, где встроенные заблокированы',
+  };
+  // «Свои мосты» выбраны, но ещё не вписаны: показываем поле, сохраняем вместе с ними.
+  let torPick = null;
+  function syncTor(box) {
+    const on = !!ax.system().tor;
+    const mode = torPick || ax.B.tor_mode || 'auto';
+    $$('[data-tor]', $('#torSeg', box)).forEach((b) => b.classList.toggle('on', b.dataset.tor === mode));
+    $('#torNote', box).textContent = TOR_NOTE[mode] || '';
+    $('#torBridgesRow', box).hidden = mode !== 'custom';
+    const input = $('#torBridges', box);
+    if (document.activeElement !== input && !torPick) input.value = ax.B.tor_bridges || '';
+    // Прокси и WARP в режиме Tor не действуют.
+    $$('.px-part', box).forEach((el) => { el.hidden = on; });
+    const control = $('#torSwitch', box);
+    control.checked = on;
+    control.disabled = !on && !ax.system().tor_ready;
+    $('#torChainRow', box).hidden = !on;
+    const ready = PX.state === 'up' || PX.state === 'broken';
+    $('#torCircuit', box).disabled = !ready;
+    $('#torCircuit', box).textContent = PX.state === 'broken' ? 'Подключить новую цепочку' : 'Новая цепочка';
+    if (on) $('#torChain', box).innerHTML = torChainHtml(PX);
+    $('#torStatus', box).textContent = !on ? (ax.system().tor_ready ? 'Выключен. Включите — и сайты не увидят ваш адрес, а провайдер не увидит, что вы открываете. Bastion перезапустится' : 'Не установлен: скачайте установщик Bastion и запустите его, он добавит Tor')
+      : PX.state === 'up' ? 'Включён и подключён'
+      : PX.state === 'broken' ? 'Цепочка прервалась: браузер отключён от сети'
+      : PX.state === 'down' ? `Не подключается: ${PX.error || 'пробую снова'}` : `Подключаюсь: ${PX.percent || 0}%`;
+  }
+  function pickTor(mode) {
+    if (mode === 'custom' && !ax.B.tor_bridges) {
+      torPick = mode;
+      syncTor(sheet);
+      $('#torBridges', sheet).focus();
+      return;
+    }
+    torPick = null;
+    ax.B.tor_mode = mode;
+    syncTor(sheet);
+    ax.saveSettings(true);
+  }
+  function applyBridges() {
+    const text = $('#torBridges', sheet).value.trim();
+    if (!text) { ax.toast('Впишите хотя бы один мост'); return; }
+    torPick = null;
+    ax.B.tor_bridges = text;
+    ax.B.tor_mode = 'custom';
+    syncTor(sheet);
+    ax.saveSettings(true);
+  }
+
   function syncProxy(box) {
+    if ($('#torSeg', box)) syncTor(box);
     const seg = $('#pxSeg', box);
     if (!seg) return;
     const picked = pickedMode();
@@ -1644,7 +1739,8 @@ function createPanels(ax) {
   let extensions = null;
   let extensionRequest = null;
   function syncExtensions(refresh = false) {
-    const platform = ax.system().platform;
+    // В режиме Tor движок запущен без расширений.
+    const platform = ax.system().tor ? 'tor' : ax.system().platform;
     $('#extWindows', sheet).hidden = platform !== 'windows';
     $('#extUnavailable', sheet).hidden = !platform || platform === 'windows';
     if (platform === 'windows' && (!extensions || refresh) && !extensionRequest) {
@@ -1796,14 +1892,9 @@ function createPanels(ax) {
       if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
     sheet.addEventListener('pointerdown', dragBar);
-    sheet.addEventListener('pointerdown', orderDown);
-    sheet.addEventListener('pointermove', orderMove);
-    sheet.addEventListener('pointerup', orderUp);
-    sheet.addEventListener('pointercancel', orderUp);
-    sheet.addEventListener('keydown', orderKey);
     sheet.addEventListener('change', (e) => {
-      if (e.target.id !== 'wpFile') return;
-      pickWallpaper(e.target.files?.[0]);
+      if (e.target.id !== 'wpFile' && e.target.id !== 'wvFile') return;
+      (e.target.id === 'wvFile' ? pickVideo : pickWallpaper)(e.target.files?.[0]);
       e.target.value = '';
     });
     sheet.addEventListener('keydown', (e) => {
@@ -1907,12 +1998,17 @@ function createPanels(ax) {
     if (sheet.classList.contains('on')) return;
     sheet.classList.add('on');
     $('#setBtn').classList.add('on');
+    mem.watch();
+    fillScenes();
     requestAnimationFrame(() => (section === 'helper' ? $('#hpIn') : $('#setFind'))?.focus({ preventScroll: true }));
   }
   function drop() {
     sheet.inert = false;
     sheet.classList.remove('on');
     $('#setBtn').classList.remove('on');
+    // Галерея фонов соберётся снова, когда настройки откроют.
+    $('#bgScenes')?.replaceChildren();
+    $('#bgLives')?.replaceChildren();
   }
   // Переключились на другую вкладку: настройки прячутся сразу, как любая вкладка.
   function hide() {
@@ -1945,9 +2041,19 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'mine', 'data', 'ai', 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
+  // Шаг «mine»: виджеты и фон новой вкладки (ui/widgets.js) и готовые панели (ui/barkit.js).
+  // Приветствие сдвигается к краю, а рядом виден сам браузер — всё меняется прямо в нём.
+  const MINE = [['widgets', 'Виджеты'], ['bg', 'Фон'], ['bar', 'Панель']];
+  const MINE_NOTE = {
+    widgets: 'Щёлкните, чтобы поставить. На странице виджеты можно таскать мышью и растягивать за угол, а кнопка с палитрой меняет их вид.',
+    bg: 'Картинка, градиент или своё фото для новой вкладки.',
+    bar: 'Кнопки, вкладки и адресная строка: выберите готовый вариант.',
+  };
+  let mine = 'widgets';
+  let docked = false;
 
   function buildOnb() {
     onb.innerHTML = `
@@ -1966,6 +2072,13 @@ function createPanels(ax) {
           <h2>Как будет выглядеть?</h2><p class="lead">Всё это можно поменять в настройках, там ещё 12 тем.</p>
           <div class="presets onb-presets">${presetCards(true)}</div>
           <div class="lcards compact">${layoutCards()}</div>
+        </section>
+        <section class="step onb-mine" data-step="mine">
+          <h2>Сделайте Bastion своим</h2>
+          <p class="lead" id="onbMineNote"></p>
+          <div class="onb-mhead"><span class="seg" role="tablist" aria-label="Что настроить">${MINE.map(([v, t]) => `<button data-mine="${v}" role="tab">${t}</button>`).join('')}</span>
+            <button class="btn ghost" id="onbMineUndo" title="Отменить последнее" aria-label="Отменить последнее">${icon('undo')}</button></div>
+          <div class="onb-mbody" id="onbMine"><div class="onb-mbar" id="onbMineBar" hidden></div></div>
         </section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
@@ -2001,13 +2114,14 @@ function createPanels(ax) {
             ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
             ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Статус в Discord', 'Если запущен Discord, друзья увидят в вашем профиле, что открыт Bastion. Сайты он не показывает', toggle('data-bkey', 'discord'))}
           </div>
           <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>
         </section>
         <section class="step" data-step="done">
           <div class="done-mark">${icon('check')}</div>
           <h2>Готово</h2>
-          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Приятного сёрфинга.</p>
+          <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Виджеты и фон — кнопка «Настроить» на новой вкладке.</p>
           <div class="onb-actions"><button class="btn primary big" data-onb="finish">Начать пользоваться</button></div>
         </section>
       </div>
@@ -2026,8 +2140,47 @@ function createPanels(ax) {
       if (b.dataset.onb === 'back') { go(step - 1); return; }
       if (b.dataset.onb === 'finish') { finishOnb(); return; }
       if (b.dataset.pick) { onbPick = b.dataset.pick; syncOnbImport(); return; }
+      if (b.dataset.mine) { showMine(b.dataset.mine); return; }
+      if (b.dataset.ready) { ax.barReady.pick(b.dataset.ready); syncMine(); return; }
+      if (b.id === 'onbMineUndo') { (mine === 'bar' ? ax.barReady : ax.guide).undo(); syncMine(); return; }
+      // Список виджетов и фонов обслуживает ui/widgets.js.
+      if (b.closest('.nte-side')) return;
       onClick(e);
     });
+  }
+
+  function dock(on) {
+    if (on === docked) return;
+    docked = on;
+    onb.classList.toggle('dock', on);
+    document.documentElement.classList.toggle('onb-dock', on);
+    // Панель браузера здесь — только показать, как она выглядит.
+    for (const id of ['row1', 'row2', 'side', 'bmbar']) document.getElementById(id).inert = on;
+    if (!on) { ax.needNewtab(null); ax.guide.start(null); return; }
+    mine = 'widgets';
+    startMine();
+  }
+  function startMine() {
+    if (!docked) return;
+    if (ax.guide.start($('#onbMine'), syncMine)) showMine(mine);
+    else ax.needNewtab(startMine);
+  }
+  function showMine(what) {
+    mine = what;
+    const bar = $('#onbMineBar');
+    bar.hidden = what !== 'bar';
+    if (what === 'bar') bar.innerHTML = ax.barReady.html();
+    ax.guide.show(what === 'bar' ? null : what);
+    syncMine();
+  }
+  function syncMine() {
+    if (!docked) return;
+    $('#onbMineNote').textContent = MINE_NOTE[mine];
+    $$('[data-mine]', onb).forEach((b) => { const on = b.dataset.mine === mine; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    $('#onbMineUndo').disabled = !(mine === 'bar' ? ax.barReady : ax.guide).canUndo();
+    if (mine !== 'bar') return;
+    const now = ax.barReady.now();
+    $$('[data-ready]', onb).forEach((b) => { const on = b.dataset.ready === now; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   }
 
   function go(i) {
@@ -2037,6 +2190,7 @@ function createPanels(ax) {
     const nav = $('.onb-nav', onb);
     nav.classList.toggle('hide', step === 0 || step === STEPS.length - 1);
     $('[data-onb=back]', nav).style.visibility = step > 1 ? 'visible' : 'hidden';
+    dock(STEPS[step] === 'mine');
     syncScope(onb);
     syncOnbSystem();
     syncOnbImport();
@@ -2134,5 +2288,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onProxy, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }
