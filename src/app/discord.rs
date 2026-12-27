@@ -7,7 +7,7 @@ use crate::{
     settings::Settings,
 };
 
-/// Строка, когда сайт не показываем: так просили, его нет или это окно инкогнито.
+/// Строка, когда сайт не показываем: так просили, его нет, это окно инкогнито или режим Tor.
 const BROWSING: &str = "Сёрфит в интернете";
 
 impl App {
@@ -26,6 +26,8 @@ impl App {
             .tabs
             .active_tab(win)
             .filter(|t| !t.private && !self.tabs.is_private_window(win))
+            // Tor прячет, куда человек ходит: статус не должен рассказывать об этом сам.
+            .filter(|_| !crate::net::tor_on())
             .map(|t| (t.url.as_str(), t.title.as_str()));
         let (details, state) = lines(&self.settings, page);
         Activity {
@@ -50,7 +52,7 @@ impl App {
     }
 }
 
-/// Строки статуса. `page` — адрес и заголовок; в окне инкогнито его нет.
+/// Строки статуса. `page` — адрес и заголовок; в окне инкогнито и с Tor его нет.
 fn lines(settings: &Settings, page: Option<(&str, &str)>) -> (String, Option<String>) {
     let plain = || (BROWSING.to_string(), None);
     let site = || page.and_then(|(url, _)| discord::site(url));

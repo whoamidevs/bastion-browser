@@ -24,7 +24,7 @@ _English version below._
 **Статус в Discord** — программе Discord на этом же компьютере, а та показывает его всем, кто видит ваш профиль. Сам Bastion при этом в сеть не обращается.
 - Когда: после приветствия, пока открыты и Bastion, и Discord.
 - Что: только то, что открыт Bastion, и сколько времени. Сайт активной вкладки, заголовок страницы с сайтом или свой текст — если выберете сами.
-- Никогда не попадают: вкладки окон инкогнито, полные адреса страниц, поисковые запросы со страниц результатов известных поисковых систем и вашей своей, файлы с компьютера, IP-адреса и сайты домашней или рабочей сети.
+- Никогда не попадают: вкладки окон инкогнито, сайты и страницы при включённом Tor, полные адреса страниц, поисковые запросы со страниц результатов известных поисковых систем и вашей своей, файлы с компьютера, IP-адреса и сайты домашней или рабочей сети.
 - Выключить: «Настройки → Система → Discord» или в приветствии.
 
 ## Что уходит только по вашему действию
@@ -87,7 +87,7 @@ Pages, history, bookmarks, passwords and cookies stay on your computer. The pass
 
 **Tor mode** is off by default. While it is on, everything listed above goes through the Tor network. The bundled `tor` program connects to Tor relays or, if they are unreachable, to the built-in Snowflake or obfs4 bridges or to the bridges you entered; your provider sees that you use Tor or a bridge, not the sites. Sites see the address of a Tor exit relay. Relay countries come from a database shipped with `tor`, nothing is looked up online. WARP, custom proxies, extensions, geolocation and WebRTC are unavailable in this mode. Cookies, history and logins are shared with the normal mode, so a site you are signed in to still recognizes you. Unlike Tor Browser, it does not protect against browser fingerprinting.
 
-**Discord status** is on by default, after the welcome screen. While the Discord app runs on the same computer, Bastion hands it a status line, and Discord shows it to everyone who can see your profile; Bastion itself makes no network request. By default the line only says that Bastion is open and for how long; the active tab's site, the page title with the site, or your own text appear only if you choose them. Switch: Settings → Система → Discord, or the welcome screen. Incognito tabs, full page addresses, queries on the result pages of known search engines and your custom one, local files, IP addresses and home or office network sites never get there.
+**Discord status** is on by default, after the welcome screen. While the Discord app runs on the same computer, Bastion hands it a status line, and Discord shows it to everyone who can see your profile; Bastion itself makes no network request. By default the line only says that Bastion is open and for how long; the active tab's site, the page title with the site, or your own text appear only if you choose them. Switch: Settings → Система → Discord, or the welcome screen. Incognito tabs, sites and pages opened while Tor is on, full page addresses, queries on the result pages of known search engines and your custom one, local files, IP addresses and home or office network sites never get there.
 
 **Site cookies on the clipboard:** only when you press Copy in Settings → Данные → Cookie сайта and confirm. Bastion does not send them anywhere or write them to logs or files, and clears the clipboard after 2 minutes and on exit. Anyone holding these cookies can enter your account without a password, so never share them.
 
