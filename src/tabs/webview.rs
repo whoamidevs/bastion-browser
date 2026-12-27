@@ -94,7 +94,10 @@ pub fn browser_args(force_dark: bool) -> String {
     ];
     #[cfg(windows)]
     if NO_REPORTS.load(Ordering::Relaxed) {
-        disable.extend(["Reporting".to_owned(), "NetworkErrorLogging".to_owned()]);
+        // `NetworkErrorLogging` отдельно не выключаем: без `Reporting` он и так ничего не шлёт,
+        // а WebView2 158 с ним зацикливается — ядро процессора занято всё время, и память
+        // растёт на сотни мегабайт.
+        disable.push("Reporting".to_owned());
     }
     let mut enable: Vec<String> = Vec::new();
     // Страницы одного сайта — в одном процессе движка: вкладки одного сайта и интерфейсы

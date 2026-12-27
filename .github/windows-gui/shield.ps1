@@ -22,7 +22,7 @@ function Visit($name, $extra, $card) {
     $r = Rect $app
     [void][W]::SetForegroundWindow($app.MainWindowHandle)
     $engine = Family $app.Id | Where-Object { $_.Name -eq 'msedgewebview2.exe' -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
-    $script:args[$name] = "$($engine.CommandLine)"
+    $script:lines[$name] = "$($engine.CommandLine)"
     if ($card) {
       # Второй раз — когда правила блокировщика уже собраны.
       & $Exe 'http://spy.localhost:8011/spy.html?again'; Start-Sleep 5
@@ -40,7 +40,7 @@ function Visit($name, $extra, $card) {
   Write-Host "${name}: $rep"
   $rep | ConvertFrom-Json
 }
-$script:args = @{}
+$script:lines = @{}
 try {
   $off = Visit 'off' @{ shield = $false } $false
   $watch = Visit 'watch' @{} $true
@@ -57,8 +57,8 @@ try {
   Need ($off.posts -eq '/client-telemetry/beacon /client-telemetry/fetch /left/csp-report /save /unknown') "без защиты отчёты доходят ($($off.posts))"
   Need ($watch.posts -eq '/save /unknown') "телеметрия и отчёты движка не ушли ($($watch.posts))"
   Need ($strict.posts -eq '/save') "вдогонку не ушло ничего ($($strict.posts))"
-  $lists = { param($line) [regex]::Matches($line, '--disable-features=(\S+)') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value -split ',' } }
-  Need ((& $lists $script:args.watch) -contains 'NetworkErrorLogging' -and (& $lists $script:args.off) -notcontains 'NetworkErrorLogging') 'отчёты движка о сети выключены'
+  $features = { param($line) [regex]::Matches($line, '--disable-features=(\S+)') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value -split ',' } }
+  Need ((& $features $script:lines.watch) -contains 'Reporting' -and (& $features $script:lines.off) -notcontains 'Reporting') 'отчёты движка о сети выключены'
   Need ($spoof.zone -eq 'Asia/Tokyo' -and $spoof.frame -eq 'Asia/Tokyo' -and $spoof.offset -eq -540 -and $spoof.date -match 'GMT\+0900') "часовой пояс подменён ($($spoof.zone))"
   Need ($spoof.canvas -ne $off.canvas -and $spoof.again) 'отпечаток картинки другой и не прыгает'
   Need ($spoof.audio -ne $off.audio) 'отпечаток звука другой'
