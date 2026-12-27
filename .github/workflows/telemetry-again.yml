@@ -1,28 +1,39 @@
-name: Телеметрия, итоги обхода ещё раз
+name: Телеметрия, разбор обхода
 
-# Временный: складывает части уже прошедшего обхода в один архив.
+# Временный: разбирает прошедший обход и кладёт итоги в проверки коммита.
 on:
   push:
     paths:
       - .github/workflows/telemetry-again.yml
+      - .github/telemetry-again/**
 
 permissions:
   actions: read
   contents: read
+  checks: write
 
 jobs:
   gather:
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           run-id: 52121567610
           github-token: ${{ github.token }}
           pattern: part-*
-          path: parts
-      - run: ls -R parts | head -40; du -sh parts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: parts
-          path: parts
-          retention-days: 3
+          path: ${{ runner.temp }}/parts
+      - run: command -v montage || (sudo apt-get update && sudo apt-get install -y imagemagick)
+      - run: node .github/telemetry-again/sum.js "$RUNNER_TEMP/parts" "$RUNNER_TEMP/sum" && ls -la "$RUNNER_TEMP/sum"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/sum"
+          for f in *; do
+            case $f in *.jpg) base64 -w0 "$f" > "$f.b64"; g=$f.b64;; *) g=$f;; esac
+            split -b 60000 -d "$g" "../piece-$f-"
+          done
+          cd .. && for p in piece-*; do
+            jq -n --arg sha "$GITHUB_SHA" --arg name "итог $p" --rawfile text "$p" '{name:$name, head_sha:$sha, status:"completed", conclusion:"neutral", output:{title:$name, summary:"итоги обхода", text:$text}}' > body.json
+            gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" --input body.json --jq .id
+          done
