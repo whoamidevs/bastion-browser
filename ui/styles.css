@@ -2,6 +2,10 @@
    Анимации только на transform/opacity, длительность × --k (0 — выключены). */
 
 *{box-sizing:border-box}
+/* Полосы прокрутки списков и окошек: без этого WebView2 рисует светлые системные со стрелками. */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:none}
+::-webkit-scrollbar-thumb{background:var(--s3);border-radius:5px;border:3px solid transparent;background-clip:padding-box}
 :root{
   --h:265;--c:.012;--acc:#8b9cff;--acc-fg:#0b0b10;
   --r:10px;--gap:6px;--fs:12.5px;--k:1;

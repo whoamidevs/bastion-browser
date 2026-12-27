@@ -57,7 +57,8 @@ try {
     Start-Sleep 10
     $r = Rect $app
     [void][W]::SetForegroundWindow($app.MainWindowHandle)
-    Keys '^{,}' 3
+    # Щелчком: клавиатура у окна появляется только после него.
+    Click ($r.L + 873) ($r.T + 28) 3
     Click ($r.L + 108) ($r.T + 596) 2
     [void](Shot $r "$Out\settings.png")
     Click ($r.L + 604) ($r.T + 334) 2
