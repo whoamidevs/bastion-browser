@@ -15,15 +15,18 @@
 #define Bundle "..\..\target\tor-bundle"
 #define Exe "..\..\target\release\bastion.exe"
 #define Version GetVersionNumbersString(Exe)
+; Для людей — без последнего нуля: 0.9.0.
+#define Short Copy(Version, 1, RPos(".", Version) - 1)
 
 [Setup]
 ; Не менять: по AppId Windows узнаёт уже установленную копию.
-AppId={{6B0B7C6E-52A5-4B0E-9C0B-6E1B3E0C7A41}
+#define Id "{6B0B7C6E-52A5-4B0E-9C0B-6E1B3E0C7A41}"
+AppId={{#Id}
 ; Отдельный браузер «Bastion Tor»: был, пока Tor не вошёл в сам Bastion.
 #define TorEdition "{2D9A6F14-8C37-4E5B-A1D2-7F40C95B3E68}"
 AppName=Bastion
-AppVersion={#Version}
-AppVerName=Bastion {#Version}
+AppVersion={#Short}
+AppVerName=Bastion {#Short}
 AppPublisher=Bastion
 AppPublisherURL=https://github.com/whoamidevs/bastion-browser
 VersionInfoVersion={#Version}
@@ -47,7 +50,11 @@ UninstallDisplayIcon={app}\bastion.exe
 UninstallDisplayName=Bastion
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; Тёмное окно в цветах Bastion; картинки рисует make_images.py.
+WizardStyle=modern dark includetitlebar hidebevels
+WizardBackColor=#0d0e13
+WizardImageFile=side.png
+WizardSmallImageFile=corner.png
 OutputDir=..\..\target\installer
 OutputBaseFilename=Bastion-Setup-x64
 
@@ -58,6 +65,30 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 ru.RemoveTorEdition=Удалить отдельный браузер Bastion Tor: теперь Tor есть в самом Bastion
 en.RemoveTorEdition=Remove the separate Bastion Tor browser: Tor is now part of Bastion
+
+; Bastion уже стоит: установщик не спрашивает лишнего и говорит, что это обновление.
+ru.UpdTitle=Обновление Bastion
+en.UpdTitle=Updating Bastion
+ru.UpdReady=Bastion обновится
+en.UpdReady=Bastion will be updated
+ru.UpdFromTo=С версии %1 до %2
+en.UpdFromTo=From version %1 to %2
+ru.UpdSame=Версия %1 уже стоит, её файлы запишутся заново
+en.UpdSame=Version %1 is already installed, its files will be written again
+ru.UpdReadyText=Нажмите «Обновить». Это займёт меньше минуты.
+en.UpdReadyText=Click Update. It takes less than a minute.
+ru.UpdKeep1=Вкладки, закладки, пароли и настройки останутся на месте.
+en.UpdKeep1=Your tabs, bookmarks, passwords and settings stay in place.
+ru.UpdKeep2=Если Bastion открыт, он закроется сам, а вкладки вернутся после обновления.
+en.UpdKeep2=If Bastion is open, it closes by itself and your tabs come back after the update.
+ru.UpdButton=&Обновить
+en.UpdButton=&Update
+ru.UpdInstalling=Bastion обновляется…
+en.UpdInstalling=Updating Bastion…
+ru.UpdDone=Bastion обновлён
+en.UpdDone=Bastion is updated
+ru.UpdDoneText=Теперь у вас версия %1. Вкладки, закладки и настройки на месте.
+en.UpdDoneText=You now have version %1. Your tabs, bookmarks and settings are in place.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
@@ -92,6 +123,32 @@ Filename: "{app}\bastion.exe"; Parameters: "--uninstall"; RunOnceId: "unregister
 Type: files; Name: "{app}\bastion.exe.old"
 
 [Code]
+var
+  { Версия, которая стоит сейчас; пусто — первая установка. }
+  Was: String;
+
+function InstalledVersion: String;
+var
+  A, B, C, D: Word;
+begin
+  Result := '';
+  if GetVersionComponents(ExpandConstant('{localappdata}\Programs\Bastion\bastion.exe'), A, B, C, D) then
+    Result := Format('%d.%d.%d', [A, B, C]);
+end;
+
+function Updating: Boolean;
+begin
+  Result := Was <> '';
+end;
+
+function FromTo: String;
+begin
+  if Was = '{#Short}' then
+    Result := FmtMessage(CustomMessage('UpdSame'), ['{#Short}'])
+  else
+    Result := FmtMessage(CustomMessage('UpdFromTo'), [Was, '{#Short}']);
+end;
+
 function Relaunch: Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
@@ -118,6 +175,7 @@ var
   Dir: String;
 begin
   Result := True;
+  Was := InstalledVersion;
   if not Relaunch then
     Exit;
   Dir := ExpandConstant('{localappdata}\Programs\Bastion\');
@@ -150,6 +208,54 @@ end;
 function HasTorEdition: Boolean;
 begin
   Result := not Relaunch and FileExists(TorEditionUninstaller);
+end;
+
+procedure InitializeWizard;
+begin
+  if Updating then
+    WizardForm.Caption := CustomMessage('UpdTitle');
+end;
+
+{ Лицензию приняли при первой установке. Задачи спрашиваем, если установщика ещё не
+  было (Bastion поставлен кнопкой) или стоит отдельный Bastion Tor. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := Updating and ((PageID = wpLicense) or
+    ((PageID = wpSelectTasks) and not HasTorEdition and
+      RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}_is1')));
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  if Updating then begin
+    Result := CustomMessage('UpdKeep1') + NewLine + NewLine + CustomMessage('UpdKeep2');
+    if MemoTasksInfo <> '' then
+      Result := Result + NewLine + NewLine + MemoTasksInfo;
+  end else
+    Result := MemoTasksInfo;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not Updating then
+    Exit;
+  case CurPageID of
+    wpReady: begin
+      WizardForm.PageNameLabel.Caption := CustomMessage('UpdReady');
+      WizardForm.PageDescriptionLabel.Caption := FromTo;
+      WizardForm.ReadyLabel.Caption := CustomMessage('UpdReadyText');
+      WizardForm.NextButton.Caption := CustomMessage('UpdButton');
+    end;
+    wpInstalling: begin
+      WizardForm.PageNameLabel.Caption := CustomMessage('UpdInstalling');
+      WizardForm.PageDescriptionLabel.Caption := FromTo;
+    end;
+    wpFinished: begin
+      WizardForm.FinishedHeadingLabel.Caption := CustomMessage('UpdDone');
+      WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('UpdDoneText'), ['{#Short}']);
+    end;
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

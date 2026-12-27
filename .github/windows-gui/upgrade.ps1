@@ -62,16 +62,18 @@ function Wizard($setup) {
   $before = @(Get-Process | ForEach-Object Id)
   $p = Start-Process $setup "/LANG=ru `"/LOG=$Out\wizard.log`"" -PassThru
   $n = 0
+  $script:pressed = @()
   $until = (Get-Date).AddSeconds(180)
   while (-not $p.HasExited -and (Get-Date) -lt $until) {
     Start-Sleep 2
     # Окно рисует не сам файл, а его распакованная копия .tmp.
     $buttons = @(Get-Process | Where-Object { $_.Id -notin $before -and $_.Name -like 'Bastion-Setup*' } | ForEach-Object { [Ctl]::Buttons([uint32]$_.Id) })
     $accept = $buttons | Where-Object { $_ -match '\|Я принимаю' } | Select-Object -First 1
-    $go = $buttons | Where-Object { $_ -match '\|(Далее|Установить|Завершить)' } | Select-Object -First 1
+    $go = $buttons | Where-Object { $_ -match '\|(Далее|Установить|Обновить|Завершить)' } | Select-Object -First 1
     if ($accept -and -not $go) { $go = $accept }
     if (-not $go) { continue }
     $n++
+    $script:pressed += ($go -split '\|')[2]
     Screen "wizard-$n"
     Write-Host "шаг ${n}: $($buttons -join ' ; ')"
     [void][Ctl]::PostMessage([IntPtr][long]($go -split '\|')[0], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
@@ -95,6 +97,7 @@ Need (-not $was.HasExited) 'версия 0.8.3 открыта'
 $p = Wizard $Setup
 Need ($p.HasExited -and $p.ExitCode -eq 0) 'установщик с окном дошёл до конца'
 Need $was.HasExited 'открытую 0.8.3 установщик закрыл сам'
+Need ($pressed[0] -eq 'Обновить' -and $pressed -notcontains 'Далее') "обновление без лишних вопросов ($($pressed -join ', '))"
 Start-Sleep 20
 Need ((Version) -eq $new) "установлена новая версия ($(Version))"
 Need ((Running $exe).Count -gt 0) 'новая версия открылась'
@@ -155,9 +158,15 @@ $torData = "$env:LOCALAPPDATA\Bastion Tor\data"
 New-Item -ItemType Directory -Force $torData | Out-Null
 '[]' | Set-Content "$torData\bookmarks.json"
 Need ((Entries).Count -eq 1) 'стоит отдельный Bastion Tor'
-# Без -Wait: он ждал бы и открытый установщиком Bastion.
-$p = Start-Process $Setup "$silent /RELAUNCH=1" -PassThru
-[void]$p.WaitForExit(120000)
+# Без -Wait: он ждал бы и открытый установщиком Bastion. Ключи — как в src/update.rs.
+$p = Start-Process $Setup '/LANG=ru /SILENT /SUPPRESSMSGBOXES /NOCANCEL /NORESTART /RELAUNCH=1' -PassThru
+$titles = @()
+for ($i = 0; $i -lt 200 -and -not $p.HasExited; $i++) {
+  $t = Get-Process -Name 'Bastion-Setup*' -ErrorAction SilentlyContinue | Where-Object MainWindowTitle | ForEach-Object MainWindowTitle
+  if ($t) { $titles += $t; if ($titles.Count -le 6) { Screen "silent-$($titles.Count)" } }
+  Start-Sleep 0.5
+}
+Need ($titles -contains 'Обновление Bastion') "обновление из браузера показывает окошко ($(($titles | Select-Object -Unique) -join ', '))"
 Start-Sleep 12
 Need ((Entries).Count -eq 2) 'обновление изнутри браузера Bastion Tor не трогает'
 $p = Start-Process $Setup "$silent `"/LOG=$Out\tor-edition.log`"" -Wait -PassThru

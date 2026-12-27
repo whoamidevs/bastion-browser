@@ -1085,8 +1085,10 @@ fn run_installer(part: &Path, sha256: &str) -> Result<()> {
     check(&mut file, sha256)?;
     Command::new(part)
         .args([
-            "/VERYSILENT",
+            // Без вопросов, но с окошком «Bastion обновляется»: иначе браузер просто пропал бы.
+            "/SILENT",
             "/SUPPRESSMSGBOXES",
+            "/NOCANCEL",
             "/NORESTART",
             "/RELAUNCH=1",
         ])
