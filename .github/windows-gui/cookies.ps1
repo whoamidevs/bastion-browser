@@ -18,20 +18,23 @@ function Go($url) { Keys '^l' 0.5; Keys ($url -replace '([+^%~(){}])', '{$1}') 0
 # Окошко щита прижато к его правому краю, кнопка в нём — над нижней строкой. Место щита —
 # от правого края окна; у окна инкогнито справа ещё и подпись «Инкогнито».
 function Delete($r, $shield, $name) {
+  $x = $r.Rt - $shield - 270; $y = $r.T + 246
   Click ($r.Rt - $shield) ($r.T + 28) 2
-  [void](Shot $r "$Out\$name-1.png")
-  Click ($r.Rt - $shield - 130) ($r.T + 246) 1
-  [void](Shot $r "$Out\$name-2.png")
-  Click ($r.Rt - $shield - 130) ($r.T + 246) 4
-  [void](Shot $r "$Out\$name-3.png")
+  $shots = @(Shot $r "$Out\$name-1.png")
+  Click $x $y 1; $shots += Shot $r "$Out\$name-2.png"
+  Click $x $y 1; $shots += Shot $r "$Out\$name-3.png"
+  Start-Sleep 3
+  # Кнопка: серая, после первого щелчка — красная, после второго окошка нет.
+  "${name}: $(($shots | ForEach-Object { $_.GetPixel($x - $r.L, $y - $r.T).Name }) -join ', ')" | Write-Host
 }
 Json "$Out\profile\settings.json" @{ onboarded = $true; check_updates = $false; adblock_updates = $false; discord = $false; search_suggest = $false; start_maximized = $true }
 $env:BASTION_PROFILE = "$Out\profile"
-$app = Start-Process $Exe "$other/login" -PassThru
+$app = Start-Process $Exe "$other/login" -PassThru -RedirectStandardError "$Out\app.log" -RedirectStandardOutput "$Out\app.out"
 try {
   Start-Sleep 15
   Open "$shop/login"; Open "$shop/deep"
   $r = Rect $app
+  Write-Host "окно $($r.L),$($r.T) $($r.Rt),$($r.B)"
   [void][W]::SetForegroundWindow($app.MainWindowHandle)
   Need ((Last 'shop.localhost/deep') -eq $all) "сайт поставил cookie ($(Last 'shop.localhost/deep'))"
   Click ($r.L + 500) ($r.B - 100)
@@ -45,10 +48,21 @@ try {
   Need ((Last 'shop.localhost/deep') -eq $all) 'сайт снова поставил cookie'
   Click ($r.L + 500) ($r.B - 100)
   Keys '^,' 3
+  Click ($r.L + 138) ($r.T + 128) 1
+  Keys 'cookie cookies' 2
+  Click ($r.Rt - 119) ($r.T + 234) 2
+  Keys 'shop.localhost' 1
   [void](Shot $r "$Out\settings-1.png")
+  # «Удалить» — третья после поля, «Да» — после двух открытых сайтов.
+  Keys '{TAB}{TAB}{TAB}{ENTER}' 1
+  [void](Shot $r "$Out\settings-2.png")
+  Keys '{TAB}{TAB}{TAB}{ENTER}' 3
+  [void](Shot $r "$Out\settings-3.png")
+  Open "$shop/deep"
+  Need ((Last 'shop.localhost/deep') -eq '[]') "в настройках cookie сайта удалены ($(Last 'shop.localhost/deep'))"
 
   # Инкогнито: свои cookie; обычные при этом остаются.
-  Open "$shop/deep"
+  Open "$shop/login"
   Click ($r.L + 500) ($r.B - 100)
   Keys '^+n' 5
   Go "$shop/login"; Go "$shop/deep"
@@ -56,7 +70,7 @@ try {
 } finally {
   Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
-  Get-Content $log
+  Get-Content $log, "$Out\app.log"
 }
 Passed
 if ($script:failed) { exit 1 }
