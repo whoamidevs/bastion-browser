@@ -167,7 +167,7 @@ function createBarKit(ax) {
 
   // ---------- готовые варианты ----------
   const LOOK_KEYS = ['layout', 'barPos', 'barSize', 'tabShape', 'tabWidth', 'tabTitles', 'omniShape', 'omniWidth', 'omniAlign', 'btnShape', 'winLook', 'winSide', 'bookmarksBar', 'bmLook', 'bmCenter', 'barHide', 'sideOmniLow', 'sideFree'];
-  const KEYS = [...LOOK_KEYS, 'bar', 'barOrder', 'actsOrder', 'showNav', 'showAiBtn', 'showNetBtn'];
+  const KEYS = [...LOOK_KEYS, 'bar', 'barOrder', 'actsOrder', 'showNav', 'showAiBtn', 'showNetBtn', 'overviewBtn'];
   const PRESETS = [
     { id: 'classic', t: 'Как было', set: {}, bar: null },
     { id: 'mac', t: 'Как на Mac', set: { layout: 'two', tabShape: 'card', omniShape: 'pill', btnShape: 'round', winLook: 'dots', winSide: 'left', barSize: 'l', bmCenter: true }, bar: ['back', 'forward', 'omni', 'reload', 'dl', 'net', 'ext', 'ai', 'set', 'tabs'] },
@@ -239,7 +239,8 @@ function createBarKit(ax) {
       <div class="bk-grid">${Object.entries(ITEMS).filter(([, it]) => !it.on || it.on()).map(([id, it]) => chip('data-id', id, it, has.has(id), it.note)).join('')}
       ${Object.entries(GAPS).map(([id, it]) => `<button class="bk-i gap" data-id="${id}" title="Можно поставить несколько"><span><i class="bk-${id}"></i></span><b>${it.t}</b><em>${icon('plus')}</em></button>`).join('')}</div>
       <h5>Кнопки в адресной строке</h5>
-      <div class="bk-grid">${Object.entries(INNER).map(([id, it]) => chip('data-in', id, it, !(ax.A.barHide || []).includes(id))).join('')}</div>`;
+      <div class="bk-grid">${Object.entries(INNER).map(([id, it]) => chip('data-in', id, it, !(ax.A.barHide || []).includes(id))).join('')}</div>
+      ${ax.A.overview === false ? '' : `<h5>Рядом с вкладками</h5><div class="bk-grid">${chip('data-ov', 1, { t: 'Обзор вкладок', ic: 'grid' }, ax.A.overviewBtn !== false, 'Обзор открывается и сочетанием клавиш')}</div>`}`;
   }
   function drawLook() {
     body.innerHTML = `<h5>Где панель</h5>${row('Раскладка', seg('layout', [['one', 'Одна строка'], ['two', 'Две строки'], ['side', 'Сбоку']]))}
@@ -261,11 +262,11 @@ function createBarKit(ax) {
     $$('[data-tab]', box).forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', String(b.dataset.tab === tab)); });
     $('[data-b=undo]', box).disabled = !undo.length;
     // Кнопки перерисовываем, только когда поменялся их набор, — с фокусом на прежней.
-    const key = tab + (tab === 'items' ? JSON.stringify([ax.list(), ax.A.barHide, ax.A.layout]) : '');
+    const key = tab + (tab === 'items' ? JSON.stringify([ax.list(), ax.A.barHide, ax.A.layout, ax.A.overview, ax.A.overviewBtn]) : '');
     if (key !== drawn) {
       const same = drawn.startsWith(tab);
       const f = same && body.contains(document.activeElement) ? document.activeElement : null;
-      const back = f && (f.dataset.id ? `[data-id="${f.dataset.id}"]` : f.dataset.in ? `[data-in="${f.dataset.in}"]` : '');
+      const back = f && (f.dataset.id ? `[data-id="${f.dataset.id}"]` : f.dataset.in ? `[data-in="${f.dataset.in}"]` : f.dataset.ov ? '[data-ov]' : '');
       const top = same ? body.scrollTop : 0;
       drawn = key;
       ({ items: drawItems, look: drawLook, ready: drawReady })[tab]();
@@ -412,6 +413,10 @@ function createBarKit(ax) {
       push();
       if (!hide.delete(d.in)) hide.add(d.in);
       ax.A.barHide = [...hide];
+      ax.changed();
+    } else if (d.ov) {
+      push();
+      ax.A.overviewBtn = ax.A.overviewBtn === false;
       ax.changed();
     } else if (d.id && !e.detail) toggle(d.id); // с клавиатуры; мышью — в pointerup
   });

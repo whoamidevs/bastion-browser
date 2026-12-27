@@ -409,6 +409,7 @@ float sh=fbm(q*1.6+f*.9+vec2(-.09,.11)+vec2(t*.012,0.));vec3 c=mix(vec3(1.),vec3
   let host = null;
   let send = () => {};
   let shown = false; // открыта новая вкладка
+  let covered = false; // её целиком закрыл обзор вкладок
   let seen = true;
   let focused = true;
   let act = null; // то, что на странице: { key, el, run(), pause(), free() }
@@ -550,7 +551,7 @@ float sh=fbm(q*1.6+f*.9+vec2(-.09,.11)+vec2(t*.012,0.));vec3 c=mix(vec3(1.),vec3
     if (!on && askTimer) { clearInterval(askTimer); askTimer = 0; }
     const key = `${cur.kind}:${cur.id}`;
     if (act && act.key !== key) drop();
-    const run = on && !document.hidden && seen && (focused || !A.liveIdle);
+    const run = on && !covered && !document.hidden && seen && (focused || !A.liveIdle);
     if (run) {
       clearTimeout(freeTimer);
       freeTimer = 0;
@@ -622,6 +623,7 @@ float sh=fbm(q*1.6+f*.9+vec2(-.09,.11)+vec2(t*.012,0.));vec3 c=mix(vec3(1.),vec3
       new ResizeObserver(() => act?.size()).observe(host);
       addEventListener('resize', () => act?.size());
     },
+    cover(on) { if (covered !== on) { covered = on; sync(); } },
     show(on) { if (shown !== on) { shown = on; sync(); } },
     front(m) { if (seen !== m.seen || focused !== m.focused) { seen = m.seen; focused = m.focused; sync(); } },
     // Для проверок: играет ли сейчас и что на странице.

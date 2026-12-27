@@ -259,6 +259,8 @@
   function setOverlay(reason, on) {
     // Окошко масштаба уступает место любому окну поверх страницы.
     if (on) zm.close();
+    // Обзор вкладок непрозрачный: живые обои под ним стоят.
+    if (reason === 'ovw') Live.cover(on);
     if (LIVE[reason]) {
       if (on) overlayReasons.add(reason); else overlayReasons.delete(reason);
       holes.set(reason, on);
