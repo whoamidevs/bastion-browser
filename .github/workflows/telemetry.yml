@@ -2,7 +2,9 @@ name: Телеметрия популярных сайтов
 
 # Обход больше тысячи популярных сайтов мира: какие запросы уходят со страниц и что скрипты
 # узнают о компьютере, см. .github/telemetry. По итогам пополняется список телеметрии
-# Bastion (assets/adblock/telemetry.txt). Ничего не запрещает: итоги смотрит человек.
+# Bastion (assets/adblock/telemetry.txt). Каждый сайт открывается и как есть, и со списками
+# Bastion: видно, что ещё утекает и не сломалась ли страница. Ничего не запрещает: итоги
+# смотрит человек.
 on:
   workflow_dispatch:
   push:
@@ -19,9 +21,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  crawl:
+  judge:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: cargo build --release --locked --manifest-path .github/telemetry/judge/Cargo.toml --target-dir "$RUNNER_TEMP/judge"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: judge
+          path: ${{ runner.temp }}/judge/release/judge
+          retention-days: 1
+
+  crawl:
+    needs: judge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -29,7 +43,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: npm install --prefix "$RUNNER_TEMP/pw" --no-save --ignore-scripts playwright-core@1.56.1
-      - run: NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: judge
+          path: ${{ runner.temp }}/judge
+      - run: chmod +x "$RUNNER_TEMP/judge/judge"
+      - run: JUDGE="$RUNNER_TEMP/judge/judge" NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: part-${{ matrix.part }}
