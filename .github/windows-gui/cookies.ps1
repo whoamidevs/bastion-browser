@@ -1,4 +1,4 @@
-# Удаление cookie одного сайта на Windows: кнопкой в окошке замка (обычное окно и
+# Удаление cookie одного сайта на Windows: кнопкой в окошке щита (обычное окно и
 # инкогнито) и в «Настройки → Данные → Cookie сайта». Какие cookie браузер шлёт сайту,
 # видно в журнале сервера (.github/linux-gui/cookies.py).
 # cookies.ps1 <bastion.exe> <папка для снимков>
@@ -38,7 +38,7 @@ try {
   [void][W]::SetForegroundWindow($app.MainWindowHandle)
   Need ((Last 'shop.localhost/deep') -eq $all) "сайт поставил cookie ($(Last 'shop.localhost/deep'))"
   Click ($r.L + 500) ($r.B - 100)
-  Delete $r 400 'shield'
+  Delete $r 404 'shield'
   Need ((Last 'shop.localhost/deep') -eq '[]') "кнопка удалила все cookie сайта и обновила страницу ($(Last 'shop.localhost/deep'))"
   Open "$other/deep"
   Need ((Last 'other.test.localhost/deep') -eq $all) "cookie другого сайта на месте ($(Last 'other.test.localhost/deep'))"
@@ -66,7 +66,12 @@ try {
   Click ($r.L + 500) ($r.B - 100)
   Keys '^+n' 5
   Go "$shop/login"; Go "$shop/deep"
-  [void](Shot $r "$Out\incognito-1.png")
+  Need ((Last 'shop.localhost/deep') -eq $all) "сайт поставил cookie и в инкогнито ($(Last 'shop.localhost/deep'))"
+  Delete $r 388 'incognito'
+  Need ((Last 'shop.localhost/deep') -eq '[]') "в инкогнито cookie удалены ($(Last 'shop.localhost/deep'))"
+  Keys '^+w' 3
+  Open "$shop/deep"
+  Need ((Last 'shop.localhost/deep') -eq $all) "в обычном окне cookie остались ($(Last 'shop.localhost/deep'))"
 } finally {
   Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue

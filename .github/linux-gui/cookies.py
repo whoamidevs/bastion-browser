@@ -25,7 +25,7 @@ class Site(http.server.BaseHTTPRequestHandler):
             ):
                 self.send_header("Set-Cookie", cookie)
         self.end_headers()
-        self.wfile.write(f"<h1>{host}{self.path}</h1><p>{' '.join(got) or 'cookie нет'}</p>".encode())
+        self.wfile.write(f"<!doctype html><html lang=ru translate=no><h1>{host}{self.path}</h1><p>{' '.join(got) or 'cookie нет'}</p>".encode())
 
     def log_message(self, *_):
         pass

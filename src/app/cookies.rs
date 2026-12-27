@@ -6,6 +6,8 @@
 //! всегда о cookie обычных вкладок; кнопка в окошке берёт cookie самой вкладки, так что
 //! в инкогнито удаляет только их.
 
+use std::time::Duration;
+
 use anyhow::Context;
 use wry::WebView;
 
@@ -18,6 +20,10 @@ use crate::{
         cookies::{self, Cookie},
     },
 };
+
+/// Сколько ждём, пока движок удалит cookie: 15 раз по 100 мс.
+const GONE_TRIES: u32 = 15;
+const GONE_WAIT: Duration = Duration::from_millis(100);
 
 /// Зачем читали cookie профиля.
 #[derive(Debug)]
@@ -32,17 +38,25 @@ enum Job {
     Delete {
         tab: Option<TabId>,
     },
-    /// После удаления: всё ли движок убрал.
+    /// После удаления: всё ли движок убрал. WebView2 удаляет не сразу и первым чтением
+    /// отдаёт ещё старые cookie, поэтому перечитываем до `tries` раз.
     Gone {
         had: Vec<Cookie>,
         tab: Option<TabId>,
+        tries: u32,
+    },
+    /// Пауза перед новым чтением прошла (`found` пуст).
+    Again {
+        had: Vec<Cookie>,
+        tab: Option<TabId>,
+        tries: u32,
     },
 }
 
 impl Job {
     fn tab(&self) -> Option<TabId> {
         match self {
-            Self::Delete { tab } | Self::Gone { tab, .. } => *tab,
+            Self::Delete { tab } | Self::Gone { tab, .. } | Self::Again { tab, .. } => *tab,
             Self::Copy | Self::Check { .. } => None,
         }
     }
@@ -220,14 +234,41 @@ impl super::App {
                     .cookie_view(tab)
                     .and_then(|host| cookies::remove(host, &found));
                 match removed {
-                    Ok(()) => self.cookies_read(site, Job::Gone { had: found, tab }),
+                    Ok(()) => self.cookies_read(
+                        site,
+                        Job::Gone {
+                            had: found,
+                            tab,
+                            tries: GONE_TRIES,
+                        },
+                    ),
                     Err(err) => self.cookies_failed(&err, tab),
                 }
             }
             // Открытая страница могла тут же поставить новые: считаем только прежние.
-            Job::Gone { had, tab } => {
+            Job::Gone { had, tab, tries } => {
                 let left = cookies::stored(&had, &found);
+                if left > 0 && tries > 0 {
+                    let (win, events) = (self.cur, self.events.clone());
+                    std::thread::spawn(move || {
+                        std::thread::sleep(GONE_WAIT);
+                        let _ = events.send_event(UserEvent::Cookies(Answer {
+                            win,
+                            site,
+                            job: Job::Again {
+                                had,
+                                tab,
+                                tries: tries - 1,
+                            },
+                            found: Ok(Vec::new()),
+                        }));
+                    });
+                    return;
+                }
                 self.cookies_deleted(&site, tab, had.len(), left);
+            }
+            Job::Again { had, tab, tries } => {
+                self.cookies_read(site, Job::Gone { had, tab, tries });
             }
             Job::Copy if found.is_empty() => {
                 self.cookies_say(&format!("У {site} нет cookie: сначала войдите на сайт"));
