@@ -19,17 +19,17 @@ use std::{
     fs,
     path::{Path, PathBuf},
     ptr,
-    time::UNIX_EPOCH,
 };
 
 use gtk::glib::{self, WeakRef, prelude::ObjectExt, translate::ToGlibPtr};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tao::event_loop::EventLoopProxy;
 use webkit2gtk::{LoadEvent, UserContentManagerExt, UserMessageExt, WebViewExt, ffi as wk};
 use wry::{WebView, WebViewExtUnix};
 
-use super::{Event, Extra, ListInfo, lists};
+use super::{
+    Event, Extra, ListInfo,
+    stamp::{self, Stamp},
+};
 use crate::{events::UserEvent, tabs::TabId};
 
 /// Имя правил в хранилище WebKit и в менеджерах вкладок.
@@ -40,70 +40,17 @@ const STORE: &str = "webkit";
 /// Из каких списков скомпилированы правила в `STORE`.
 const STAMP: &str = "webkit.json";
 
-#[derive(Debug, Serialize, Deserialize)]
-struct Stamp {
-    fingerprint: String,
-    lists: Vec<StampList>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct StampList {
-    id: String,
-    version: u64,
-    modified: String,
-    downloaded: bool,
-}
-
-/// Отпечаток списков, из которых собирались бы правила: встроенных (отпечаток вшит
-/// build.rs) и скачанных (размер и время записи) — без чтения самих списков.
-fn fingerprint(dir: &Path, extra: Extra) -> String {
-    let mut sha = Sha256::new();
-    sha.update(FORMAT);
-    sha.update(env!("CARGO_PKG_VERSION"));
-    sha.update(env!("BASTION_ADBLOCK_LISTS"));
-    for source in lists::sources(extra.cookies) {
-        let (len, written) = fs::metadata(lists::path_of(dir, source))
-            .map(|m| {
-                let written = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_nanos());
-                (m.len(), written)
-            })
-            .unwrap_or((0, 0));
-        sha.update(source.id);
-        sha.update(len.to_le_bytes());
-        sha.update(written.to_le_bytes());
-    }
-    if extra.recorders != 0 {
-        sha.update(crate::tabs::shield::recorder_rules(extra.recorders));
-    }
-    format!("{:x}", sha.finalize())
-}
-
 /// Правила этих списков уже скомпилированы: что за списки (для настроек).
 pub fn compiled(dir: &Path, extra: Extra) -> Option<Vec<ListInfo>> {
     let stamp: Stamp = crate::storage::read_json(&dir.join(STAMP))?;
     if stamp.fingerprint != fingerprint(dir, extra) || !dir.join(STORE).is_dir() {
         return None;
     }
-    Some(
-        stamp
-            .lists
-            .into_iter()
-            .filter_map(|l| {
-                let source = lists::SOURCES.iter().find(|s| s.id == l.id)?;
-                Some(ListInfo {
-                    id: source.id,
-                    title: source.title,
-                    version: l.version,
-                    modified: l.modified,
-                    downloaded: l.downloaded,
-                })
-            })
-            .collect(),
-    )
+    Some(stamp.lists())
+}
+
+fn fingerprint(dir: &Path, extra: Extra) -> String {
+    stamp::fingerprint(FORMAT, dir, extra)
 }
 
 /// Правила для WebKit (JSON) и отметка о том, из чего они.
@@ -115,18 +62,7 @@ pub struct Rules {
 impl Rules {
     /// В фоновом потоке.
     pub fn build(dir: &Path, extra: Extra, texts: Vec<String>, lists: &[ListInfo]) -> Self {
-        let stamp = Stamp {
-            fingerprint: fingerprint(dir, extra),
-            lists: lists
-                .iter()
-                .map(|l| StampList {
-                    id: l.id.into(),
-                    version: l.version,
-                    modified: l.modified.clone(),
-                    downloaded: l.downloaded,
-                })
-                .collect(),
-        };
+        let stamp = Stamp::new(fingerprint(dir, extra), lists);
         Self {
             stamp,
             json: convert(texts),
@@ -376,6 +312,7 @@ unsafe extern "C" fn done(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::adblock::lists;
 
     const ALL: Extra = Extra {
         cookies: true,
@@ -429,15 +366,14 @@ mod tests {
         // Окошки cookie не скрываем — набор списков другой.
         assert_ne!(before, fingerprint(&dir, NO_COOKIES));
         assert_ne!(before, fingerprint(&dir, NO_RECORDERS));
-        let stamp = Stamp {
-            fingerprint: before.clone(),
-            lists: vec![StampList {
-                id: "easylist".into(),
-                version: 1,
-                modified: String::new(),
-                downloaded: false,
-            }],
+        let list = ListInfo {
+            id: "easylist",
+            title: "EasyList",
+            version: 1,
+            modified: String::new(),
+            downloaded: false,
         };
+        let stamp = Stamp::new(before.clone(), &[list]);
         crate::storage::write_json(&dir.join(STAMP), &stamp).unwrap();
         assert_eq!(compiled(&dir, ALL).unwrap()[0].title, "EasyList");
         // Скачали свежий список — прежние правила не годятся.

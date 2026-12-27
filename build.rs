@@ -1,5 +1,6 @@
 //! Встраивает иконку и описание в bastion.exe (Windows). На Linux собирает
 //! расширение веб-процесса WebKitGTK для подмены Referer (src/tabs/webext.c).
+//! Склеивает скрипты и стили интерфейса в два файла (ui/ → src/ui/mod.rs).
 //! Сжимает встроенные списки фильтров рекламы (assets/adblock → src/adblock/lists.rs).
 //!
 //! Бета-версия (`BASTION_BETA_BUILD=N`, её задаёт .github/workflows/beta.yml)
@@ -11,6 +12,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BASTION_BETA_BUILD");
     let beta = beta_build();
     filter_lists();
+    interface();
     #[cfg(windows)]
     {
         let mut res = winresource::WindowsResource::new();
@@ -100,6 +102,68 @@ fn web_extension() {
         Ok(status) if status.success() => {}
         Ok(status) => panic!("{} не собрал {SRC}: {status}", cc[0]),
         Err(err) => panic!("не запустить {}: {err}", cc[0]),
+    }
+}
+
+/// `ui/index.html` со всеми своими скриптами и стилями → `OUT_DIR/ui/`: `index.html`,
+/// `all.js`, `all.css`. Каждый файл интерфейс просит у программы отдельным запросом
+/// через главный поток, занятый при запуске, поэтому полсотни мелких ждали бы дольше.
+/// Порядок — как в index.html; у каждого скрипта своя строка `'use strict'`.
+fn interface() {
+    use std::{env, fs, path::PathBuf};
+
+    fn read(name: &str) -> String {
+        let path = format!("ui/{name}");
+        println!("cargo:rerun-if-changed={path}");
+        match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) => panic!("нет файла интерфейса {path}: {err}"),
+        }
+    }
+    let Some(out_dir) = env::var_os("OUT_DIR") else {
+        panic!("cargo не задал OUT_DIR");
+    };
+    let (mut page, mut js, mut css) = (String::new(), String::new(), String::new());
+    for line in read("index.html").lines() {
+        let script = line
+            .strip_prefix("<script src=\"")
+            .and_then(|l| l.strip_suffix("\"></script>"));
+        let style = line
+            .strip_prefix("<link rel=\"stylesheet\" href=\"")
+            .and_then(|l| l.strip_suffix("\">"));
+        let (all, name, tag) = match (script, style) {
+            (Some(name), _) => (&mut js, name, "<script src=\"all.js\"></script>"),
+            (_, Some(name)) => (&mut css, name, "<link rel=\"stylesheet\" href=\"all.css\">"),
+            _ => {
+                // Скрипт или стиль, записанный иначе, остался бы без файла.
+                assert!(
+                    !line.contains("<script") && !line.contains("rel=\"stylesheet\""),
+                    "ui/index.html: скрипты и стили — по одному в строке: {line}"
+                );
+                page.push_str(line);
+                page.push('\n');
+                continue;
+            }
+        };
+        if all.is_empty() {
+            page.push_str(tag);
+            page.push('\n');
+        }
+        let text = read(name);
+        assert!(
+            script.is_none() || text.lines().any(|l| l.starts_with("'use strict'")),
+            "ui/{name}: нет 'use strict'"
+        );
+        all.push_str(&format!("/* {name} */\n{text}\n"));
+    }
+    let out = PathBuf::from(out_dir).join("ui");
+    if let Err(err) = fs::create_dir_all(&out) {
+        panic!("не создать {}: {err}", out.display());
+    }
+    for (name, text) in [("index.html", page), ("all.js", js), ("all.css", css)] {
+        if let Err(err) = fs::write(out.join(name), text) {
+            panic!("не записать {name}: {err}");
+        }
     }
 }
 

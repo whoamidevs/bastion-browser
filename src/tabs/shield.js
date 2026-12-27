@@ -545,8 +545,8 @@
   const GPUS = C.gpus;
   const mine = C.device === 'custom' ? C.machine : { gpu: 0, cores: 8, memory: 8, screen: '1920x1080' };
   const gpu = C.device === 'random' ? pick(GPUS, 'gpu') : GPUS[mine.gpu];
-  for (const G of [proto('WebGLRenderingContext'), proto('WebGL2RenderingContext')]) {
-    if (!G) continue;
+  const armGL = (G) => {
+    if (!G) return;
     method(G, 'getParameter', (native) => (self, a) => {
       const r = apply(native, self, a);
       if (a[0] !== 37445 && a[0] !== 37446) return r;
@@ -562,6 +562,29 @@
         // Только обычные RGBA-байты; строки readPixels идут снизу вверх, это не важно.
         if (a[4] === 6408 && a[5] === 5121 && out instanceof Uint8Array && a[2] > 0) {
           if (blank) out.fill(0); else stir(out, a[2], a[0], a[1]);
+        }
+        return r;
+      });
+    }
+  };
+  if (fixed || noisy || blank) {
+    armGL(proto('WebGLRenderingContext'));
+    armGL(proto('WebGL2RenderingContext'));
+  } else {
+    // Только замечаем, ничего не подменяя: ждём первого контекста. Одно обращение к
+    // `WebGL…RenderingContext` создаёт сотни его констант, и это больше половины времени
+    // всего скрипта — в каждом фрейме, хотя WebGL почти нигде нет.
+    const { getPrototypeOf } = Reflect;
+    const native = /\[native code\]\s*\}\s*$/;
+    for (const X of [HC, OC]) {
+      if (!X) continue;
+      method(X, 'getContext', (get) => (self, a) => {
+        const r = apply(get, self, a);
+        if (r && /webgl/i.test(a[0])) {
+          const G = getPrototypeOf(r);
+          const d = descOf(G, 'getParameter');
+          // Прототип уже наш или заменён самим сайтом — второй раз не трогаем.
+          if (d && typeof d.value === 'function' && native.test(apply(natText, d.value, []))) armGL(G);
         }
         return r;
       });

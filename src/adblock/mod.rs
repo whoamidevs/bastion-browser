@@ -19,15 +19,20 @@
 //!
 //! Списки — встроенный набор и свежие копии, которые Bastion скачивает раз в 4 дня
 //! (`lists.rs`; выключается в настройках, см. PRIVACY.md). Движок собирается в фоне:
-//! запуск его не ждёт, а пока его нет, запросы идут как шли.
+//! запуск его не ждёт, а пока его нет, запросы идут как шли. Собранный лежит в профиле,
+//! и следующие запуски берут готовый (`cache.rs`).
 //!
 //! «Не блокировать на этом сайте» — по сайту вкладки: на нём ничего не блокируется
 //! и не скрывается, в том числе в его фреймах.
 
+#[cfg(any(windows, test))]
+mod cache;
 pub mod domain;
 #[cfg(target_os = "linux")]
 mod linux;
 mod lists;
+#[cfg(any(windows, target_os = "linux", test))]
+mod stamp;
 #[cfg(windows)]
 mod windows;
 
@@ -126,6 +131,9 @@ pub struct Built {
     lists: Vec<ListInfo>,
     #[cfg(windows)]
     engine: std::sync::Arc<adblock::Engine>,
+    /// Собран только что, а не прочитан из профиля: отметка, с которой его сохранить.
+    #[cfg(windows)]
+    fresh: Option<String>,
     #[cfg(target_os = "linux")]
     rules: linux::Rules,
     took: Duration,
@@ -348,8 +356,19 @@ impl Manager {
         let spawned = thread::Builder::new()
             .name("adblock".into())
             .spawn(move || {
-                let built = build(&dir, extra);
+                #[cfg_attr(not(windows), allow(unused_mut))]
+                let mut built = build(&dir, extra);
+                // Сначала блокировка, потом запись: ждать диск ей незачем.
+                #[cfg(windows)]
+                let save = built
+                    .fresh
+                    .take()
+                    .map(|mark| (mark, built.engine.clone(), built.lists.clone()));
                 let _ = events.send_event(UserEvent::Adblock(Event::Built(Box::new(built))));
+                #[cfg(windows)]
+                if let Some((mark, engine, lists)) = save {
+                    cache::write(&dir, mark, &engine, &lists);
+                }
             });
         if let Err(err) = spawned {
             eprintln!("блокировка рекламы: поток не запустился: {err}");
@@ -558,6 +577,18 @@ fn now() -> u64 {
 fn build(dir: &Path, extra: Extra) -> Built {
     let started = Instant::now();
     domain::install();
+    // Эти же списки уже собирали: готовый движок — из профиля.
+    #[cfg(windows)]
+    let mark = cache::fingerprint(dir, extra);
+    #[cfg(windows)]
+    if let Some((engine, lists)) = cache::read(dir, &mark) {
+        return Built {
+            lists,
+            engine: std::sync::Arc::new(engine),
+            fresh: None,
+            took: started.elapsed(),
+        };
+    }
     let loaded = lists::load(dir, extra.cookies);
     let lists = loaded
         .iter()
@@ -583,6 +614,8 @@ fn build(dir: &Path, extra: Extra) -> Built {
         lists,
         #[cfg(windows)]
         engine,
+        #[cfg(windows)]
+        fresh: Some(mark),
         #[cfg(target_os = "linux")]
         rules,
         took: started.elapsed(),
