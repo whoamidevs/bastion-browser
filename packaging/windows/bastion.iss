@@ -210,7 +210,7 @@ begin
   Result := not Relaunch and FileExists(TorEditionUninstaller);
 end;
 
-function SetTimer(Wnd, Id, Elapse: LongWord; Proc: NativeInt): LongWord;
+function SetTimer(Wnd, Id, Elapse, Proc: LongWord): LongWord;
   external 'SetTimer@user32.dll stdcall';
 function KillTimer(Wnd, Id: LongWord): LongWord;
   external 'KillTimer@user32.dll stdcall';
