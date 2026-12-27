@@ -59,9 +59,11 @@ try {
     [void][W]::SetForegroundWindow($app.MainWindowHandle)
     # Щелчком: клавиатура у окна появляется только после него.
     Click ($r.L + 873) ($r.T + 28) 3
-    Click ($r.L + 108) ($r.T + 596) 2
+    Click ($r.L + 108) ($r.T + 561) 2
     [void](Shot $r "$Out\settings.png")
-    Click ($r.L + 604) ($r.T + 334) 2
+    # Высота строк зависит от шрифта: ведём щелчки вниз по ряду уровней, ниже них пусто.
+    foreach ($y in 290, 302, 314, 326, 338) { Click ($r.L + 595) ($r.T + $y) 0.4 }
+    Start-Sleep 2
     [void](Shot $r "$Out\settings-max.png")
     $saved = Get-Content -Raw "$Out\settings\settings.json" | ConvertFrom-Json
     Need ($saved.shield -and $saved.shield_canvas -ne 'default' -and $saved.shield_device -ne 'default') "в настройках «Слежка» выбран «Максимум» ($($saved.shield_canvas), $($saved.shield_device))"
