@@ -8,6 +8,7 @@ rm -rf "$BASTION_PROFILE"; mkdir -p "$BASTION_PROFILE"
 echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"adblock_updates":false,"discord":false}' > "$BASTION_PROFILE/settings.json"
 [ -x "$RUNNER_TEMP/drive" ] || swiftc -O .github/macos-gui/drive.swift -o "$RUNNER_TEMP/drive"
 python3 -m http.server 8130 --bind 127.0.0.1 --directory "$RUNNER_TEMP/pages" > /dev/null 2>&1 & http=$!
+sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>&1 | head -2
 U=(); for i in 1 2 3 4 5 6 7 8 9 10; do U+=("http://127.0.0.1:8130/p$i.html"); done
 d() { "$RUNNER_TEMP/drive" "$pid" "$@"; }
 now() { python3 -c 'import time;print(int(time.time()*1000))'; }
@@ -45,30 +46,34 @@ d = {p: (b[p][0] - a[p][0]) / 30 * 1000 for p in b if p in a}
 print(f'ПРОЦЕССОР {sys.argv[3]}: {sum(d.values()):.1f} мс/с | ' + ' '.join(f'{b[p][1]}:{v:.1f}' for p, v in d.items()))
 P
 }
+L="$BASTION_PROFILE/bastion.log"
+marks() { grep ЗАМЕР "$L" | sed "s/^/$1 /"; cat "$L" >> "$out/all.log"; : > "$L"; }
 {
 sysctl -n machdep.cpu.brand_string; sw_vers -productVersion
-n=first; start "${U[@]}"; sleep 45; screencapture -x "$out/first.png"; quit
+n=first; start "${U[@]}"; sleep 45; quit; marks first; grep -h блокировка "$out/all.log"
 echo "== запуски"
-for n in 1 2 3 4 5 6 7; do start; sleep 9; quit; sleep 1; done
-grep -H ЗАМЕР "$out"/run-first.err "$out"/run-[0-9].err | sed "s|$out/||"
-grep -h "блокировка" "$out"/run-first.err "$out"/run-1.err
-n=sample; "$app/Contents/MacOS/bastion" > /dev/null 2> "$out/run-sample.err" & pid=$!; sample $pid 3 1 -file "$out/sample-start.txt" > /dev/null 2>&1; sleep 6; quit
-echo "== покой и память"
-n=idle; start; sleep 12
-for _ in 1 2 3 4 5 6 7 8 9; do d key 48 ctrl; sleep 3; done
-grep ЗАМЕР "$out/run-idle.err" | grep wake
-sleep 60; mem "Bastion 1 мин" "$OURS"; screencapture -x "$out/idle.png"
-cpu "Bastion, 10 вкладок" "$OURS"
-sample $pid 5 5 -file "$out/sample-idle.txt" > /dev/null 2>&1
-ui=$(procs 'WebKit.WebContent' | head -1 | awk '{print $1}'); sudo sample "$ui" 5 5 -file "$out/sample-ui.txt" > /dev/null 2>&1
-d key 17 cmd; sleep 8; screencapture -x "$out/newtab.png"; cpu "Bastion, новая вкладка" "$OURS"
-osascript -e 'tell application "Finder" to activate' > /dev/null 2>&1
-d key 4 cmd; sleep 3; cpu "Bastion, окно скрыто" "$OURS"
-sleep 240; mem "Bastion 7 мин" "$OURS"
-kill $pid; sleep 3; kill -9 $pid 2>/dev/null
-SAF='Safari.app/Contents/MacOS/Safari|com\.apple\.WebKit|SafariPlatformSupport|com\.apple\.Safari'
-open -a Safari; sleep 6; for u in "${U[@]}"; do open -a Safari "$u"; sleep 3; done
-sleep 60; mem "Safari 1 мин" "$SAF"; screencapture -x "$out/safari.png"; cpu "Safari, 10 вкладок" "$SAF"
-sleep 330; mem "Safari 7 мин" "$SAF"
-pkill -x Safari; kill $http
+for n in 1 2 3 4 5 6 7; do start; sleep 8; quit; sleep 1; marks $n; done
+echo "== вкладки"
+n=idle; start; sleep 10
+for _ in 1 2 3 4 5 6 7 8 9 1 2 3 4 5 6 7 8 9; do d key 48 ctrl; sleep 3; done
+marks idle | grep wake
+echo "== новая вкладка"
+d key 17 cmd; sleep 8; screencapture -x "$out/newtab.png"; cpu "новая вкладка, курсор в поле" "$OURS"
+ui=$(procs 'WebKit.WebContent' | sort -t: -k2 -n | head -1 | awk '{print $1}')
+sudo sample "$ui" 4 5 -file "$out/sample-ui.txt" > /dev/null 2>&1; sample $pid 4 5 -file "$out/sample-newtab.txt" > /dev/null 2>&1
+d click 300 800; sleep 4; screencapture -x "$out/newtab-blur.png"; cpu "новая вкладка, без курсора" "$OURS"
+kill $pid; sleep 3
+if [ "${3:-}" = caret ]; then
+  rm -rf "$BASTION_PROFILE/session"*; I='<input autofocus style="font-size:30px;width:80%">'; W='<!doctype html><meta charset=utf-8><style>body{background:#123;height:100vh}</style>'
+  K='<style>@keyframes b{0%,50%{caret-color:auto}51%,100%{caret-color:transparent}}input{caret-animation:manual;animation:b 1s steps(1) infinite}</style>'
+  echo "$W<title>1</title>$I" > "$RUNNER_TEMP/pages/c1.html"
+  echo "$W<title>2</title>$I$K" > "$RUNNER_TEMP/pages/c2.html"
+  echo "$W<title>3</title>$I<style>input{caret-animation:manual}</style>" > "$RUNNER_TEMP/pages/c3.html"
+  echo "$W<title>4</title>${I/autofocus/}" > "$RUNNER_TEMP/pages/c4.html"
+  echo "$W<title>5</title>$I<style>input{caret-color:transparent}</style>" > "$RUNNER_TEMP/pages/c5.html"
+  open -a Safari; sleep 6
+  for c in 1 2 3 4 5; do open -a Safari "http://127.0.0.1:8130/c$c.html"; sleep 6; screencapture -x "$out/caret$c.png"; cpu "Safari, поле $c" 'com\.apple\.WebKit|MacOS/Safari'; done
+  pkill -x Safari
+fi
+kill $http
 } 2>&1 | tee "$out/itog.txt"
