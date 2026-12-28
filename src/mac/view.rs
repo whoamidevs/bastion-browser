@@ -9,7 +9,7 @@ use std::{cell::RefCell, collections::HashMap, sync::Once};
 use block2::RcBlock;
 use objc2::{
     ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, ffi, msg_send,
-    rc::Retained,
+    rc::{Retained, Weak},
     runtime::{AnyClass, AnyObject, Bool, Imp, NSObject, NSObjectProtocol, Sel},
     sel,
 };
@@ -47,6 +47,30 @@ thread_local! {
     /// Вырезы webview по его адресу: щелчок в вырезе достаётся тому, что под ним.
     static HOLES: RefCell<HashMap<usize, Vec<Area>>> = RefCell::default();
     static MENUS: RefCell<HashMap<usize, MenuHook>> = RefCell::default();
+    /// Живые webview. Уход из окна — ещё не конец: на время полного экрана WebKit
+    /// вынимает webview и возвращает обратно, поэтому записи живут, пока жив он сам.
+    static ALIVE: RefCell<Vec<(usize, Weak<WKWebView>)>> = RefCell::default();
+}
+
+/// Запоминает новый webview и забывает уничтоженные: их адрес может достаться новому.
+fn remember(view: &WKWebView) {
+    let gone = ALIVE.with_borrow_mut(|alive| {
+        let mut gone = vec![key(view)];
+        alive.retain(|(at, weak)| {
+            let live = *at != key(view) && weak.load().is_some();
+            if !live {
+                gone.push(*at);
+            }
+            live
+        });
+        alive.push((key(view), Weak::new(view)));
+        gone
+    });
+    HOLES.with_borrow_mut(|holes| holes.retain(|at, _| !gone.contains(at)));
+    // Обработчики уничтожаем уже вне заимствования.
+    let old: Vec<_> =
+        MENUS.with_borrow_mut(|menus| gone.iter().filter_map(|at| menus.remove(at)).collect());
+    drop(old);
 }
 
 fn key(view: &WKWebView) -> usize {
@@ -123,14 +147,11 @@ extern "C-unwind" fn did_move(this: &WKWebView, _: Sel) {
     if let Some(hooks) = super::hooks::of(this) {
         hooks.attached(this, on);
     }
-    if !on {
-        HOLES.with_borrow_mut(|holes| holes.remove(&key(this)));
-        MENUS.with_borrow_mut(|menus| menus.remove(&key(this)));
-    }
 }
 
 /// Готовит webview: добавляет методы его классу (один раз) и включает жесты.
 pub(super) fn prepare(view: &WKWebView) {
+    remember(view);
     // Проверка адресов на серверах Apple: как и SmartScreen на Windows, выключена —
     // её запросы идут мимо прокси, в том числе мимо Tor.
     // SAFETY: настройки принадлежат живому webview, вызов в главном потоке.
