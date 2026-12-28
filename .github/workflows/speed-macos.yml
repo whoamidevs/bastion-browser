@@ -29,7 +29,7 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_STRIP: "false"
       - run: packaging/macos/tor.sh && packaging/macos/bundle.sh target/release/bastion "$RUNNER_TEMP/app"
-      - run: brew install imagemagick > /dev/null && .github/memory-pages/build.sh "$RUNNER_TEMP/pages"
+      - run: pip3 install --break-system-packages pillow numpy && PATH="$PWD/.github/macos-speed/bin:$PATH" .github/memory-pages/build.sh "$RUNNER_TEMP/pages"
       - run: .github/macos-speed/speed.sh "$RUNNER_TEMP/speed" "$RUNNER_TEMP/app/Bastion.app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
