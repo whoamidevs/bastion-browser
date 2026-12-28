@@ -20,6 +20,8 @@ pub mod memory;
 #[cfg(windows)]
 pub mod mixer;
 #[cfg(windows)]
+mod package;
+#[cfg(windows)]
 mod refresh;
 #[cfg(windows)]
 pub mod webview2;
@@ -39,7 +41,9 @@ use serde::Serialize;
 pub fn started(paths: &crate::storage::Paths) -> Option<crate::update::Version> {
     let before = handoff::record(paths);
     #[cfg(windows)]
-    refresh::spawn();
+    if !in_store() {
+        refresh::spawn();
+    }
     before
 }
 
@@ -57,6 +61,8 @@ pub struct Status {
     pub tor: bool,
     /// `tor` стоит вместе с Bastion: режим можно включить.
     pub tor_ready: bool,
+    /// Поставлен из Microsoft Store: обновляет его магазин.
+    pub store: bool,
     pub version: &'static str,
     /// Что увидят сайты с каждым пресетом User-Agent (`default` — строка движка).
     pub agents: Vec<(crate::tabs::identity::Agent, String)>,
@@ -68,12 +74,46 @@ pub fn status() -> Status {
         installed: is_installed(),
         default_browser: is_default_browser(),
         browsers: crate::storage::import::detect(),
-        can_install: cfg!(windows),
+        can_install: cfg!(windows) && !in_store(),
         tor: crate::net::tor_on(),
         tor_ready: crate::net::tor::home().is_some(),
+        store: in_store(),
         version: crate::update::current_string(),
         agents: crate::tabs::identity::presets(),
     }
+}
+
+/// Bastion запущен из пакета Microsoft Store.
+#[cfg(windows)]
+pub fn in_store() -> bool {
+    package::active()
+}
+
+#[cfg(not(windows))]
+pub fn in_store() -> bool {
+    false
+}
+
+/// Папка профиля в пакете Microsoft Store.
+#[cfg(windows)]
+pub fn store_profile() -> Option<PathBuf> {
+    package::profile()
+}
+
+#[cfg(not(windows))]
+pub fn store_profile() -> Option<PathBuf> {
+    None
+}
+
+/// Программа из пакета Microsoft Store: там её не скачивают.
+#[cfg(windows)]
+pub fn bundled(name: &str) -> Option<PathBuf> {
+    package::bundled(name)
+}
+
+#[cfg(not(windows))]
+pub fn bundled(_name: &str) -> Option<PathBuf> {
+    None
 }
 
 /// `%LOCALAPPDATA%\Programs\Bastion\bastion.exe`
@@ -90,6 +130,9 @@ pub fn install_path() -> Option<PathBuf> {
 
 #[cfg(windows)]
 pub fn is_installed() -> bool {
+    if in_store() {
+        return true;
+    }
     let (Ok(current), Some(target)) = (std::env::current_exe(), install_path()) else {
         return false;
     };
