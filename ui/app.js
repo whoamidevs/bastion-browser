@@ -124,6 +124,35 @@
   // Mac: кнопки окна — родные, а место под них в полосе оставляет `.app.mac` (styles.css).
   const MAC = /^Mac/.test(navigator.platform);
   $('#app').classList.toggle('mac', MAC);
+  // Курсор macOS гаснет и загорается плавно: пока пустое поле в фокусе, WebKit перерисовывает
+  // окно каждый кадр, а на новой вкладке поле в фокусе всегда. Через REST_MS без мыши и клавиш
+  // поле становится «только для чтения»: фокус на месте, курсор стоит. Первое же нажатие
+  // возвращает всё до того, как буква дойдёт до поля. Не меньше 15 секунд: эмодзи и диктовка
+  // вставляют текст без нажатий, и быстро засыпать полю нельзя.
+  function restCaret() {
+    const REST_MS = 15000;
+    let rest = null;
+    let timer = 0;
+    const still = (el) => {
+      if (document.activeElement !== el || el.value || el.readOnly) return;
+      rest = el;
+      el.readOnly = true;
+      el.classList.add('caret-rest');
+    };
+    const wake = () => {
+      clearTimeout(timer);
+      if (rest) {
+        rest.readOnly = false;
+        rest.classList.remove('caret-rest');
+        rest = null;
+      }
+      const el = document.activeElement;
+      if (el?.matches('input:not([type]),input[type=text],input[type=search]')) timer = setTimeout(still, REST_MS, el);
+    };
+    for (const type of ['keydown', 'pointermove', 'pointerdown', 'focusin', 'focusout', 'input', 'paste']) addEventListener(type, wake, true);
+    wake();
+  }
+  if (MAC) restCaret();
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
