@@ -433,10 +433,17 @@ impl Hooks {
     }
 
     fn fail(&self, view: &WKWebView, error: &NSError, provisional: bool) {
-        let url = error
-            .userInfo()
-            .objectForKey(ns_string!("NSErrorFailingURLStringKey"))
-            .and_then(|v| v.downcast::<NSString>().ok())
+        // macOS 26 кладёт в ошибку адрес только как NSURL, строки рядом больше нет.
+        let info = error.userInfo();
+        let url = info
+            .objectForKey(ns_string!("NSErrorFailingURLKey"))
+            .and_then(|v| v.downcast::<NSURL>().ok())
+            .and_then(|v| v.absoluteString())
+            .or_else(|| {
+                info.objectForKey(ns_string!("NSErrorFailingURLStringKey"))?
+                    .downcast::<NSString>()
+                    .ok()
+            })
             .map(|v| v.to_string())
             .unwrap_or_default();
         let failure = Failure {

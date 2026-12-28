@@ -53,9 +53,9 @@ d key 45 cmd,shift; sleep 4; shot incognito; go "localhost:8123/"; shot incognit
 go "www.apple.com" 9; shot apple
 go "www.youtube.com" 9; shot youtube
 go "localhost:8123/nothing" 1; go "localhost:8129/" 5; shot error-refused
-{ time curl -sS -m 40 https://no-such-host.invalid; time dscacheutil -q host -a name no-such-host.invalid; } > "$out/dns-check.txt" 2>&1
-go "no-such-host.invalid" 4; shot error; sleep 15; shot error-later; sleep 50; shot error-minute
-sudo log show --last 80s --info --style compact --predicate '(process == "bastion" OR process BEGINSWITH "com.apple.WebKit.Networking" OR process == "mDNSResponder") AND NOT eventMessage CONTAINS "Throttler"' 2>/dev/null | cut -c1-360 | head -1500 > "$out/dns-log.txt"
+go "no-such-host.invalid" 4; shot error
+# Своя страница ошибки: «Нет соединения» и «Сайт не найден».
+for kind in Offline Dns; do grep -q "страница не открылась: $kind" "$BASTION_PROFILE/bastion.log" || echo "!!! нет страницы ошибки $kind" | tee -a "$out/fail.txt"; done
 ps -axo pid,ppid,rss,command | grep -i -e bastion -e webkit | grep -v grep > "$out/ps.txt"
 ls -R "$BASTION_PROFILE" > "$out/profile.txt"
 d key 12 cmd; sleep 4

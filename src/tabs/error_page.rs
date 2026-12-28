@@ -372,7 +372,14 @@ mod mac {
             return;
         };
         // Страница уже показалась наполовину: заменять её ошибкой не стоит.
-        if !error.provisional || error.url.is_empty() {
+        if !error.provisional {
+            return;
+        }
+        if error.url.is_empty() {
+            eprintln!(
+                "страница не открылась, адреса в ошибке нет: {} {}",
+                error.domain, error.code
+            );
             return;
         }
         let retry = retries.borrow_mut().failed(failure.transient);
