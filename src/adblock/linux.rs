@@ -28,7 +28,8 @@ use wry::{WebView, WebViewExtUnix};
 
 use super::{
     Event,
-    webkit::{ID, Rules, STAMP, STORE, Stamp},
+    stamp::Stamp,
+    webkit::{ID, Rules, STAMP, STORE},
 };
 use crate::{events::UserEvent, tabs::TabId};
 

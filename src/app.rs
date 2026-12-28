@@ -363,6 +363,16 @@ impl App {
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.
         #[cfg(windows)]
         let extension_restart = extensions::refresh_installed(&paths.root);
+        // Профиль вкладок — первым. Встроенная в WebView2 защита от слежки при запуске читает
+        // свои списки, и если отдельный профиль (интерфейса) загружается в это же время, она
+        // иногда теряет ответ и ждёт ровно 5 секунд: так было в каждом седьмом запуске. Пока
+        // открывается основной профиль, списки почти всегда успевают прочитаться (долгих
+        // запусков 1–2 %). Совсем паузы нет, только если защиту выключить
+        // (`EnableTrackingPrevention`), но тогда её лишатся и вкладки.
+        #[cfg(windows)]
+        let extension_host = retry_busy(&paths.root, || {
+            extensions::build_host(&window, &mut context, ui_look)
+        })?;
         // Интерфейс с доступом к командам браузера — в своём профиле без расширений, но в
         // общем со вкладками окружении (см. `ui::PROFILE`).
         let ui = retry_busy(&paths.root, || {
@@ -371,10 +381,6 @@ impl App {
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
         #[cfg(windows)]
         crate::storage::drop_dir(paths.root.join("webview-ui"));
-        #[cfg(windows)]
-        let extension_host = retry_busy(&paths.root, || {
-            extensions::build_host(&window, &mut context, ui_look)
-        })?;
         #[cfg(target_os = "linux")]
         if settings.ui_cpu {
             tab_webview::render_on_cpu(&ui);

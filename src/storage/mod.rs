@@ -147,7 +147,8 @@ pub fn write_json_compact<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_bytes(path, &serde_json::to_vec(value)?)
 }
 
-fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+/// Запись целиком: сначала рядом, потом замена.
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("json.tmp");
     // Оставшийся от сбоя `.json.tmp` (или подложенную на его месте ссылку на чужой
     // файл) убираем: удаляется сама ссылка, а не то, на что она ведёт. Новую,

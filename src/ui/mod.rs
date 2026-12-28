@@ -68,255 +68,33 @@ const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsa
 struct Asset {
     path: &'static str,
     mime: &'static str,
-    #[cfg_attr(debug_assertions, allow(dead_code))]
     bytes: &'static [u8],
 }
 
+const JS: &str = "text/javascript; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+
+/// Скрипты и стили склеивает build.rs (`interface`): два запроса вместо полусотни.
 const ASSETS: &[Asset] = &[
     Asset {
         path: "/index.html",
         mime: "text/html; charset=utf-8",
-        bytes: include_bytes!("../../ui/index.html"),
+        bytes: include_bytes!(concat!(env!("OUT_DIR"), "/ui/index.html")),
     },
     Asset {
-        path: "/styles.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/styles.css"),
+        path: "/all.js",
+        mime: JS,
+        bytes: include_bytes!(concat!(env!("OUT_DIR"), "/ui/all.js")),
     },
     Asset {
-        path: "/app.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/app.js"),
-    },
-    Asset {
-        path: "/icons.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/icons.js"),
-    },
-    Asset {
-        path: "/motion.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/motion.js"),
-    },
-    Asset {
-        path: "/settings.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/settings.js"),
-    },
-    Asset {
-        path: "/agent.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/agent.js"),
-    },
-    Asset {
-        path: "/helper.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/helper.js"),
-    },
-    Asset {
-        path: "/downloads.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/downloads.js"),
-    },
-    Asset {
-        path: "/update.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/update.js"),
-    },
-    Asset {
-        path: "/answers.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/answers.js"),
-    },
-    Asset {
-        path: "/betainvite.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/betainvite.js"),
-    },
-    Asset {
-        path: "/translate.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/translate.js"),
-    },
-    Asset {
-        path: "/zoom.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/zoom.js"),
-    },
-    Asset {
-        path: "/snapshot.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/snapshot.js"),
-    },
-    Asset {
-        path: "/backdrops.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/backdrops.js"),
+        path: "/all.css",
+        mime: CSS,
+        bytes: include_bytes!(concat!(env!("OUT_DIR"), "/ui/all.css")),
     },
     Asset {
         path: "/moon.jpg",
         mime: "image/jpeg",
         bytes: include_bytes!("../../ui/moon.jpg"),
-    },
-    Asset {
-        path: "/barkit.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/barkit.js"),
-    },
-    Asset {
-        path: "/barkit.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/barkit.css"),
-    },
-    Asset {
-        path: "/widgets-more.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/widgets-more.js"),
-    },
-    Asset {
-        path: "/live.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/live.js"),
-    },
-    Asset {
-        path: "/widgets.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/widgets.js"),
-    },
-    Asset {
-        path: "/widgets.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/widgets.css"),
-    },
-    Asset {
-        path: "/newtab.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/newtab.js"),
-    },
-    Asset {
-        path: "/tabmenu.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/tabmenu.js"),
-    },
-    Asset {
-        path: "/bookmarks.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/bookmarks.js"),
-    },
-    Asset {
-        path: "/applink.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/applink.js"),
-    },
-    Asset {
-        path: "/passwords.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/passwords.js"),
-    },
-    Asset {
-        path: "/passwords.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/passwords.css"),
-    },
-    Asset {
-        path: "/permissions.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/permissions.js"),
-    },
-    Asset {
-        path: "/shield.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/shield.js"),
-    },
-    Asset {
-        path: "/adblock.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/adblock.js"),
-    },
-    Asset {
-        path: "/warp.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/warp.js"),
-    },
-    Asset {
-        path: "/webapps.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/webapps.js"),
-    },
-    Asset {
-        path: "/webapps.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/webapps.css"),
-    },
-    Asset {
-        path: "/memcost.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/memcost.css"),
-    },
-    Asset {
-        path: "/memcost.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/memcost.js"),
-    },
-    Asset {
-        path: "/barfit.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/barfit.js"),
-    },
-    Asset {
-        path: "/island.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/island.js"),
-    },
-    Asset {
-        path: "/quick.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/quick.js"),
-    },
-    Asset {
-        path: "/quick.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/quick.css"),
-    },
-    Asset {
-        path: "/history.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/history.js"),
-    },
-    Asset {
-        path: "/history.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/history.css"),
-    },
-    Asset {
-        path: "/tasks.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/tasks.js"),
-    },
-    Asset {
-        path: "/tasks.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/tasks.css"),
-    },
-    Asset {
-        path: "/overview.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/overview.js"),
-    },
-    Asset {
-        path: "/overview.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/overview.css"),
-    },
-    Asset {
-        path: "/dlpage.js",
-        mime: "text/javascript; charset=utf-8",
-        bytes: include_bytes!("../../ui/dlpage.js"),
-    },
-    Asset {
-        path: "/dlpage.css",
-        mime: "text/css; charset=utf-8",
-        bytes: include_bytes!("../../ui/dlpage.css"),
     },
 ];
 
@@ -349,6 +127,12 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         }
         return answer;
     }
+    #[cfg(debug_assertions)]
+    if let Some((mime, bytes)) = from_disk(path) {
+        #[cfg(target_os = "macos")]
+        let bytes = mac_keys(mime, &bytes).unwrap_or(bytes);
+        return respond(StatusCode::OK, mime, Cow::Owned(bytes));
+    }
     let Some(asset) = ASSETS.iter().find(|a| a.path == path) else {
         return respond(
             StatusCode::NOT_FOUND,
@@ -357,10 +141,10 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
         );
     };
     #[cfg(target_os = "macos")]
-    if let Some(text) = mac_keys(asset) {
-        return respond(StatusCode::OK, asset.mime, Cow::Owned(text.into_bytes()));
-    }
-    respond(StatusCode::OK, asset.mime, load(asset))
+    let bytes = mac_asset(asset);
+    #[cfg(not(target_os = "macos"))]
+    let bytes = asset.bytes;
+    respond(StatusCode::OK, asset.mime, Cow::Borrowed(bytes))
 }
 
 /// Подсказки с сочетаниями клавиш пишутся в интерфейсе один раз, как на Windows, а на Mac
@@ -398,12 +182,29 @@ const MAC_KEYS: &[(&str, &str)] = &[
     ("в диспетчере задач Windows", "в «Мониторинге системы»"),
 ];
 
+/// Файл интерфейса с клавишами Mac: переписывается один раз, а не для каждого окна.
 #[cfg(target_os = "macos")]
-fn mac_keys(asset: &Asset) -> Option<String> {
-    if !asset.path.ends_with(".js") && !asset.path.ends_with(".html") {
+fn mac_asset(asset: &'static Asset) -> &'static [u8] {
+    use std::{collections::HashMap, sync::OnceLock};
+    static READY: OnceLock<HashMap<&'static str, Vec<u8>>> = OnceLock::new();
+    READY
+        .get_or_init(|| {
+            ASSETS
+                .iter()
+                .filter_map(|a| Some((a.path, mac_keys(a.mime, a.bytes)?)))
+                .collect()
+        })
+        .get(asset.path)
+        .map_or(asset.bytes, Vec::as_slice)
+}
+
+#[cfg(target_os = "macos")]
+fn mac_keys(mime: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    if mime != JS && !mime.starts_with("text/html") {
         return None;
     }
-    Some(for_mac(String::from_utf8(load(asset).into_owned()).ok()?))
+    let text = std::str::from_utf8(bytes).ok()?;
+    Some(for_mac(text.to_owned()).into_bytes())
 }
 
 #[cfg(any(target_os = "macos", test))]
@@ -413,18 +214,24 @@ fn for_mac(text: String) -> String {
         .fold(text, |text, (keys, mac)| text.replace(keys, mac))
 }
 
-/// В debug-сборке файлы читаются с диска: правки интерфейса видны без пересборки.
+/// В debug-сборке файлы читаются с диска по одному: правки интерфейса видны без
+/// пересборки, а в ошибках — имя и строка настоящего файла.
 #[cfg(debug_assertions)]
-fn load(asset: &Asset) -> Cow<'static, [u8]> {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
-    std::fs::read(format!("{file}{}", asset.path))
-        .map(Cow::Owned)
-        .unwrap_or(Cow::Borrowed(asset.bytes))
-}
-
-#[cfg(not(debug_assertions))]
-fn load(asset: &Asset) -> Cow<'static, [u8]> {
-    Cow::Borrowed(asset.bytes)
+fn from_disk(path: &str) -> Option<(&'static str, Vec<u8>)> {
+    let name = path.strip_prefix('/')?;
+    let (stem, ext) = name.rsplit_once('.')?;
+    let plain = |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let mime = match ext {
+        "js" => JS,
+        "css" => CSS,
+        "html" => "text/html; charset=utf-8",
+        "jpg" => "image/jpeg",
+        _ => return None,
+    };
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
+    plain(stem)
+        .then(|| std::fs::read(format!("{folder}/{name}")).ok())?
+        .map(|bytes| (mime, bytes))
 }
 
 fn respond(
@@ -443,6 +250,7 @@ fn respond(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -510,23 +318,33 @@ mod tests {
         assert_eq!(missing.ok(), Some(StatusCode::NOT_FOUND));
     }
 
-    /// Каждый скрипт и стиль из index.html есть в ASSETS: забытый файл в выпуске
-    /// (где читается не с диска, а из ASSETS) молча не загрузился бы.
+    /// Всё, что просит вшитая страница, вшито, и ни один скрипт или стиль не потерян.
     #[test]
-    fn index_files_are_served() {
-        let index = String::from_utf8_lossy(include_bytes!("../../ui/index.html"));
+    fn bundle_holds_every_file() {
+        let text = |path: &str| {
+            let asset = ASSETS.iter().find(|a| a.path == path).unwrap();
+            String::from_utf8_lossy(asset.bytes).replace("\r\n", "\n")
+        };
+        let (page, js, css) = (text("/index.html"), text("/all.js"), text("/all.css"));
+        assert_eq!(page.matches("<script").count(), 1);
+        assert_eq!(page.matches("rel=\"stylesheet\"").count(), 1);
+        assert!(page.contains("src=\"all.js\"") && page.contains("href=\"all.css\""));
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/ui");
         let mut files = 0;
-        for attr in ["src=\"", "href=\""] {
-            for part in index.split(attr).skip(1) {
-                let name = part.split('"').next().unwrap_or_default();
-                if !(name.ends_with(".js") || name.ends_with(".css")) {
-                    continue;
-                }
-                files += 1;
-                let path = format!("/{name}");
-                assert!(ASSETS.iter().any(|a| a.path == path), "{name} нет в ASSETS");
-            }
+        for file in std::fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let all = match path.extension().and_then(|e| e.to_str()) {
+                Some("js") => &js,
+                Some("css") => &css,
+                _ => continue,
+            };
+            let source = std::fs::read_to_string(&path)
+                .unwrap()
+                .replace("\r\n", "\n");
+            assert!(all.contains(&source), "{name} нет в index.html");
+            files += 1;
         }
-        assert!(files > 10, "в index.html не нашлись скрипты и стили");
+        assert!(files > 10, "не нашлись скрипты и стили");
     }
 }

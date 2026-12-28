@@ -17,7 +17,8 @@ use wry::WebView;
 
 use super::{
     Event,
-    webkit::{ID, Rules, STAMP, STORE, Stamp},
+    stamp::Stamp,
+    webkit::{ID, Rules, STAMP, STORE},
 };
 use crate::{
     events::UserEvent,
