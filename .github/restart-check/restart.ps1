@@ -22,7 +22,7 @@ for ($i = 1; $i -le $Times; $i++) {
   while ($t.Elapsed.TotalSeconds -lt 30) {
     Start-Sleep -Milliseconds 500
     $r = Rect $app
-    if ($r.Rt -le $r.L) { continue }
+    if ($r.Rt - $r.L -lt 700 -or $r.B - $r.T -lt 600) { continue }
     $b = Shot $r "$Out\last.png"
     $p = Share $b 'ff00ff' 0.3 0.6 250 500; $b.Dispose()
     if ($p -gt 0.95) { $at = [Math]::Round($t.Elapsed.TotalSeconds, 1); break }
