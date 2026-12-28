@@ -131,6 +131,14 @@ extern "C-unwind" fn did_move(this: &WKWebView, _: Sel) {
 
 /// Готовит webview: добавляет методы его классу (один раз) и включает жесты.
 pub(super) fn prepare(view: &WKWebView) {
+    // Проверка адресов на серверах Apple: как и SmartScreen на Windows, выключена —
+    // её запросы идут мимо прокси, в том числе мимо Tor.
+    // SAFETY: настройки принадлежат живому webview, вызов в главном потоке.
+    unsafe {
+        view.configuration()
+            .preferences()
+            .setFraudulentWebsiteWarningEnabled(false);
+    }
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let class: &AnyClass = AnyObject::class(view.as_ref());

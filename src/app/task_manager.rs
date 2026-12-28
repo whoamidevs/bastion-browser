@@ -151,12 +151,12 @@ impl App {
 
     fn tasks_finish(&mut self, engine: Vec<(u32, Vec<engine::EngineProc>)>) {
         // Чья страница в каком главном фрейме: вкладки, интерфейс, панель ИИ.
-        let mut owners: HashMap<(u32, u32), Owner> = HashMap::new();
+        let mut owners: HashMap<(u32, u32), Vec<Owner>> = HashMap::new();
         for (owner, webview) in self.live_webviews() {
             if let (Some(browser), Some(frame)) =
                 (engine::browser_pid(webview), engine::main_frame(webview))
             {
-                owners.insert((browser, frame), owner);
+                owners.entry((browser, frame)).or_default().push(owner);
             }
         }
         let tree = crate::taskman::os::tree(

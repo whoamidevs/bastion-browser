@@ -28,6 +28,7 @@ grep -iE '^(bastion|com\.apple|WebKit)' "$out/lsof.txt" | grep -- '->' | grep -v
 sudo pkill tcpdump; sleep 1
 ! grep -qiE 'utechka|torproject' "$out/dns.txt"; need $? "у DNS не спрашивали имена сайтов ($(grep -ciE 'utechka|torproject' "$out/dns.txt"))"
 grep -iE 'utechka|torproject' "$out/dns.txt" | head -5
+! grep -q 'safebrowsing' "$out/dns.txt"; need $? "адреса не проверялись на серверах Apple мимо Tor"
 cat "$out/direct.txt"
 kill $pid; sleep 22;  # tor смотрит, жив ли Bastion, раз в 15 секунд
  ! pgrep -f Resources/tor/tor; need $? 'tor закрылся вместе с браузером'
