@@ -26,6 +26,7 @@ lsof -nP -iTCP -iUDP > "$out/lsof.txt" 2>/dev/null
 # Наружу соединены только tor и мосты.
 grep -iE '^(bastion|com\.apple|WebKit)' "$out/lsof.txt" | grep -- '->' | grep -v -E '127\.0\.0\.1|\[::1\]' > "$out/direct.txt"
 sudo pkill tcpdump; sleep 1
+log show --last 4m --info --debug --style compact --predicate '(process CONTAINS[c] "SafeBrowsing") OR (eventMessage CONTAINS[c] "safebrowsing")' 2>/dev/null | cut -c1-400 | head -400 > "$out/safebrowsing.txt"
 ! grep -qiE 'utechka|torproject' "$out/dns.txt"; need $? "у DNS не спрашивали имена сайтов ($(grep -ciE 'utechka|torproject' "$out/dns.txt"))"
 grep -iE 'utechka|torproject' "$out/dns.txt" | head -5
 ! grep -q 'safebrowsing' "$out/dns.txt"; need $? "адреса не проверялись на серверах Apple мимо Tor"
