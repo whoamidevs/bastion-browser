@@ -69,11 +69,7 @@ fn apply(view: &WKWebView) {
     let want = super::active() && !super::site_allowed(&mac::url(view));
     LISTS.with_borrow(|lists| {
         for list in lists {
-            if want {
-                rules::add(view, list);
-            } else {
-                rules::remove(view, list);
-            }
+            rules::set(view, list, want);
         }
     });
 }
@@ -97,7 +93,7 @@ fn use_lists(lists: Lists) {
     VIEWS.with_borrow(|views| {
         for view in views.iter().filter_map(Weak::load) {
             for list in &old {
-                rules::remove(&view, list);
+                rules::set(&view, list, false);
             }
         }
     });

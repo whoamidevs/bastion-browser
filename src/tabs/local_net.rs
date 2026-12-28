@@ -303,7 +303,7 @@ mod platform {
     pub fn install(webview: &wry::WebView) {
         let view = mac::raw(webview);
         if LIST
-            .with_borrow(|list| list.as_ref().map(|list| rules::add(&view, list)))
+            .with_borrow(|list| list.as_ref().map(|list| rules::set(&view, list, true)))
             .is_some()
         {
             return;
@@ -324,7 +324,7 @@ mod platform {
 
     fn ready(list: Retained<WKContentRuleList>) {
         for view in WAITING.take().iter().filter_map(Weak::load) {
-            rules::add(&view, &list);
+            rules::set(&view, &list, true);
         }
         LIST.set(Some(list));
     }

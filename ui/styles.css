@@ -1768,3 +1768,6 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .app.mac:not(.mac-full):not(.side-free)[data-layout=side] .side-top{padding-left:calc(var(--mac-w) - var(--gap))}
 .app.mac:not(.mac-full)[data-bar=bottom]:not([data-layout=side]) .main,
 .app.mac:not(.mac-full).side-free[data-layout=side] .main{padding-top:30px}
+/* Поле, в котором давно не печатают: родной курсор остановлен (см. restCaret в app.js),
+   на его месте такая же черта. */
+.caret-rest{background:linear-gradient(currentColor,currentColor) left center/1.5px 1.2em no-repeat content-box!important}

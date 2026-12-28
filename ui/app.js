@@ -124,6 +124,50 @@
   // Mac: кнопки окна — родные, а место под них в полосе оставляет `.app.mac` (styles.css).
   const MAC = /^Mac/.test(navigator.platform);
   $('#app').classList.toggle('mac', MAC);
+  // Курсор macOS гаснет и загорается плавно: пока пустое поле в фокусе, WebKit перерисовывает
+  // окно каждый кадр, а на новой вкладке поле в фокусе всегда. Через REST_MS без мыши и клавиш
+  // поле становится «только для чтения»: фокус на месте, курсор стоит. Первое же нажатие
+  // возвращает всё до того, как буква дойдёт до поля. Не меньше 15 секунд: эмодзи и диктовка
+  // вставляют текст без нажатий, и быстро засыпать полю нельзя.
+  function restCaret() {
+    const REST_MS = 15000;
+    // Только поиск новой вкладки: другим полям потеря фокуса закрывает правку.
+    const field = $('#ntInput');
+    let rest = null;
+    let timer = 0;
+    let own = false;
+    // Одного `readOnly` мало: курсор WebKit гасит и заводит, только когда поле получает фокус.
+    // Фокус уходит и возвращается сразу же, выделение остаётся на месте.
+    const refocus = (el) => {
+      own = true;
+      el.blur();
+      el.focus({ preventScroll: true });
+      own = false;
+    };
+    const still = (el) => {
+      if (document.activeElement !== el || el.value || el.readOnly || !document.hasFocus()) return;
+      rest = el;
+      el.readOnly = true;
+      el.classList.add('caret-rest');
+      refocus(el);
+    };
+    const wake = () => {
+      if (own) return;
+      clearTimeout(timer);
+      const el = document.activeElement;
+      if (rest) {
+        const was = rest;
+        rest = null;
+        was.readOnly = false;
+        was.classList.remove('caret-rest');
+        if (was === el) refocus(was);
+      }
+      if (el === field) timer = setTimeout(still, REST_MS, el);
+    };
+    for (const type of ['keydown', 'pointermove', 'pointerdown', 'focusin', 'focusout', 'input', 'paste']) addEventListener(type, wake, true);
+    wake();
+  }
+  if (MAC) restCaret();
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.

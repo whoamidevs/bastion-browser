@@ -12,7 +12,7 @@ http=$!
 export BASTION_PROFILE="$RUNNER_TEMP/profile" BASTION_NO_STATS=1
 mkdir -p "$BASTION_PROFILE"
 echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false}' > "$BASTION_PROFILE/settings.json"
-sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>&1 | head -2
+sleep 1
 S=http://localhost:8123
 
 # Через open, как двойным щелчком: тогда система считает процессы WebKit принадлежащими Bastion.
@@ -52,7 +52,10 @@ d key 3 cmd,ctrl; sleep 4; shot window-fullscreen; d key 3 cmd,ctrl; sleep 4; sh
 d key 45 cmd,shift; sleep 4; shot incognito; go "localhost:8123/"; shot incognito-page; d key 13 cmd; sleep 1.5
 go "www.apple.com" 9; shot apple
 go "www.youtube.com" 9; shot youtube
-go "localhost:8123/nothing" 1; go "no-such-host.invalid" 4; shot error; sleep 15; shot error-later
+go "localhost:8123/nothing" 1; go "localhost:8129/" 5; shot error-refused
+go "no-such-host.invalid" 4; shot error
+# Своя страница ошибки: «Нет соединения» и «Сайт не найден».
+for kind in Offline Dns; do grep -q "страница не открылась: $kind" "$BASTION_PROFILE/bastion.log" || echo "!!! нет страницы ошибки $kind" | tee -a "$out/fail.txt"; done
 ps -axo pid,ppid,rss,command | grep -i -e bastion -e webkit | grep -v grep > "$out/ps.txt"
 ls -R "$BASTION_PROFILE" > "$out/profile.txt"
 d key 12 cmd; sleep 4
@@ -76,4 +79,4 @@ cp "$BASTION_PROFILE"/*.log "$BASTION_PROFILE"/settings.json "$out/" 2>/dev/null
 mkdir -p "$out/crashes"; cp ~/Library/Logs/DiagnosticReports/*astion* "$out/crashes/" 2>/dev/null
 ls "$out"/crashes/*.ips > /dev/null 2>&1 && python3 "$here/crash.py" "$out"/crashes/*.ips
 cat "$out/http.log"; echo ===; tail -n 40 "$out"/bastion-*; echo ===; cat "$out/fail.txt" 2>/dev/null
-true
+[ ! -s "$out/fail.txt" ]

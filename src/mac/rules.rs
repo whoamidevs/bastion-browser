@@ -1,12 +1,20 @@
 //! Правила блокировки WebKit (`WKContentRuleList`): компиляция в папку профиля, чтение
 //! готового и установка на webview.
 
-use std::{cell::Cell, path::Path};
+use std::{
+    cell::{Cell, RefCell},
+    path::Path,
+};
 
 use block2::RcBlock;
-use objc2::{MainThreadMarker, rc::Retained};
+use objc2::{
+    MainThreadMarker, Message,
+    rc::{Retained, Weak},
+};
 use objc2_foundation::{NSError, NSString, NSURL};
-use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKWebView};
+use objc2_web_kit::{
+    WKContentRuleList, WKContentRuleListStore, WKUserContentController, WKWebView,
+};
 
 type Store = Retained<WKContentRuleListStore>;
 
@@ -77,22 +85,48 @@ pub fn find(
     }
 }
 
-/// Поставить правила на webview: действуют со следующего запроса.
-pub fn add(view: &WKWebView, list: &WKContentRuleList) {
-    // SAFETY: объекты живые, вызов в главном потоке; повтор заменяет прежние.
-    unsafe {
-        view.configuration()
-            .userContentController()
-            .addContentRuleList(list)
-    };
+thread_local! {
+    /// На каких контроллерах какие правила уже стоят. Окно, которое открыл сайт, делит
+    /// контроллер с открывшей вкладкой, поэтому отметка у контроллера, а не у webview.
+    static ON: RefCell<Vec<(Weak<WKUserContentController>, Retained<WKContentRuleList>)>> =
+        RefCell::default();
 }
 
-/// Снять правила: WebKit узнаёт их по имени, так что уйдут и прежние с тем же именем.
-pub fn remove(view: &WKWebView, list: &WKContentRuleList) {
-    // SAFETY: объекты живые, вызов в главном потоке.
-    unsafe {
-        view.configuration()
-            .userContentController()
-            .removeContentRuleList(list);
-    }
+/// Поставить правила на webview или снять их: действует со следующего запроса. Повтор
+/// ничего не делает — иначе WebKit на каждом переходе заново раздавал бы процессам
+/// страниц те же мегабайты правил.
+pub fn set(view: &WKWebView, list: &WKContentRuleList, want: bool) {
+    // SAFETY: webview живой, вызов в главном потоке.
+    let (controller, id) = unsafe {
+        (
+            view.configuration().userContentController(),
+            list.identifier(),
+        )
+    };
+    ON.with_borrow_mut(|on| {
+        on.retain(|(c, _)| c.load().is_some());
+        let at = on
+            .iter()
+            // SAFETY: чтение имени живого объекта.
+            .position(|(c, l)| {
+                c.load().is_some_and(|c| c == controller) && unsafe { l.identifier() } == id
+            });
+        let same = at.is_some_and(|at| std::ptr::eq(&*on[at].1, list));
+        if want == same && (want || at.is_none()) {
+            return;
+        }
+        if let Some(at) = at {
+            on.swap_remove(at);
+        }
+        // SAFETY: объекты живые, вызов в главном потоке. WebKit узнаёт правила по имени:
+        // новые заменяют прежние, а снимаются любые с этим именем.
+        unsafe {
+            if want {
+                controller.addContentRuleList(list);
+                on.push((Weak::from_retained(&controller), list.retain()));
+            } else {
+                controller.removeContentRuleList(list);
+            }
+        }
+    });
 }
