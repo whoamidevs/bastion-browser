@@ -279,9 +279,15 @@ impl Sampler {
 }
 
 /// Процесс, о котором движок не рассказал: WebKitGTK (Linux) или потомок без роли.
-/// В `/proc/<pid>/stat` имя обрезано до 15 букв.
+/// В `/proc/<pid>/stat` имя обрезано до 15 букв. На Mac у процессов WebKit имя службы.
 fn by_name(name: &str) -> Part {
-    if name.starts_with("WebKitWebProces") {
+    if let Some(service) = name.strip_prefix("com.apple.WebKit.") {
+        match service {
+            s if s.starts_with("WebContent") => Part::Pages,
+            s if s.starts_with("GPU") => Part::Gpu,
+            _ => Part::Utility,
+        }
+    } else if name.starts_with("WebKitWebProces") {
         Part::Pages
     } else if name.starts_with("WebKitNetwork") {
         Part::Utility

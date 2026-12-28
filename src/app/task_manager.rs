@@ -9,8 +9,9 @@ use std::{
 };
 
 use super::App;
+#[cfg(not(target_os = "macos"))]
+use crate::events::UserEvent;
 use crate::{
-    events::UserEvent,
     ipc::ToUi,
     tabs::{TASKS, TASKS_TITLE, TabId},
     taskman::{Owner, Sampler, engine},
@@ -78,6 +79,18 @@ impl App {
             return;
         }
         self.tasks.serial += 1;
+        // На Mac ответ движка уже есть: ждать нечего.
+        #[cfg(target_os = "macos")]
+        {
+            let pages = engine::pages(self.live_webviews().map(|(_, w)| w));
+            self.tasks_finish(vec![(std::process::id(), pages)]);
+        }
+        #[cfg(not(target_os = "macos"))]
+        self.tasks_ask();
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn tasks_ask(&mut self) {
         let serial = self.tasks.serial;
         // По одному webview на окружение: у панели ИИ с прокси оно своё.
         let mut asked: Vec<u32> = Vec::new();
@@ -146,7 +159,10 @@ impl App {
                 owners.insert((browser, frame), owner);
             }
         }
-        let tree = crate::taskman::os::tree(std::process::id());
+        let tree = crate::taskman::os::tree(
+            std::process::id(),
+            engine.iter().flat_map(|(_, procs)| procs).map(|p| p.pid),
+        );
         if tree.is_empty() {
             return;
         }

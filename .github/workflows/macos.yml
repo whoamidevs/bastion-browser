@@ -3,7 +3,18 @@ name: macOS
 on:
   workflow_dispatch:
   push:
-    branches: [claude/project-thread-8cjjyc]
+    branches: [main]
+  pull_request:
+    paths:
+      - "src/**"
+      - "ui/**"
+      - "build.rs"
+      - "Cargo.*"
+      - "assets/macos/**"
+      - "packaging/macos/**"
+      - "packaging/tor/bundle.json"
+      - ".github/macos-gui/**"
+      - ".github/workflows/macos.yml"
 
 permissions:
   contents: read

@@ -60,6 +60,21 @@ pub fn private_bool(view: &WKWebView, getter: &str) -> Option<bool> {
     Some(number.boolValue())
 }
 
+/// Процесс, в котором живёт страница webview (закрытое свойство WebKit; нет его — `None`).
+pub fn page_process(webview: &WebView) -> Option<u32> {
+    let view = raw(webview);
+    let selector = objc2::sel!(_webProcessIdentifier);
+    // SAFETY: `respondsToSelector:` есть у любого NSObject.
+    let known: bool = unsafe { objc2::msg_send![&*view, respondsToSelector: selector] };
+    if !known {
+        return None;
+    }
+    let value: Option<Retained<AnyObject>> =
+        view.valueForKey(objc2_foundation::ns_string!("_webProcessIdentifier"));
+    let number = value?.downcast::<objc2_foundation::NSNumber>().ok()?;
+    u32::try_from(number.intValue()).ok().filter(|pid| *pid > 0)
+}
+
 /// Хранилища данных сайтов. У WebKit на Mac это не папка, а имя: у каждого профиля
 /// Bastion — свои, чтобы тестовый профиль не видел cookies настоящего.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

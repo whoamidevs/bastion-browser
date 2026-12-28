@@ -20,8 +20,16 @@ pub struct Proc {
 }
 
 /// Процесс `root` и все его потомки: сначала он сам. Пусто — систему спросить не вышло.
-pub fn tree(root: u32) -> Vec<Proc> {
+/// `known` — процессы движка, о которых он сказал сам: на Mac их запускает система, и
+/// по родителям Bastion от них не найти.
+pub fn tree(root: u32, known: impl Iterator<Item = u32>) -> Vec<Proc> {
     let mut all = list();
+    if cfg!(target_os = "macos") {
+        let known: Vec<u32> = known.collect();
+        for proc in all.iter_mut().filter(|p| known.contains(&p.pid)) {
+            proc.parent = root;
+        }
+    }
     let keep = descendants(&all, root);
     let mut tree: Vec<Proc> = keep.into_iter().map(|i| all[i].clone()).collect();
     all.clear();
@@ -394,7 +402,7 @@ mod tests {
     #[test]
     fn this_process_is_seen() {
         if cfg!(any(windows, target_os = "linux")) {
-            let tree = tree(std::process::id());
+            let tree = tree(std::process::id(), std::iter::empty());
             let me = tree.first().cloned().unwrap_or_default();
             assert_eq!(me.pid, std::process::id());
             assert!(me.memory > 0, "память: {me:?}");

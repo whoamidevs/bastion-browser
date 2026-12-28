@@ -257,7 +257,7 @@ function createPanels(ax) {
         ${preview()}
         <h4>Темы</h4><div class="presets">${presetCards(false)}</div>
         <h4>Цвет</h4><div class="card">
-          ${row('Режим', 'Авто — как в Windows', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
+          ${row('Режим', 'Авто — как в системе', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
           ${row('Акцент', 'Кнопки, ссылки, выделение', `<span class="swatches">${swatches()}</span>`)}
           ${row('Оттенок фона', '', range('class="hue" min="0" max="360" step="1" data-key="hue"'))}
           ${row('Насыщенность фона', '0 — чистый серый', range('min="0" max="0.06" step="0.002" data-key="tint"'))}
