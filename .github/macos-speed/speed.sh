@@ -51,29 +51,21 @@ marks() { grep ЗАМЕР "$L" | sed "s/^/$1 /"; cat "$L" >> "$out/all.log"; : >
 {
 sysctl -n machdep.cpu.brand_string; sw_vers -productVersion
 n=first; start "${U[@]}"; sleep 45; quit; marks first; grep -h блокировка "$out/all.log"
+echo "== первый запуск: чистый профиль"
+for n in f1 f2 f3; do mv "$BASTION_PROFILE" "$BASTION_PROFILE-$n-old"; mkdir "$BASTION_PROFILE"; cp "$BASTION_PROFILE-$n-old/settings.json" "$BASTION_PROFILE/"
+  start; [ $n = f3 ] && sample $pid 4 2 -file "$out/sample-first.txt" > /dev/null 2>&1; sleep 9; quit; marks $n | grep -v r-; grep -h блокировка "$out/all.log" | tail -1
+  mv "$BASTION_PROFILE" "$BASTION_PROFILE-$n"; mv "$BASTION_PROFILE-$n-old" "$BASTION_PROFILE"; done
 echo "== запуски"
-for n in 1 2 3 4 5 6 7; do start; sleep 8; quit; sleep 1; marks $n; done
-echo "== вкладки"
+for n in 1 2 3 4 5 6 7 8 9; do start; sleep 7; quit; sleep 1; marks $n; done
 n=idle; start; sleep 10
-for _ in 1 2 3 4 5 6 7 8 9 1 2 3 4 5 6 7 8 9; do d key 48 ctrl; sleep 3; done
-marks idle | grep wake
 echo "== новая вкладка"
-d key 17 cmd; sleep 8; screencapture -x "$out/newtab.png"; cpu "новая вкладка, курсор в поле" "$OURS"
+d key 17 cmd; sleep 5; screencapture -x "$out/newtab.png"; cpu "новая вкладка, курсор в поле" "$OURS"
 ui=$(procs 'WebKit.WebContent' | sort -t: -k2 -n | head -1 | awk '{print $1}')
 sudo sample "$ui" 4 5 -file "$out/sample-ui.txt" > /dev/null 2>&1; sample $pid 4 5 -file "$out/sample-newtab.txt" > /dev/null 2>&1
+sleep 12; screencapture -x "$out/newtab-rest.png"; cpu "новая вкладка, курсор отдыхает" "$OURS"
+d type "abc"; sleep 1; screencapture -x "$out/newtab-typed.png"
+d key 0 cmd; d key 7 cmd; sleep 18; d key 9 cmd; sleep 1; screencapture -x "$out/newtab-pasted.png"; d key 0 cmd; d key 51
 d click 300 800; sleep 4; screencapture -x "$out/newtab-blur.png"; cpu "новая вкладка, без курсора" "$OURS"
 kill $pid; sleep 3
-if [ "${3:-}" = caret ]; then
-  rm -rf "$BASTION_PROFILE/session"*; I='<input autofocus style="font-size:30px;width:80%">'; W='<!doctype html><meta charset=utf-8><style>body{background:#123;height:100vh}</style>'
-  K='<style>@keyframes b{0%,50%{caret-color:auto}51%,100%{caret-color:transparent}}input{caret-animation:manual;animation:b 1s steps(1) infinite}</style>'
-  echo "$W<title>1</title>$I" > "$RUNNER_TEMP/pages/c1.html"
-  echo "$W<title>2</title>$I$K" > "$RUNNER_TEMP/pages/c2.html"
-  echo "$W<title>3</title>$I<style>input{caret-animation:manual}</style>" > "$RUNNER_TEMP/pages/c3.html"
-  echo "$W<title>4</title>${I/autofocus/}" > "$RUNNER_TEMP/pages/c4.html"
-  echo "$W<title>5</title>$I<style>input{caret-color:transparent}</style>" > "$RUNNER_TEMP/pages/c5.html"
-  open -a Safari; sleep 6
-  for c in 1 2 3 4 5; do open -a Safari "http://127.0.0.1:8130/c$c.html"; sleep 6; screencapture -x "$out/caret$c.png"; cpu "Safari, поле $c" 'com\.apple\.WebKit|MacOS/Safari'; done
-  pkill -x Safari
-fi
 kill $http
 } 2>&1 | tee "$out/itog.txt"
