@@ -131,23 +131,38 @@
   // вставляют текст без нажатий, и быстро засыпать полю нельзя.
   function restCaret() {
     const REST_MS = 15000;
+    // Только поиск новой вкладки: другим полям потеря фокуса закрывает правку.
+    const field = $('#ntInput');
     let rest = null;
     let timer = 0;
+    let own = false;
+    // Одного `readOnly` мало: курсор WebKit гасит и заводит, только когда поле получает фокус.
+    // Фокус уходит и возвращается сразу же, выделение остаётся на месте.
+    const refocus = (el) => {
+      own = true;
+      el.blur();
+      el.focus({ preventScroll: true });
+      own = false;
+    };
     const still = (el) => {
-      if (document.activeElement !== el || el.value || el.readOnly) return;
+      if (document.activeElement !== el || el.value || el.readOnly || !document.hasFocus()) return;
       rest = el;
       el.readOnly = true;
       el.classList.add('caret-rest');
+      refocus(el);
     };
     const wake = () => {
+      if (own) return;
       clearTimeout(timer);
-      if (rest) {
-        rest.readOnly = false;
-        rest.classList.remove('caret-rest');
-        rest = null;
-      }
       const el = document.activeElement;
-      if (el?.matches('input:not([type]),input[type=text],input[type=search]')) timer = setTimeout(still, REST_MS, el);
+      if (rest) {
+        const was = rest;
+        rest = null;
+        was.readOnly = false;
+        was.classList.remove('caret-rest');
+        if (was === el) refocus(was);
+      }
+      if (el === field) timer = setTimeout(still, REST_MS, el);
     };
     for (const type of ['keydown', 'pointermove', 'pointerdown', 'focusin', 'focusout', 'input', 'paste']) addEventListener(type, wake, true);
     wake();
