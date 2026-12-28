@@ -55,7 +55,7 @@ go "www.youtube.com" 9; shot youtube
 go "localhost:8123/nothing" 1; go "localhost:8129/" 5; shot error-refused
 { time curl -sS -m 40 https://no-such-host.invalid; time dscacheutil -q host -a name no-such-host.invalid; } > "$out/dns-check.txt" 2>&1
 go "no-such-host.invalid" 4; shot error; sleep 15; shot error-later; sleep 50; shot error-minute
-log show --last 2m --info --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "mDNSResponder" OR subsystem == "com.apple.network"' 2>/dev/null | grep -iE 'invalid|didFail|error|unsatisf|waiting' | cut -c1-300 | tail -150 > "$out/dns-log.txt"
+sudo log show --last 80s --info --style compact --predicate '(process == "bastion" OR process BEGINSWITH "com.apple.WebKit.Networking" OR process == "mDNSResponder") AND NOT eventMessage CONTAINS "Throttler"' 2>/dev/null | cut -c1-360 | head -1500 > "$out/dns-log.txt"
 ps -axo pid,ppid,rss,command | grep -i -e bastion -e webkit | grep -v grep > "$out/ps.txt"
 ls -R "$BASTION_PROFILE" > "$out/profile.txt"
 d key 12 cmd; sleep 4
