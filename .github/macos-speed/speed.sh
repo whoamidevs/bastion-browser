@@ -52,11 +52,11 @@ marks() { grep ЗАМЕР "$L" | sed "s/^/$1 /"; cat "$L" >> "$out/all.log"; : >
 sysctl -n machdep.cpu.brand_string; sw_vers -productVersion
 n=first; start "${U[@]}"; sleep 45; quit; marks first; grep -h блокировка "$out/all.log"
 echo "== первый запуск: чистый профиль"
-for n in f1 f2 f3; do mv "$BASTION_PROFILE" "$BASTION_PROFILE-$n-old"; mkdir "$BASTION_PROFILE"; cp "$BASTION_PROFILE-$n-old/settings.json" "$BASTION_PROFILE/"
+for n in f1 f3; do mv "$BASTION_PROFILE" "$BASTION_PROFILE-$n-old"; mkdir "$BASTION_PROFILE"; cp "$BASTION_PROFILE-$n-old/settings.json" "$BASTION_PROFILE/"
   start; [ $n = f3 ] && sample $pid 4 2 -file "$out/sample-first.txt" > /dev/null 2>&1; sleep 9; quit; marks $n | grep -v r-; grep -h блокировка "$out/all.log" | tail -1
   mv "$BASTION_PROFILE" "$BASTION_PROFILE-$n"; mv "$BASTION_PROFILE-$n-old" "$BASTION_PROFILE"; done
 echo "== запуски"
-for n in 1 2 3 4 5 6 7 8 9; do start; sleep 7; quit; sleep 1; marks $n; done
+for n in 1 2 3 4 5; do start; sleep 7; quit; sleep 1; marks $n; done
 n=idle; start; sleep 10
 echo "== новая вкладка"
 d key 17 cmd; sleep 5; screencapture -x "$out/newtab.png"; cpu "новая вкладка, курсор в поле" "$OURS"
@@ -65,7 +65,7 @@ sudo sample "$ui" 4 5 -file "$out/sample-ui.txt" > /dev/null 2>&1; sample $pid 4
 sleep 12; screencapture -x "$out/newtab-rest.png"; cpu "новая вкладка, курсор отдыхает" "$OURS"
 d type "abc"; sleep 1; screencapture -x "$out/newtab-typed.png"
 d key 0 cmd; d key 7 cmd; sleep 18; d key 9 cmd; sleep 1; screencapture -x "$out/newtab-pasted.png"; d key 0 cmd; d key 51
-d click 300 800; sleep 4; screencapture -x "$out/newtab-blur.png"; cpu "новая вкладка, без курсора" "$OURS"
+sleep 18; cpu "после вставки и очистки, снова отдыхает" "$OURS"; d click 300 600; sleep 4; screencapture -x "$out/newtab-blur.png"; cpu "новая вкладка, без курсора" "$OURS"
 kill $pid; sleep 3
 kill $http
 } 2>&1 | tee "$out/itog.txt"

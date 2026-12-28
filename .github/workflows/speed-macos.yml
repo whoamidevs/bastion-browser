@@ -29,13 +29,10 @@ jobs:
       # Прежняя версия и нынешняя — одной и той же проверкой.
       - run: |
           python3 .github/macos-speed/mark.py && cargo build --release --locked && cp target/release/bastion "$RUNNER_TEMP/old"
-          git checkout -q -- src && git apply .github/macos-speed/pr30.patch && python3 .github/macos-speed/mark.py
-          cargo build --release --locked && cp target/release/bastion "$RUNNER_TEMP/new"
         env:
           CARGO_PROFILE_RELEASE_STRIP: "false"
-      - run: for v in old new; do packaging/macos/bundle.sh "$RUNNER_TEMP/$v" "$RUNNER_TEMP/app-$v"; done
+      - run: for v in old; do packaging/macos/bundle.sh "$RUNNER_TEMP/$v" "$RUNNER_TEMP/app-$v"; done
       - run: .github/macos-speed/speed.sh "$RUNNER_TEMP/speed/old" "$RUNNER_TEMP/app-old/Bastion.app"
-      - run: .github/macos-speed/speed.sh "$RUNNER_TEMP/speed/new" "$RUNNER_TEMP/app-new/Bastion.app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
