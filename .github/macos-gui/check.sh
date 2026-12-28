@@ -52,7 +52,10 @@ d key 3 cmd,ctrl; sleep 4; shot window-fullscreen; d key 3 cmd,ctrl; sleep 4; sh
 d key 45 cmd,shift; sleep 4; shot incognito; go "localhost:8123/"; shot incognito-page; d key 13 cmd; sleep 1.5
 go "www.apple.com" 9; shot apple
 go "www.youtube.com" 9; shot youtube
-go "localhost:8123/nothing" 1; go "no-such-host.invalid" 4; shot error; sleep 15; shot error-later
+go "localhost:8123/nothing" 1; go "localhost:8129/" 5; shot error-refused
+{ time curl -sS -m 40 https://no-such-host.invalid; time dscacheutil -q host -a name no-such-host.invalid; } > "$out/dns-check.txt" 2>&1
+go "no-such-host.invalid" 4; shot error; sleep 15; shot error-later; sleep 50; shot error-minute
+log show --last 2m --info --style compact --predicate 'subsystem == "com.apple.WebKit" OR process == "mDNSResponder" OR subsystem == "com.apple.network"' 2>/dev/null | grep -iE 'invalid|didFail|error|unsatisf|waiting' | cut -c1-300 | tail -150 > "$out/dns-log.txt"
 ps -axo pid,ppid,rss,command | grep -i -e bastion -e webkit | grep -v grep > "$out/ps.txt"
 ls -R "$BASTION_PROFILE" > "$out/profile.txt"
 d key 12 cmd; sleep 4
