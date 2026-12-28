@@ -18,7 +18,8 @@ start() { "$app/Contents/MacOS/bastion" "$@" >> "$out/bastion.log" 2>&1 & pid=$!
 d() { "$RUNNER_TEMP/drive" $pid "$@"; }
 n=0
 shot() { n=$((n+1)); screencapture -x "$out/$(printf %02d $n)-$1.png"; echo "--- $1" >> "$out/http.log"; { echo "--- $1"; d win; } >> "$out/windows.txt"
-  kill -0 $pid 2>/dev/null || echo "!!! Bastion упал к шагу $1" | tee -a "$out/fail.txt"; }
+  kill -0 $pid 2>/dev/null || echo "!!! Bastion упал к шагу $1" | tee -a "$out/fail.txt"
+  kill -0 $pid 2>/dev/null || { start; sleep 6; }; }
 go() { d key 37 cmd; sleep 0.5; d type "$1"; sleep 0.3; d key 36; sleep "${2:-2.5}"; }  # Cmd+L, адрес, Enter
 mid() { d click 700 450 "$@"; sleep "${W:-2}"; }
 
@@ -67,5 +68,6 @@ BASTION_PROFILE="$RUNNER_TEMP/profile"
 kill $http
 cp "$BASTION_PROFILE"/*.log "$BASTION_PROFILE"/settings.json "$out/" 2>/dev/null
 mkdir -p "$out/crashes"; cp ~/Library/Logs/DiagnosticReports/*astion* "$out/crashes/" 2>/dev/null
+python3 "$here/crash.py" "$out"/crashes/*.ips
 cat "$out/http.log"; echo ===; tail -60 "$out/bastion.log"; echo ===; cat "$out/fail.txt" 2>/dev/null
 true

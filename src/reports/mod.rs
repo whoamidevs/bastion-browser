@@ -926,6 +926,8 @@ fn os_name() -> &'static str {
 fn system() -> String {
     let engine = if cfg!(windows) {
         "WebView2"
+    } else if cfg!(target_os = "macos") {
+        "WebKit"
     } else {
         "WebKitGTK"
     };

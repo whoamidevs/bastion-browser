@@ -43,10 +43,12 @@ cargo build --release
 iscc packaging\windows\bastion.iss
 ```
 
+На Mac то же делают `packaging/macos/tor.sh` и `packaging/macos/bundle.sh`: Tor лежит внутри приложения, в `Contents/Resources/tor`.
+
 Для разработки на Linux хватит системного `tor`. Другую папку с Tor задаёт `BASTION_TOR_DIR` (только в отладочной сборке).
 
 Установленный Bastion обновляется установщиком: вместе с браузером меняется и Tor. Версия 0.8.3 умеет менять только сам браузер, поэтому после обновления с неё изнутри нужен один запуск установщика, иначе переключатель Tor останется недоступен.
 
 ### Обновить Tor
 
-Версия и SHA-256 [Tor Expert Bundle](https://www.torproject.org/download/tor/) закреплены в `packaging/tor/bundle.json`. Чтобы сменить их, скачайте архив `tor-expert-bundle-windows-x86_64-<версия>.tar.gz` и подпись `.asc` к нему, проверьте подпись [ключом Tor Browser](https://support.torproject.org/tbb/how-to-verify-signature/) (`EF6E286DDA85EA2A4BA7DE684E2C6E8793298290`) и впишите версию и сумму. `.github/windows-gui/tor.ps1` в «Установщике Windows» проверит новую версию с настоящей сетью Tor.
+Версия и SHA-256 [Tor Expert Bundle](https://www.torproject.org/download/tor/) закреплены в `packaging/tor/bundle.json`. Чтобы сменить их, скачайте архив `tor-expert-bundle-windows-x86_64-<версия>.tar.gz` и подпись `.asc` к нему, проверьте подпись [ключом Tor Browser](https://support.torproject.org/tbb/how-to-verify-signature/) (`EF6E286DDA85EA2A4BA7DE684E2C6E8793298290`) и впишите версию и сумму. Для Mac там же записаны суммы двух архивов: `macos-aarch64` и `macos-x86_64`. `.github/windows-gui/tor.ps1` в «Установщике Windows» проверит новую версию с настоящей сетью Tor.

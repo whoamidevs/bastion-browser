@@ -2260,7 +2260,9 @@
     if (e.button !== 0) return;
     const edge = e.target.closest('[data-edge]');
     if (edge && !MAC) { send({ cmd: 'resize_window', dir: edge.dataset.edge }); return; }
-    if (!e.target.closest('[data-drag]') || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
+    // Mac: полоса под кнопками окна, когда панель снизу или откреплена (styles.css), двигает окно.
+    const strip = MAC && e.clientY < 30 && e.target.classList.contains('main');
+    if ((!strip && !e.target.closest('[data-drag]')) || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
     send(e.detail === 2 ? { cmd: 'window', action: 'maximize' } : { cmd: 'window', action: 'drag' });
   });
   $('#wc').addEventListener('click', (e) => {

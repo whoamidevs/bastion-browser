@@ -32,9 +32,13 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo build --locked
+      - run: packaging/macos/tor.sh
       - run: packaging/macos/bundle.sh target/debug/bastion "$RUNNER_TEMP/app"
       - name: Настоящий Bastion на экране
         run: .github/macos-gui/check.sh "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app/Bastion.app"
+      - name: Режим Tor с настоящей сетью
+        if: ${{ !cancelled() }}
+        run: .github/macos-gui/tor.sh "$RUNNER_TEMP/shots/tor" "$RUNNER_TEMP/app/Bastion.app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
@@ -70,6 +74,7 @@ jobs:
       - run: |
           cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
           lipo -create -output "$RUNNER_TEMP/bastion" target/{aarch64,x86_64}-apple-darwin/release/bastion
+          packaging/macos/tor.sh
           packaging/macos/bundle.sh "$RUNNER_TEMP/bastion" dist --dmg
           lipo -info dist/Bastion.app/Contents/MacOS/bastion
           cd dist && shasum -a 256 *.dmg | tee SHA256SUMS.txt

@@ -212,11 +212,11 @@ mod tests {
         assert_eq!(cmd(b'Y', false), Some(Hotkey::History));
         assert_eq!(cmd(b'M', true), Some(Hotkey::Mute));
         // Своё место на Mac: спрятать, свернуть, закрыть программу.
-        for key in [b'H', b'M', b'Q'] {
+        for key in *b"HMQ" {
             assert_eq!(cmd(key, false), None);
         }
         // Правка текста — дело страницы и меню.
-        for key in [b'A', b'C', b'V', b'X', b'Z'] {
+        for key in *b"ACVXZ" {
             assert_eq!(cmd(key, false), None);
         }
         // Ctrl+T на Mac меняет местами буквы, новой вкладки не открывает.

@@ -14,6 +14,8 @@ cp "$bin" "$app/Contents/MacOS/bastion"
 chmod 755 "$app/Contents/MacOS/bastion"
 cp "$root/assets/macos/Bastion.icns" "$app/Contents/Resources/"
 cp "$root/LICENSE" "$app/Contents/Resources/"
+# Tor кладёт сюда packaging/macos/tor.sh; без него переключатель Tor в настройках недоступен.
+[ -d "$root/target/tor-macos" ] && cp -R "$root/target/tor-macos" "$app/Contents/Resources/tor"
 sed "s/@VERSION@/$version/g" "$root/packaging/macos/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist"
 
