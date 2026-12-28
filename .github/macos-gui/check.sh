@@ -36,7 +36,10 @@ go "localhost:8123/blank"; mid cmd; shot cmd-click
 go "localhost:8123/dl"; W=4 mid; shot download; ls -la ~/Downloads > "$out/downloads.txt"; xattr -l ~/Downloads/proba.bin >> "$out/downloads.txt" 2>&1
 go "localhost:8123/dialog"; mid; shot dialog; d key 36; sleep 1.5; shot dialog-answered
 go "localhost:8123/ads" 6; shot ads
-go "localhost:8123/full"; W=4 mid; shot element-fullscreen; d key 53; sleep 3; shot element-fullscreen-off
+# Виртуальный Intel с macOS 26 на GitHub не доводит до конца переход в полный экран, даже обычный
+# оконный: пустое окно перехода остаётся поверх и забирает клавиши. Там эти шаги пропущены.
+full=1; [ "$(uname -m)$(sw_vers -productVersion | cut -d. -f1)" = x86_6426 ] && full=0
+[ $full = 1 ] && { go "localhost:8123/full"; W=4 mid; shot element-fullscreen; d key 53; sleep 3; shot element-fullscreen-off; }
 go "localhost:8123/form"; d type user1; d key 48; d type secret1; d key 36; sleep 3; shot password
 go "localhost:8123/sound"; W=3 mid; shot sound
 go "localhost:8123/"; d click 500 300 right; sleep 7; shot page-menu; d key 53; sleep 1; d click 500 300; sleep 1
@@ -48,14 +51,14 @@ d key 0 cmd,shift; sleep 1.5; shot quick-search; d key 53; sleep 0.7
 d key 53 shift; sleep 4; shot task-manager; d key 13 cmd; sleep 0.7
 d key 40 cmd; sleep 5; shot ai; d key 40 cmd; sleep 1
 d key 24 cmd; d key 24 cmd; sleep 1; shot zoom; d key 29 cmd
-d key 3 cmd,ctrl; sleep 4; shot window-fullscreen; d key 3 cmd,ctrl; sleep 4; shot window-fullscreen-off
+[ $full = 1 ] && { d key 3 cmd,ctrl; sleep 4; shot window-fullscreen; d key 3 cmd,ctrl; sleep 4; shot window-fullscreen-off; }
 d key 45 cmd,shift; sleep 4; shot incognito; go "localhost:8123/"; shot incognito-page; d key 13 cmd; sleep 1.5
 go "www.apple.com" 9; shot apple
 go "www.youtube.com" 9; shot youtube
 go "localhost:8123/nothing" 1; go "localhost:8129/" 5; shot error-refused
 go "no-such-host.invalid" 4; shot error
 # Своя страница ошибки: «Нет соединения» и «Сайт не найден».
-for kind in Offline Dns; do grep -q "страница не открылась: $kind" "$BASTION_PROFILE/bastion.log" || echo "!!! нет страницы ошибки $kind" | tee -a "$out/fail.txt"; done
+for kind in Offline Dns; do grep -q -h "страница не открылась: $kind" "$out"/bastion-*.{err,log} || echo "!!! нет страницы ошибки $kind" | tee -a "$out/fail.txt"; done
 ps -axo pid,ppid,rss,command | grep -i -e bastion -e webkit | grep -v grep > "$out/ps.txt"
 ls -R "$BASTION_PROFILE" > "$out/profile.txt"
 d key 12 cmd; sleep 4
