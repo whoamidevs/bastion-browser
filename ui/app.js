@@ -121,6 +121,9 @@
   const FAV_COLORS = ['#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#D4537E', '#BA7517', '#639922', '#534AB7'];
 
   // ---------- состояние ----------
+  // Mac: кнопки окна — родные, а место под них в полосе оставляет `.app.mac` (styles.css).
+  const MAC = /^Mac/.test(navigator.platform);
+  $('#app').classList.toggle('mac', MAC);
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
@@ -362,7 +365,7 @@
   // ---------- локальный менеджер паролей (ui/passwords.js) ----------
   const pw = createPasswords({ esc, send, setOverlay, whenVisible: (cb) => snap.whenVisible(cb), overlayOpen: () => overlayReasons.size > 0, copyText: (t) => copyText(t), toast: (t) => toast(t), activeTab: () => activeTab(), isPage, favHtml: (u) => favHtml(u), openSettings: (s) => openSettings(s) });
   // ---------- защита от слежки (ui/shield.js) ----------
-  const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), windows: () => SYS.platform === 'windows' });
+  const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), windows: () => SYS.platform === 'windows', mac: () => SYS.platform === 'macos' });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
   const ab = createAdblock({ esc, send, shield: sh, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
 
@@ -2265,8 +2268,10 @@
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     const edge = e.target.closest('[data-edge]');
-    if (edge) { send({ cmd: 'resize_window', dir: edge.dataset.edge }); return; }
-    if (!e.target.closest('[data-drag]') || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
+    if (edge && !MAC) { send({ cmd: 'resize_window', dir: edge.dataset.edge }); return; }
+    // Mac: полоса под кнопками окна, когда панель снизу или откреплена (styles.css), двигает окно.
+    const strip = MAC && e.clientY < 30 && e.target.classList.contains('main');
+    if ((!strip && !e.target.closest('[data-drag]')) || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
     send(e.detail === 2 ? { cmd: 'window', action: 'maximize' } : { cmd: 'window', action: 'drag' });
   });
   $('#wc').addEventListener('click', (e) => {
@@ -2307,6 +2312,8 @@
 
   // ---------- горячие клавиши (когда фокус в интерфейсе) ----------
   function keyAction(e) {
+    // На Mac сочетания (с ⌘) ловит само приложение раньше интерфейса: src/mac/keys.rs.
+    if (MAC) return null;
     // AltGr на Windows приходит как Ctrl+Alt: это ввод символа (# { [ @ ł), а не сочетание.
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState('AltGraph');
     const c = e.code;
@@ -2727,6 +2734,7 @@
     window(m) {
       S.maximized = !!m.maximized;
       app.classList.toggle('max', S.maximized);
+      app.classList.toggle('mac-full', MAC && !!m.fullscreen);
       $('[data-win=maximize]').title = S.maximized ? 'Восстановить' : 'Развернуть';
       renderCaps();
     },

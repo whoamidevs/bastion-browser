@@ -16,6 +16,8 @@
 //! есть (так делает Brave: весь общий список в каждом фрейме — мегабайты памяти).
 //! Linux (WebKitGTK, `linux.rs`): правила переводятся в формат блокировщиков Safari,
 //! WebKit один раз компилирует их в профиль и сам применяет к запросам и элементам.
+//! macOS (WKWebView, `macos.rs`): те же правила, что на Linux, — их формат и придуман
+//! для Safari.
 //!
 //! Списки — встроенный набор и свежие копии, которые Bastion скачивает раз в 4 дня
 //! (`lists.rs`; выключается в настройках, см. PRIVACY.md). Движок собирается в фоне:
@@ -31,10 +33,13 @@ pub mod domain;
 #[cfg(target_os = "linux")]
 mod linux;
 mod lists;
+#[cfg(target_os = "macos")]
+mod macos;
 mod owners;
-#[cfg(any(windows, target_os = "linux", test))]
 mod stamp;
 mod tally;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod webkit;
 #[cfg(windows)]
 mod windows;
 
@@ -131,8 +136,8 @@ impl Extra {
         beacons: true,
     };
 
-    /// Нужны ли правила против слежки: на Linux это отдельный набор (`linux.rs`).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    /// Нужны ли правила против слежки: на Linux и Mac это отдельный набор (`webkit.rs`).
+    #[cfg_attr(windows, allow(dead_code))]
     fn tracking(self) -> bool {
         self.recorders != 0 || self.counters || self.telemetry || self.beacons
     }
@@ -159,10 +164,10 @@ pub enum Event {
     /// Во вкладках что-то заблокировано: счётчик в интерфейсе устарел.
     Counted,
     /// Linux: WebKit скомпилировал правила (или не смог).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     Compiled(Result<(), String>),
     /// Linux: готовых правил в профиле не оказалось — собрать заново.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     Stale,
 }
 
@@ -172,9 +177,9 @@ impl fmt::Debug for Event {
             Self::Built(built) => write!(f, "Built({:?})", built.lists),
             Self::Checked(result) => write!(f, "Checked({result:?})"),
             Self::Counted => write!(f, "Counted"),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::Compiled(result) => write!(f, "Compiled({result:?})"),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::Stale => write!(f, "Stale"),
         }
     }
@@ -187,8 +192,8 @@ pub struct Built {
     /// Собран только что, а не прочитан из профиля: отметка, с которой его сохранить.
     #[cfg(windows)]
     fresh: Option<String>,
-    #[cfg(target_os = "linux")]
-    rules: linux::Rules,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    rules: webkit::Rules,
     took: Duration,
 }
 
@@ -432,8 +437,8 @@ pub fn install(webview: &wry::WebView, tab: TabId, private: bool) {
     windows::install(webview, tab);
     #[cfg(target_os = "linux")]
     linux::install(webview, tab);
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = webview;
+    #[cfg(target_os = "macos")]
+    macos::install(webview, tab);
 }
 
 // ---------- списки, сборка, обновления: живёт в App ----------
@@ -472,6 +477,8 @@ impl Manager {
         });
         #[cfg(target_os = "linux")]
         linux::prepare(&dir);
+        #[cfg(target_os = "macos")]
+        macos::prepare(&dir);
         let mut manager = Self {
             dir,
             events,
@@ -502,10 +509,13 @@ impl Manager {
     fn load(&mut self) {
         // Linux: правила для тех же списков уже скомпилированы — WebKit их только
         // прочитает, а списки и движок не нужны вовсе.
-        #[cfg(target_os = "linux")]
-        if let Some(lists) = linux::compiled(&self.dir, self.extra) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(lists) = webkit::compiled(&self.dir, self.extra) {
             self.lists = lists;
             self.building = true;
+            #[cfg(target_os = "macos")]
+            macos::load(self.extra, self.events.clone());
+            #[cfg(target_os = "linux")]
             linux::load(self.extra, self.events.clone());
             return;
         }
@@ -559,6 +569,8 @@ impl Manager {
         if changed {
             #[cfg(target_os = "linux")]
             linux::refresh();
+            #[cfg(target_os = "macos")]
+            macos::refresh();
         }
         if self.idle() {
             if prefs.enabled {
@@ -619,6 +631,8 @@ impl Manager {
                 // Linux: сборка закончится, когда WebKit скомпилирует правила (`Compiled`).
                 #[cfg(target_os = "linux")]
                 linux::compile(built.rules, self.events.clone());
+                #[cfg(target_os = "macos")]
+                macos::compile(built.rules, self.events.clone());
                 true
             }
             Event::Checked(result) => {
@@ -645,7 +659,7 @@ impl Manager {
                 self.counted();
                 false
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Event::Compiled(result) => {
                 self.building = false;
                 if let Err(err) = result {
@@ -656,7 +670,7 @@ impl Manager {
                 }
                 true
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Event::Stale => {
                 self.building = false;
                 self.build();
@@ -799,17 +813,15 @@ fn build(dir: &Path, extra: Extra) -> Built {
         texts.append(&mut tracking);
         std::sync::Arc::new(engine(texts))
     };
-    #[cfg(target_os = "linux")]
-    let rules = linux::Rules::build(dir, extra, texts, tracking, &lists);
-    #[cfg(not(any(windows, target_os = "linux")))]
-    drop((texts, tracking));
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let rules = webkit::Rules::build(dir, extra, texts, tracking, &lists);
     Built {
         lists,
         #[cfg(windows)]
         engine,
         #[cfg(windows)]
         fresh: Some(mark),
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         rules,
         took: started.elapsed(),
     }

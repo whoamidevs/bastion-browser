@@ -619,7 +619,8 @@ impl Settings {
         }
     }
 
-    /// Не принимать cookie чужих сайтов.
+    /// Не принимать cookie чужих сайтов. На Mac их всегда отклоняет сам WebKit.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn refuses_foreign_cookies(&self) -> bool {
         self.shield && self.shield_cookies
     }

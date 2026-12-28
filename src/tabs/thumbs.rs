@@ -27,7 +27,6 @@ use super::TabId;
 use crate::events::UserEvent;
 
 /// Самая крупная карточка обзора — около 400 точек; с запасом на плотный экран.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 const WIDTH: u32 = 640;
 /// Страница загрузилась или на неё перешли: столько ждём, пока она дорисуется.
 const SETTLE: Duration = Duration::from_millis(1200);
@@ -233,8 +232,17 @@ pub fn capture(webview: &WebView, tab: TabId, url: String, events: &EventLoopPro
     );
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn capture(_: &WebView, _: TabId, _: String, _: &EventLoopProxy<UserEvent>) {}
+#[cfg(target_os = "macos")]
+pub fn capture(webview: &WebView, tab: TabId, url: String, events: &EventLoopProxy<UserEvent>) {
+    use crate::mac::view::{Picture, snapshot};
+    let events = events.clone();
+    // Ширина — в точках экрана: на Retina картинка вышла бы вдвое крупнее.
+    let width = f64::from(WIDTH) / crate::mac::view::scale(webview);
+    snapshot(webview, Some(width), Picture::Jpeg, move |jpeg| {
+        let url = url.clone();
+        let _ = events.send_event(UserEvent::Thumb(Event::Taken { tab, url, jpeg }));
+    });
+}
 
 /// Уменьшение картинки кодеками самой Windows (WIC).
 #[cfg(windows)]

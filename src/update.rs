@@ -178,7 +178,7 @@ impl How {
         let how = Self::InPlace;
         #[cfg(target_os = "linux")]
         let how = linux_how();
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(target_os = "macos")]
         let how = Self::Manual;
         how
     }

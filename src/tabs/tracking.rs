@@ -215,7 +215,7 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
@@ -479,7 +479,56 @@ mod redirect {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: переход по ссылке с метками отменяем и начинаем тот же запрос по чистому адресу.
+/// Формы, «Назад» и переходы самих скриптов не трогаем — как на Windows.
+#[cfg(target_os = "macos")]
+pub fn install(
+    webview: &wry::WebView,
+    _tab: super::TabId,
+    _events: tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
+) {
+    use objc2::rc::Weak;
+    use objc2_foundation::{NSMutableCopying, NSString, NSURL};
+    use objc2_web_kit::WKNavigationType;
+
+    let view = Weak::from_retained(&crate::mac::raw(webview));
+    crate::mac::hooks(webview).on_action(move |action| {
+        if !enabled() {
+            return false;
+        }
+        // SAFETY: чтение свойств живого действия в главном потоке.
+        let (link, main, request) = unsafe {
+            (
+                action.navigationType() == WKNavigationType::LinkActivated,
+                action
+                    .targetFrame()
+                    .is_some_and(|frame| frame.isMainFrame()),
+                action.request(),
+            )
+        };
+        if !link || !main {
+            return false;
+        }
+        let clean = request
+            .URL()
+            .and_then(|url| url.absoluteString())
+            .and_then(|url| clean(&url.to_string()));
+        let (Some(clean), Some(view)) = (clean, view.load()) else {
+            return false;
+        };
+        let Some(url) = NSURL::URLWithString(&NSString::from_str(&clean)) else {
+            return false;
+        };
+        // Копия запроса: Referer и остальные заголовки остаются.
+        let request = request.mutableCopy();
+        request.setURL(Some(&url));
+        // SAFETY: webview живой, вызов в главном потоке.
+        unsafe { view.loadRequest(&request) };
+        true
+    });
+}
+
+#[cfg(target_os = "linux")]
 pub fn install(
     _webview: &wry::WebView,
     _tab: super::TabId,

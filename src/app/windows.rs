@@ -92,7 +92,7 @@ impl Win {
             snapshot: Snapshots::default(),
             shown: false,
             maximize,
-            maximized: None,
+            sized: None,
             fullscreen: fullscreen::State::default(),
             settings_leaving: None,
             island_dock: None,
@@ -287,8 +287,10 @@ impl App {
                 owner: Owner::Tab(id),
                 ..
             } => Some(*id),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             UserEvent::TabNavigating(id) => Some(*id),
+            #[cfg(target_os = "macos")]
+            UserEvent::TabStopped(id) => Some(*id),
             UserEvent::OpenTab { from, .. } | UserEvent::PageTab { from, .. } => *from,
             UserEvent::PasswordSubmit(submission) => Some(submission.tab),
             UserEvent::PasswordField { tab, .. } => Some(*tab),
@@ -436,7 +438,6 @@ impl App {
         let window = build_window(target, place, maximized, private)?;
         let id = self.next_win;
         self.next_win += 1;
-        #[cfg(any(windows, target_os = "linux"))]
         crate::ui::hotkeys::install_window(&window, self.events.clone());
         // Окно инкогнито всегда тёмное (см. `ui/app.js`): и фон до загрузки интерфейса.
         let background = if private {
@@ -888,7 +889,7 @@ impl App {
             self.web_apps_hide();
             self.web_apps_adopt(to);
         }
-        #[cfg(windows)]
+        #[cfg(not(target_os = "linux"))]
         let window = &self.wins[target].window;
         if self.incognito_win == from
             && let Some(incognito) = &self.incognito
@@ -902,8 +903,9 @@ impl App {
             incognito.reparent(&target.window);
             self.incognito_win = target.id;
         }
-        #[cfg(windows)]
+        #[cfg(not(target_os = "linux"))]
         if self.host_win == from {
+            #[cfg(windows)]
             if let Some(host) = &self.extension_host {
                 let _ = tab_webview::reparent(host, window);
             }

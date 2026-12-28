@@ -305,13 +305,27 @@ pub fn install(webview: &WebView, tab: TabId, private: bool, events: &EventLoopP
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(
-    _webview: &WebView,
-    _tab: TabId,
-    _private: bool,
-    _events: &EventLoopProxy<UserEvent>,
-) {
+#[cfg(target_os = "macos")]
+pub fn install(webview: &WebView, tab: TabId, private: bool, events: &EventLoopProxy<UserEvent>) {
+    use crate::mac::hooks;
+
+    hooks::script(webview, "passwords", PAGE_SCRIPT, true, Some(WORLD));
+    let events = events.clone();
+    hooks::listen(webview, "bastionPassword", Some(WORLD), move |message| {
+        // Документ называет сам WebKit: и фрейм, и старая страница посреди перехода
+        // приходят со своим адресом, а не с адресом вкладки.
+        if !hooks::from_main_frame(message) {
+            return;
+        }
+        let (Some(source), Some(mut body)) = (hooks::sender(message), hooks::text(message)) else {
+            return;
+        };
+        let event = page_event(&source, &body, tab, private);
+        body.zeroize();
+        if let Some(event) = event {
+            let _ = events.send_event(event);
+        }
+    });
 }
 
 #[cfg(test)]

@@ -62,9 +62,48 @@ fn physical() -> Option<(u64, u64)> {
     parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// macOS: доступно — свободное и то, что система отдаст сразу (кэш файлов).
+#[cfg(target_os = "macos")]
 fn physical() -> Option<(u64, u64)> {
-    None
+    unsafe extern "C" {
+        fn mach_host_self() -> libc::mach_port_t;
+    }
+    let mut total = 0u64;
+    let mut size = size_of::<u64>();
+    // SAFETY: имя — строка C, буфер и его размер — локальные переменные.
+    let ok = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&raw mut total).cast(),
+            &raw mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if ok != 0 || total == 0 {
+        return None;
+    }
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    // SAFETY: структура из одних чисел: нули годятся, заполнит её ядро, а размер — в
+    // `count`. Порт компьютера система держит сама.
+    let (stats, page, code) = unsafe {
+        let mut stats: libc::vm_statistics64 = std::mem::zeroed();
+        let host = mach_host_self();
+        let code = libc::host_statistics64(
+            host,
+            libc::HOST_VM_INFO64,
+            (&raw mut stats).cast(),
+            &raw mut count,
+        );
+        (stats, libc::sysconf(libc::_SC_PAGESIZE), code)
+    };
+    if code != libc::KERN_SUCCESS {
+        return None;
+    }
+    let pages = u64::from(stats.free_count)
+        + u64::from(stats.inactive_count)
+        + u64::from(stats.purgeable_count);
+    Some(((pages * u64::try_from(page).ok()?).min(total), total))
 }
 
 /// `MemAvailable` и `MemTotal` из `/proc/meminfo` (там они в КиБ).

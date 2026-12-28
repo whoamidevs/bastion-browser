@@ -20,6 +20,7 @@ use crate::{downloads, events::UserEvent, ui::hotkeys};
 pub struct Look {
     pub background: RGBA,
     /// Что сайты видят в `prefers-color-scheme`.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub theme: Theme,
     /// Принудительное затемнение сайтов (фиксируется при запуске процесса). Только WebView2.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -213,14 +214,20 @@ pub fn build_tab(
 ) -> Result<WebView> {
     // С подменой Referer страница грузится после `identity::install`: иначе первый
     // документ ушёл бы без неё. User-Agent wry ставит ещё до первого запроса.
-    // На Windows запрет на локальную сеть ставится на готовый webview.
-    let defer = cfg!(windows) || super::identity::defer_load();
+    // На Windows и Mac запрет на локальную сеть ставится на готовый webview, а на Mac —
+    // ещё и прокси, строка браузера и обработчики загрузки.
+    let defer = cfg!(not(target_os = "linux")) || super::identity::defer_load();
 
     let builder = WebViewBuilder::new_with_web_context(context);
     #[cfg(windows)]
     let builder = wry::WebViewBuilderExtWindows::with_browser_extensions_enabled(
         builder,
         !crate::net::tor_on(),
+    );
+    #[cfg(target_os = "macos")]
+    let builder = wry::WebViewBuilderExtDarwin::with_data_store_identifier(
+        builder,
+        crate::mac::store_id(crate::mac::Store::Tabs),
     );
     let builder = if spec.private {
         incognito_tab(builder)?
@@ -246,17 +253,26 @@ pub fn build_tab(
 /// Вкладка под окно, которое открывает сайт (`popups::open_linked`): webview в том
 /// же окружении WebView2, что и у открывшей страницы, и без адреса — окно поведёт
 /// сам WebView2 после `SetNewWindow` (до этого webview никуда переходить не должен).
-#[cfg(windows)]
+/// На Mac так же: webview — на настройках WebKit, с тем же хранилищем и скриптами.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn build_popup(
     parent: &impl wry::raw_window_handle::HasWindowHandle,
-    environment: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment,
+    opener: wry::NewWindowOpener,
     events: &EventLoopProxy<UserEvent>,
     spec: TabSpec<'_>,
 ) -> Result<WebView> {
-    use wry::WebViewBuilderExtWindows;
-    let builder = WebViewBuilder::new()
-        .with_environment(environment)
-        .with_incognito(spec.private);
+    #[cfg(windows)]
+    let builder = {
+        use wry::WebViewBuilderExtWindows;
+        WebViewBuilder::new()
+            .with_environment(opener.environment)
+            .with_incognito(spec.private)
+    };
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use wry::WebViewBuilderExtMacos;
+        WebViewBuilder::new().with_webview_configuration(opener.target_configuration)
+    };
     let builder = tab_builder(builder, events, &spec);
     let webview = builder
         .build_as_child(parent)
@@ -273,7 +289,7 @@ fn tab_builder<'a>(
 ) -> WebViewBuilder<'a> {
     let id = spec.id;
     let ai = spec.ai;
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     let private = spec.private;
     // Исходный код (Ctrl+U) открывается только во вкладке, созданной для него браузером:
     // сайты сами на `view-source:` перейти не могут.
@@ -284,7 +300,7 @@ fn tab_builder<'a>(
     let (title_tx, load_tx, open_tx) = (events.clone(), events.clone(), events.clone());
     let nav_tx = events.clone();
     // Для окон, которые откроет страница этой вкладки.
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     let look = spec.look;
     let builder = match super::identity::agent() {
         Some(ua) => builder.with_user_agent(ua),
@@ -349,14 +365,14 @@ fn tab_builder<'a>(
             if super::popups::allowed(&url) {
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
                 // форма уходит с телом, окошко входа — со связью с этой страницей.
-                #[cfg(windows)]
+                #[cfg(not(target_os = "linux"))]
                 if super::popups::engine_opens(&url, &features)
                     && let Some(webview) =
                         super::popups::open_linked(&url, id, ai, private, features, look, &open_tx)
                 {
                     return NewWindowResponse::Create { webview };
                 }
-                #[cfg(not(windows))]
+                #[cfg(target_os = "linux")]
                 let _ = features;
                 let _ = open_tx.send_event(UserEvent::OpenTab {
                     url,
@@ -383,6 +399,11 @@ fn tab_builder<'a>(
 /// Обработчики готового webview вкладки — до первой загрузки.
 fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSpec<'_>) {
     let id = spec.id;
+    #[cfg(target_os = "macos")]
+    {
+        crate::net::apply_to(webview);
+        super::popups::install_clicks(webview, id, spec.ai, events.clone());
+    }
     super::local_net::install(webview);
     crate::adblock::install(webview, id, spec.private);
     hotkeys::install_tab(webview, events.clone());
@@ -444,7 +465,8 @@ pub fn enable_autofill(_webview: &WebView, _on: bool) {}
 /// пока жив хоть один его webview, а вкладки инкогнито засыпают и закрываются.
 /// Windows: окружение WebView2 то же, что у вкладок (общие аргументы и прокси), а
 /// контроллеры — InPrivate. Linux: эфемерное окружение WebKitGTK; его создаёт этот
-/// webview, а вкладки встают в него как «связанные» с ним (`related_view`).
+/// webview, а вкладки встают в него как «связанные» с ним (`related_view`). macOS:
+/// хранилище без записи на диск, одно на все вкладки инкогнито.
 pub struct Incognito {
     anchor: WebView,
 }
@@ -454,6 +476,14 @@ thread_local! {
     /// Webview, с которым связаны вкладки инкогнито (см. [`Incognito`]).
     static RELATED: std::cell::RefCell<Option<webkit2gtk::WebView>> =
         const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// Хранилище данных вкладок инкогнито (см. [`Incognito`]).
+    static PRIVATE: std::cell::RefCell<
+        Option<objc2::rc::Retained<objc2_web_kit::WKWebsiteDataStore>>,
+    > = const { std::cell::RefCell::new(None) };
 }
 
 impl Incognito {
@@ -492,6 +522,12 @@ impl Incognito {
             super::identity::install(&anchor);
             RELATED.with(|r| *r.borrow_mut() = Some(anchor.webview()));
         }
+        #[cfg(target_os = "macos")]
+        {
+            crate::net::apply_to(&anchor);
+            let store = crate::mac::data_store(&crate::mac::raw(&anchor));
+            PRIVATE.set(Some(store));
+        }
         Ok(Self { anchor })
     }
 
@@ -512,6 +548,8 @@ impl Drop for Incognito {
         clear_private_data(&self.anchor);
         #[cfg(target_os = "linux")]
         RELATED.with(|r| r.borrow_mut().take());
+        #[cfg(target_os = "macos")]
+        PRIVATE.set(None);
     }
 }
 
@@ -584,6 +622,22 @@ fn incognito_tab(builder: WebViewBuilder<'_>) -> Result<WebViewBuilder<'_>> {
             anyhow::bail!("окружение инкогнито закрыто");
         };
         builder.with_related_view(related)
+    };
+    #[cfg(target_os = "macos")]
+    let builder = {
+        use wry::WebViewBuilderExtMacos;
+        let (Some(store), Some(mtm)) =
+            (PRIVATE.with_borrow(Clone::clone), crate::mac::main_thread())
+        else {
+            anyhow::bail!("окружение инкогнито закрыто");
+        };
+        // SAFETY: настройки созданы здесь же, вызовы в главном потоке.
+        let config = unsafe {
+            let config = objc2_web_kit::WKWebViewConfiguration::new(mtm);
+            config.setWebsiteDataStore(&store);
+            config
+        };
+        builder.with_webview_configuration(config)
     };
     Ok(builder)
 }
@@ -693,10 +747,11 @@ pub fn reparent(webview: &WebView, window: &Window) -> wry::Result<()> {
         use wry::WebViewExtUnix;
         webview.reparent(&gtk_container(window))
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (webview, window);
-        Err(wry::Error::UnsupportedWindowHandle)
+        use tao::platform::macos::WindowExtMacOS;
+        use wry::WebViewExtMacOS;
+        webview.reparent(window.ns_window().cast())
     }
 }
 
@@ -766,8 +821,13 @@ pub fn set_bounds(webview: &WebView, rect: Rect) {
         let (w, h) = rect.size.to_logical::<i32>(scale).into();
         gtk_place::remember(&widget, gtk_place::Place::At(x, y, w, h));
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
+        let _ = webview.set_bounds(rect);
+    }
+    // Страница на весь экран — webview в отдельном окне WebKit: его размер там свой.
+    #[cfg(target_os = "macos")]
+    if !super::fullscreen::in_element_fullscreen(webview) {
         let _ = webview.set_bounds(rect);
     }
 }
@@ -786,8 +846,13 @@ pub fn set_bounds_hanging(webview: &WebView, rect: Rect) {
         let (w, h) = rect.size.to_logical::<i32>(scale).into();
         gtk_place::remember(&widget, gtk_place::Place::Hang(x, y, w, h));
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
+        let _ = webview.set_bounds(rect);
+    }
+    // Страница на весь экран — webview в отдельном окне WebKit: его размер там свой.
+    #[cfg(target_os = "macos")]
+    if !super::fullscreen::in_element_fullscreen(webview) {
         let _ = webview.set_bounds(rect);
     }
 }
@@ -879,8 +944,13 @@ pub fn fill_window(webview: &WebView, rect: Rect) {
         let widget = webview.webview().upcast::<gtk::Widget>();
         gtk_place::remember(&widget, gtk_place::Place::Fill);
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
+        let _ = webview.set_bounds(rect);
+    }
+    // Страница на весь экран — webview в отдельном окне WebKit: его размер там свой.
+    #[cfg(target_os = "macos")]
+    if !super::fullscreen::in_element_fullscreen(webview) {
         let _ = webview.set_bounds(rect);
     }
 }
@@ -1075,9 +1145,9 @@ pub fn set_low_memory(webview: &WebView) {
 #[cfg(not(windows))]
 pub fn set_low_memory(_webview: &WebView) {}
 
-/// Звук держит вкладку от усыпления только на Windows (см. [`is_playing_audio`]);
+/// Звук держит вкладку от усыпления на Windows и Mac (см. [`is_playing_audio`]);
 /// в WebKitGTK усыпление на звук не смотрит (см. `volume::ZERO_IS_MUTE`).
-pub const AUDIO_KEEPS_AWAKE: bool = cfg!(windows);
+pub const AUDIO_KEEPS_AWAKE: bool = cfg!(not(target_os = "linux"));
 
 /// Вкладка ушла в фон (`true`) или снова на экране (`false`). Windows: фоновой
 /// WebView2 держит память в экономном режиме — сбрасывает кэши и отдаёт системе что
@@ -1127,7 +1197,12 @@ pub fn is_playing_audio(webview: &WebView) -> bool {
     unsafe { core.IsDocumentPlayingAudio(&mut playing) }.is_ok() && playing.as_bool()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn is_playing_audio(webview: &WebView) -> bool {
+    crate::mac::private_bool(&crate::mac::raw(webview), "_isPlayingAudio").unwrap_or(false)
+}
+
+#[cfg(target_os = "linux")]
 pub fn is_playing_audio(_webview: &WebView) -> bool {
     false
 }

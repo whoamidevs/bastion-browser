@@ -65,7 +65,7 @@ pub fn label_soon() {
 /// Один проход: все сеансы дочерних процессов Bastion на всех устройствах вывода.
 fn label() -> windows::core::Result<()> {
     let me = std::process::id();
-    let ours: HashSet<u32> = crate::taskman::os::tree(me)
+    let ours: HashSet<u32> = crate::taskman::os::tree(me, std::iter::empty())
         .into_iter()
         .map(|p| p.pid)
         .filter(|&pid| pid != me)

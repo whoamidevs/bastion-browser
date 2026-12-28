@@ -882,7 +882,7 @@ impl App {
         ai: bool,
         background: Option<bool>,
     ) {
-        #[cfg(windows)]
+        #[cfg(not(target_os = "linux"))]
         {
             let background = match background {
                 Some(background) => background,
@@ -965,7 +965,7 @@ impl App {
     /// просто выбросить webview.
     pub(super) fn popup_closed(&mut self, id: TabId) {
         if self.tabs.get(id).is_none() {
-            #[cfg(windows)]
+            #[cfg(not(target_os = "linux"))]
             drop(crate::tabs::popups::take_linked(id));
             return;
         }

@@ -26,6 +26,8 @@ mod downloads;
 mod events;
 mod instance;
 mod ipc;
+#[cfg(target_os = "macos")]
+mod mac;
 mod net;
 mod reports;
 mod settings;
@@ -139,9 +141,16 @@ fn run() -> Result<()> {
     stats::start(&paths.root);
     let updated_from = system::started(&paths);
 
+    // До первого webview: имена его хранилищ — из папки профиля.
+    #[cfg(target_os = "macos")]
+    mac::set_profile(&paths.root);
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let mut app = App::new(&event_loop, paths, &urls, updated, updated_from, relaunched)?;
     events::spawn_ticker(event_loop.create_proxy());
+    #[cfg(target_os = "macos")]
+    mac::menu::install(event_loop.create_proxy());
+    #[cfg(target_os = "macos")]
+    let links = event_loop.create_proxy();
     #[cfg(target_os = "linux")]
     quit_on_signals(event_loop.create_proxy());
     let registration = claimed.spawn(event_loop.create_proxy());
@@ -153,6 +162,23 @@ fn run() -> Result<()> {
                 window_id, event, ..
             } => app.on_window_event(window_id, &event),
             Event::UserEvent(user_event) => app.handle(user_event),
+            // Ссылки и файлы из других программ macOS присылает событием, а не
+            // аргументами: Bastion она второй раз не запускает.
+            #[cfg(target_os = "macos")]
+            Event::Opened { urls } => {
+                let urls = urls.iter().map(opened).collect();
+                let _ = links.send_event(UserEvent::External(urls));
+                app::Flow::Continue
+            }
+            // Щёлкнули значок в Dock, а окна свёрнуты: показать окно.
+            #[cfg(target_os = "macos")]
+            Event::Reopen {
+                has_visible_windows: false,
+                ..
+            } => {
+                let _ = links.send_event(UserEvent::External(Vec::new()));
+                app::Flow::Continue
+            }
             // Выход из системы, перезагрузка, Restart Manager: tao присылает только
             // это событие и сразу завершает процесс — CloseRequested не будет.
             Event::LoopDestroyed => app::Flow::Exit,
@@ -178,6 +204,15 @@ fn run() -> Result<()> {
             *control_flow = ControlFlow::Exit;
         }
     });
+}
+
+/// Адрес из события macOS: файл — путём, как из командной строки.
+#[cfg(target_os = "macos")]
+fn opened(url: &url::Url) -> String {
+    match url.to_file_path() {
+        Ok(path) if url.scheme() == "file" => path.to_string_lossy().into_owned(),
+        _ => url.to_string(),
+    }
 }
 
 /// Ключ перезапуска самим Bastion ([`relaunch`]): вкладки возвращаются, даже если

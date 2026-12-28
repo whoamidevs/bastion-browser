@@ -106,8 +106,22 @@ fn to_bin(files: &[&Path], _owner: isize) {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-fn to_bin(_files: &[&Path], _owner: isize) {}
+#[cfg(target_os = "macos")]
+fn to_bin(files: &[&Path], _owner: isize) {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    for file in files {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
+        let moved =
+            NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None);
+        if let Err(err) = moved {
+            eprintln!(
+                "корзина: {}: {}",
+                file.display(),
+                err.localizedDescription()
+            );
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

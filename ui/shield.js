@@ -249,6 +249,8 @@ function createShield(ax) {
     // Счётчики и телеметрию не пускает блокировщик рекламы: без него эти строки ни при чём.
     sheet.querySelectorAll('[data-sh-noads]').forEach((el) => { el.hidden = B.adblock !== false; });
     sheet.querySelectorAll('[data-sh-ads]').forEach((el) => { el.hidden = B.adblock === false; });
+    // На Mac чужие cookie всегда отклоняет сам WebKit: выбирать нечего.
+    $('#shCkNote', sheet).closest('.srow').hidden = ax.mac();
     $('#shCkNote', sheet).textContent = `Рекламные сети, встроенные в сайты, не хранят в браузере метку, по которой узнают вас на других. ${ax.windows() ? 'Если на сайте перестал работать вход через другой сайт, добавьте его в исключения ниже. Подействует после перезапуска Bastion' : 'Если где-то перестал работать вход через другой сайт, выключите'}`;
     if (B.shield_stats !== false || W?.items.length) askWatchers();
     fillWatchers();

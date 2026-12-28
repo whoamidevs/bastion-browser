@@ -16,8 +16,8 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use tao::window::Window;
 
-/// Перетаскивать файл умеют Windows и Linux — интерфейс узнаёт это из списка загрузок.
-pub const CAN_DRAG: bool = cfg!(any(windows, target_os = "linux"));
+/// Можно ли перетащить файл — интерфейс узнаёт это из списка загрузок.
+pub const CAN_DRAG: bool = true;
 
 /// Начинает перетаскивание файла: кнопка мыши ещё зажата, интерфейс прислал
 /// команду, как только мышь сдвинулась. Само перетаскивание идёт уже после
@@ -36,9 +36,86 @@ pub fn start(path: &Path, window: &Window) -> Result<()> {
         use tao::platform::unix::WindowExtUnix;
         gtk_drag::start(path, window.gtk_window())?;
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = window;
+    #[cfg(target_os = "macos")]
+    mac::start(path, window)?;
     Ok(())
+}
+
+/// macOS: перетаскивание начинает AppKit от нажатия, которое он помнит как нынешнее
+/// событие, и ведёт его сам, не держа главный поток.
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::path::Path;
+
+    use anyhow::{Context, Result};
+    use objc2::{
+        AnyThread, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+        rc::Retained,
+        runtime::{NSObject, NSObjectProtocol, ProtocolObject},
+    };
+    use objc2_app_kit::{
+        NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
+        NSDraggingSource, NSView, NSWorkspace,
+    };
+    use objc2_foundation::{NSArray, NSPoint, NSRect, NSSize, NSString, NSURL};
+    use tao::{platform::macos::WindowExtMacOS, window::Window};
+
+    define_class!(
+        // SAFETY: NSObject ничего не требует от наследников; `Drop` не реализован.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "BastionFileDrag"]
+        struct Source;
+
+        // SAFETY: у протокола нет требований к реализации.
+        unsafe impl NSObjectProtocol for Source {}
+
+        // SAFETY: подпись метода — из заголовка AppKit.
+        unsafe impl NSDraggingSource for Source {
+            /// Только копия: сам файл остаётся в «Загрузках».
+            #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+            fn allowed(
+                &self,
+                _session: &NSDraggingSession,
+                _context: NSDraggingContext,
+            ) -> NSDragOperation {
+                NSDragOperation::Copy
+            }
+        }
+    );
+
+    pub fn start(path: &Path, window: &Window) -> Result<()> {
+        let mtm = MainThreadMarker::new().context("не главный поток")?;
+        let event = NSApplication::sharedApplication(mtm)
+            .currentEvent()
+            .context("кнопку мыши уже отпустили")?;
+        let name = NSString::from_str(&path.to_string_lossy());
+        let url = NSURL::fileURLWithPath(&name);
+        let icon = NSWorkspace::sharedWorkspace().iconForFile(&name);
+        let at = event.locationInWindow();
+        // SAFETY: вид живёт, пока живо окно; значок и адрес файла созданы здесь же, а
+        // источник перетаскивания AppKit держит до его конца.
+        unsafe {
+            let view = &*window.ns_view().cast::<NSView>();
+            let item = NSDraggingItem::initWithPasteboardWriter(
+                NSDraggingItem::alloc(),
+                ProtocolObject::from_ref(&*url),
+            );
+            let size = NSSize::new(48.0, 48.0);
+            let origin = view.convertPoint_fromView(at, None);
+            item.setDraggingFrame_contents(
+                NSRect::new(NSPoint::new(origin.x - 24.0, origin.y - 24.0), size),
+                Some(&icon),
+            );
+            let source: Retained<Source> = msg_send![Source::alloc(mtm), init];
+            view.beginDraggingSessionWithItems_event_source(
+                &NSArray::from_retained_slice(&[item]),
+                &event,
+                ProtocolObject::from_ref(&*source),
+            );
+        }
+        Ok(())
+    }
 }
 
 /// Windows: `SHDoDragDrop` с объектом данных оболочки — тем же, что даёт проводник

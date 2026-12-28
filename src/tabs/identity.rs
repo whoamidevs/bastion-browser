@@ -98,10 +98,9 @@ pub struct Prefs {
 impl Prefs {
     /// Нужен ли перехват запросов.
     fn hooks(&self) -> bool {
-        cfg!(any(windows, target_os = "linux"))
-            && (self.agent != Agent::Default
-                || self.referer != Referer::Default
-                || (cfg!(windows) && (self.language() || self.asks())))
+        self.agent != Agent::Default
+            || (cfg!(not(target_os = "macos")) && self.referer != Referer::Default)
+            || (cfg!(windows) && (self.language() || self.asks()))
     }
 
     /// Запросы со страниц — с просьбой не продавать данные (`Sec-GPC`) или без точной
@@ -201,7 +200,12 @@ pub fn remember_engine(webview: &wry::WebView) {
 /// Строка User-Agent для новых вкладок. `None` — как есть.
 pub fn agent() -> Option<String> {
     let prefs = prefs();
-    agent_string(prefs.agent, &prefs.agent_custom, engine(), today())
+    let agent = agent_string(prefs.agent, &prefs.agent_custom, engine(), today());
+    // WebKit на Mac называет себя без «Version/… Safari/…», и многие сайты принимают
+    // такую строку за старый или чужой браузер: всегда ставим полную, как у Safari.
+    #[cfg(target_os = "macos")]
+    let agent = agent.or_else(|| engine().map(str::to_string));
+    agent
 }
 
 /// Строка браузера для своих запросов к сайтам (подсказки поиска): та же, что
@@ -245,6 +249,8 @@ pub fn presets() -> Vec<(Agent, String)> {
 }
 
 fn engine() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    ENGINE_AGENT.get_or_init(platform::safari_agent);
     ENGINE_AGENT.get().map(String::as_str)
 }
 
@@ -1125,23 +1131,59 @@ mod platform {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 mod platform {
+    use objc2_foundation::{NSBundle, NSString};
     use wry::WebView;
 
     use super::Prefs;
+    use crate::mac;
+
+    /// Строка Safari, установленного на этом Mac: движок у него тот же.
+    pub fn safari_agent() -> String {
+        let version = NSBundle::bundleWithPath(&NSString::from_str("/Applications/Safari.app"))
+            .and_then(|app| {
+                app.objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))
+            })
+            .and_then(|version| version.downcast::<NSString>().ok())
+            .map(|version| version.to_string())
+            .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+            .unwrap_or_else(|| format!("{}.0", super::estimate(&super::SAFARI, super::today())));
+        format!(
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/{version} Safari/605.1.15"
+        )
+    }
 
     pub fn user_agent(_webview: &WebView) -> Option<String> {
-        None
+        Some(safari_agent())
     }
 
     pub fn install(_webview: &WebView) {}
 
     pub fn install_ui(_webview: &WebView) {}
 
-    pub fn apply_ui(_webview: &WebView, _prefs: &Prefs, _ua: Option<&str>) {}
+    /// Интерфейс: только User-Agent.
+    pub fn apply_ui(webview: &WebView, _prefs: &Prefs, ua: Option<&str>) {
+        set_user_agent(webview, ua);
+    }
 
-    pub fn apply(_webview: &WebView, _prefs: &Prefs, _ua: Option<Option<&str>>) {}
+    /// Вкладка: User-Agent (`None` у настройки — строка Safari) и скрипт на странице.
+    /// Referer WebKit на Mac подменить не даёт — этой настройки там и нет.
+    pub fn apply(webview: &WebView, prefs: &Prefs, ua: Option<Option<&str>>) {
+        if let Some(ua) = ua {
+            set_user_agent(webview, ua);
+        }
+        mac::hooks::replace_script(webview, "identity", prefs.script().as_deref());
+    }
+
+    fn set_user_agent(webview: &WebView, ua: Option<&str>) {
+        let ua = ua.map_or_else(
+            || super::engine().map(NSString::from_str),
+            |ua| Some(NSString::from_str(ua)),
+        );
+        // SAFETY: свойство живого webview, вызов в главном потоке.
+        unsafe { mac::raw(webview).setCustomUserAgent(ua.as_deref()) };
+    }
 
     pub fn changed(_prefs: &Prefs) {}
 

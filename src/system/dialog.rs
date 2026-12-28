@@ -149,13 +149,43 @@ pub fn pick(
     picked.filter(|p| p.is_absolute())
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// macOS: NSOpenPanel и NSSavePanel. Заголовка у этих окон нет, пояснение — строкой
+/// наверху.
+#[cfg(target_os = "macos")]
 pub fn pick(
     _owner: &tao::window::Window,
-    _what: Pick,
-    _title: &str,
-    _start: Option<&Path>,
-    _name: Option<&str>,
+    what: Pick,
+    title: &str,
+    start: Option<&Path>,
+    name: Option<&str>,
 ) -> Option<PathBuf> {
-    None
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSModalResponseOK, NSOpenPanel, NSSavePanel};
+    use objc2_foundation::{NSString, NSURL};
+
+    let mtm = crate::mac::main_thread()?;
+    let panel: Retained<NSSavePanel> = match what {
+        Pick::SaveCsv => NSSavePanel::savePanel(mtm),
+        Pick::Folder | Pick::OpenCsv => {
+            let panel = NSOpenPanel::openPanel(mtm);
+            panel.setCanChooseDirectories(what == Pick::Folder);
+            panel.setCanChooseFiles(what == Pick::OpenCsv);
+            panel.setAllowsMultipleSelection(false);
+            panel.into_super()
+        }
+    };
+    panel.setMessage(Some(&NSString::from_str(title)));
+    panel.setCanCreateDirectories(what != Pick::OpenCsv);
+    if let Some(dir) = start.filter(|d| d.is_dir()) {
+        let dir = NSString::from_str(&dir.to_string_lossy());
+        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&dir)));
+    }
+    if let Some(name) = name {
+        panel.setNameFieldStringValue(&NSString::from_str(name));
+    }
+    if panel.runModal() != NSModalResponseOK {
+        return None;
+    }
+    let path = panel.URL()?.path()?.to_string();
+    Some(PathBuf::from(path)).filter(|p| p.is_absolute())
 }

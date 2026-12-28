@@ -257,7 +257,7 @@ function createPanels(ax) {
         ${preview()}
         <h4>Темы</h4><div class="presets">${presetCards(false)}</div>
         <h4>Цвет</h4><div class="card">
-          ${row('Режим', 'Авто — как в Windows', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
+          ${row('Режим', 'Авто — как в системе', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
           ${row('Акцент', 'Кнопки, ссылки, выделение', `<span class="swatches">${swatches()}</span>`)}
           ${row('Оттенок фона', '', range('class="hue" min="0" max="360" step="1" data-key="hue"'))}
           ${row('Насыщенность фона', '0 — чистый серый', range('min="0" max="0.06" step="0.002" data-key="tint"'))}
@@ -616,7 +616,9 @@ function createPanels(ax) {
       $('#defBtn').textContent = win ? 'Открыть параметры' : 'Сделать основным';
       $('#sysNote').textContent = win
         ? 'Windows не разрешает программам самим становиться браузером по умолчанию: Bastion откроет нужную страницу параметров, там достаточно выбрать Bastion.'
-        : 'Браузер по умолчанию меняется через xdg-settings.';
+        : sys.platform === 'macos'
+          ? 'macOS спросит, открывать ли ссылки в Bastion: подтвердите в её окошке.'
+          : 'Браузер по умолчанию меняется через xdg-settings.';
       syncUpdate(sys);
       $('#verNote').textContent = `Версия ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
@@ -624,6 +626,8 @@ function createPanels(ax) {
       if (pv) { pv.dataset.l = ax.A.layout; pv.dataset.bar = ax.A.barPos === 'bottom' ? 'bottom' : 'top'; }
       $('#cssCut').hidden = !ax.cssCut();
       $('#siteScheme').textContent = ax.A.mode === 'system' ? 'Как в системе' : document.documentElement.dataset.mode === 'light' ? 'Светлая' : 'Тёмная';
+      // Кнопки окна на Mac — родные: их вид и место не выбирают.
+      $('[data-key=winLook]').closest('.srow').hidden = sys.platform === 'macos';
       $('#forceDarkRow').hidden = sys.platform !== 'windows';
       $('#gpuRow').hidden = sys.platform !== 'linux';
       // Настройки островка — пока он включён: выключенного нет совсем.
@@ -2225,7 +2229,7 @@ function createPanels(ax) {
     btn.disabled = !!sys.installed;
     $('#onbDef').textContent = sys.default_browser
       ? 'Bastion уже браузер по умолчанию'
-      : win ? 'Windows откроет параметры — выберите там Bastion' : 'Одна кнопка — и ссылки откроются в Bastion';
+      : win ? 'Windows откроет параметры — выберите там Bastion' : sys.platform === 'macos' ? 'macOS спросит разрешения — подтвердите в её окошке' : 'Одна кнопка — и ссылки откроются в Bastion';
     $('#onbDefBtn').textContent = win ? 'Выбрать' : 'Сделать основным';
   }
   function syncOnbImport() {

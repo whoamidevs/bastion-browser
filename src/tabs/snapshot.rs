@@ -105,7 +105,7 @@ impl Part {
 
 /// Место webview в физических пикселях окна — там же снимок и ляжет.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub struct PxRect {
     pub x: i32,
     pub y: i32,
@@ -116,7 +116,7 @@ pub struct PxRect {
 #[derive(Debug)]
 pub enum Event {
     /// WebView2 закончил снимок: `ok` — картинка уже лежит в хранилище.
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     Captured { seq: u64, part: Part, ok: bool },
     /// Снимок не успел за [`CAPTURE_LIMIT`].
     CaptureTimeout(u64),
@@ -156,13 +156,15 @@ pub enum Step {
 }
 
 /// Webview, который можно снять: его место и ссылка на ядро WebView2.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub struct Target {
     part: Part,
     tab: Option<TabId>,
     rect: PxRect,
     #[cfg(windows)]
     core: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    #[cfg(target_os = "macos")]
+    view: objc2::rc::Retained<objc2_web_kit::WKWebView>,
 }
 
 /// Готовит снимок видимого webview. `None` — снимать нечего (или нечем).
@@ -187,7 +189,29 @@ pub fn target(webview: &WebView, part: Part, tab: Option<TabId>) -> Option<Targe
     })
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn target(webview: &WebView, part: Part, tab: Option<TabId>) -> Option<Target> {
+    // Интерфейс ждёт физические пиксели, а wry на Mac отдаёт место в точках.
+    let scale = crate::mac::view::scale(webview);
+    let bounds = webview.bounds().ok()?;
+    let pos = bounds.position.to_logical::<f64>(1.0);
+    let size = bounds.size.to_logical::<f64>(1.0);
+    let px = |v: f64| (v * scale).round() as i32;
+    let rect = PxRect {
+        x: px(pos.x),
+        y: px(pos.y),
+        w: px(size.width),
+        h: px(size.height),
+    };
+    (rect.w > 0 && rect.h > 0).then(|| Target {
+        part,
+        tab,
+        rect,
+        view: crate::mac::raw(webview),
+    })
+}
+
+#[cfg(target_os = "linux")]
 pub fn target(_webview: &WebView, _part: Part, _tab: Option<TabId>) -> Option<Target> {
     None
 }
@@ -478,7 +502,23 @@ pub fn capture_image(
     started.is_ok()
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn capture(target: &Target, format: Format, seq: u64, events: &EventLoopProxy<UserEvent>) -> bool {
+    use crate::mac::view::{Picture, snapshot_view};
+    let part = target.part;
+    let events = events.clone();
+    let picture = match format {
+        Format::Png => Picture::Png,
+        Format::Jpeg => Picture::Jpeg,
+    };
+    snapshot_view(&target.view, None, picture, move |image| {
+        let ok = image.is_some_and(|bytes| store_put(seq, part, format, bytes));
+        let _ = events.send_event(UserEvent::Snapshot(Event::Captured { seq, part, ok }));
+    });
+    true
+}
+
+#[cfg(target_os = "linux")]
 fn capture(
     _target: &Target,
     _format: Format,

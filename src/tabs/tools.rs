@@ -143,8 +143,20 @@ pub fn set_muted(webview: &WebView, muted: bool) {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn set_muted(_webview: &WebView, _muted: bool) {}
+#[cfg(target_os = "macos")]
+pub fn set_muted(webview: &WebView, muted: bool) {
+    use objc2::{msg_send, sel};
+    /// `_WKMediaAudioMuted` из WebKit.
+    const AUDIO: usize = 1;
+    let view = crate::mac::raw(webview);
+    // SAFETY: закрытый метод WebKit (им же пользуется Safari) зовём, только если он есть.
+    unsafe {
+        let known: bool = msg_send![&*view, respondsToSelector: sel!(_setPageMuted:)];
+        if known {
+            let () = msg_send![&*view, _setPageMuted: if muted { AUDIO } else { 0 }];
+        }
+    }
+}
 
 /// Сообщает, когда страница начинает и перестаёт играть звук (значок динамика на вкладке).
 /// Выключенный звук страница всё равно «играет»: значок остаётся, только перечёркнутый.
@@ -193,8 +205,13 @@ pub fn watch_audio(webview: &WebView, id: TabId, events: EventLoopProxy<UserEven
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn watch_audio(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
+#[cfg(target_os = "macos")]
+pub fn watch_audio(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    crate::mac::hooks(webview).on(crate::mac::hooks::On::Audio, move |view| {
+        let playing = crate::mac::private_bool(view, "_isPlayingAudio").unwrap_or(false);
+        let _ = events.send_event(UserEvent::TabAudio { id, playing });
+    });
+}
 
 /// «Страница грузится» — сразу, как начался переход (клик по ссылке, форма, «Назад»).
 /// wry сообщает о начале загрузки только по `ContentLoading`, то есть после первого
@@ -229,7 +246,25 @@ pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<Use
     }
 }
 
-#[cfg(not(windows))]
+/// WebKit: начало перехода приходит отдельно, а о неудачном wry не сообщает вовсе —
+/// крутилка осталась бы навсегда.
+#[cfg(target_os = "macos")]
+pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    use crate::mac::hooks::On;
+    let hooks = crate::mac::hooks(webview);
+    let started = events.clone();
+    hooks.on(On::Started, move |_| {
+        let _ = started.send_event(UserEvent::TabNavigating(id));
+    });
+    hooks.on(On::Dropped, move |view| {
+        // SAFETY: чтение свойства живого webview в главном потоке.
+        if !unsafe { view.isLoading() } {
+            let _ = events.send_event(UserEvent::TabStopped(id));
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
 pub fn watch_navigation(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
 
 #[cfg(test)]

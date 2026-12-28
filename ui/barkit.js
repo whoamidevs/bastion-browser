@@ -595,7 +595,7 @@ function createBarKit(ax) {
   }, true);
   addEventListener('keydown', (e) => {
     if (!isOpen()) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (drag) cancel(); else close(); } else if (e.ctrlKey && !e.shiftKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); e.stopImmediatePropagation(); back(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (drag) cancel(); else close(); } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyZ') { e.preventDefault(); e.stopImmediatePropagation(); back(); }
   }, true);
   addEventListener('resize', () => { if (isOpen()) place(); });
 

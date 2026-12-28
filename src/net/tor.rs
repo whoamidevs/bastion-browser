@@ -5,7 +5,7 @@
 //!   поэтому Bastion один раз перезапускается, как и при первом включении WARP.
 //! - Какие узлы в цепочке и цела ли она — [`super::tor_control`].
 //! - `tor` и `lyrebird` (мосты) — из Tor Expert Bundle от Tor Project. Их кладёт
-//!   установщик в папку `tor` рядом с exe (packaging/tor); на Linux берём системный `tor`.
+//!   установщик в папку `tor` рядом с exe (packaging/tor), на Mac — в Bastion.app; на Linux берём системный `tor`.
 //! - Порт SOCKS5 на 127.0.0.1 выбирает сам Tor, а мы читаем его из вывода. Пока Tor не
 //!   подключился, релей держит соединения и никуда их не ведёт ([`super::Route::Hold`]).
 //! - Настройки уходят в `tor` через stdin (`-f -`): мосты человека не попадают ни в
@@ -159,6 +159,16 @@ pub fn home() -> Option<PathBuf> {
     if beside.join(TOR).is_file() {
         return Some(beside);
     }
+    // В Bastion.app рядом с программой лежит только код, всё остальное — в Resources.
+    #[cfg(target_os = "macos")]
+    if let Some(inside) = beside
+        .ancestors()
+        .nth(2)
+        .map(|contents| contents.join("Resources/tor"))
+        && inside.join(TOR).is_file()
+    {
+        return Some(inside);
+    }
     #[cfg(target_os = "linux")]
     if Path::new("/usr/bin/tor").is_file() {
         return Some(PathBuf::from("/usr/bin"));
@@ -253,6 +263,14 @@ fn torrc(data: &str, geoip: Option<&str>, plugins: &[String], bridges: &[String]
          DormantCanceledByStartup 1\n\
          Log notice stdout\n"
     );
+    // Mac: система не закрывает дочерние программы вместе с Bastion, поэтому за ним
+    // следит сам `tor`. На Windows и Linux это делает `warp::tie_to_bastion`.
+    if cfg!(target_os = "macos") {
+        out.push_str(&format!(
+            "__OwningControllerProcess {}\n",
+            std::process::id()
+        ));
+    }
     if let Some(dir) = geoip {
         out.push_str(&format!("GeoIPFile {dir}geoip\nGeoIPv6File {dir}geoip6\n"));
     }

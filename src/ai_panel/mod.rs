@@ -168,15 +168,25 @@ impl AiPanel {
                         .with_browser_extensions_enabled(!crate::net::tor_on())
                         .with_profile_name(PROFILE)
                 };
+                #[cfg(target_os = "macos")]
+                let builder = {
+                    use wry::WebViewBuilderExtDarwin;
+                    let builder = builder
+                        .with_data_store_identifier(crate::mac::store_id(crate::mac::Store::Ai));
+                    match crate::tabs::identity::agent() {
+                        Some(agent) => builder.with_user_agent(agent),
+                        None => builder,
+                    }
+                };
                 let builder = downloads::attach(builder, events, false);
                 // Linux: расширение веб-процесса не даёт панели обращаться к локальной сети
                 // (как и вкладкам). Окружение своё — папку расширений ставим и ему.
                 let builder = crate::tabs::identity::with_extension(builder);
                 let webview = crate::tabs::webview::build_child(builder, window)
                     .context("не удалось создать панель ИИ")?;
-                // Linux: прокси ставится на окружение, а оно у панели своё.
+                // Linux и Mac: прокси ставится на окружение, а оно у панели своё.
                 // Ставится до первого запроса: адрес грузится ниже.
-                #[cfg(target_os = "linux")]
+                #[cfg(not(windows))]
                 crate::net::apply_to(&webview);
                 crate::tabs::local_net::install(&webview);
                 hotkeys::install(&webview, events.clone());

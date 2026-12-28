@@ -189,8 +189,27 @@ pub fn watch(webview: &WebView, source: Source) {
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn watch(_webview: &WebView, _source: Source) {}
+/// WebKit на Mac причину не называет. Упавшая страница остаётся белой — перезагружаем её
+/// сами, как Safari; падает снова и снова — оставляем в покое.
+#[cfg(target_os = "macos")]
+pub fn watch(webview: &WebView, source: Source) {
+    use std::{
+        cell::Cell,
+        time::{Duration, Instant},
+    };
+
+    let last = Cell::new(None::<Instant>);
+    crate::mac::hooks(webview).on(crate::mac::hooks::On::Crashed, move |view| {
+        super::process_failed(source.name(), "WebKit: упал процесс страницы", true);
+        let again = last
+            .replace(Some(Instant::now()))
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(30));
+        if !again {
+            // SAFETY: webview живой, вызов в главном потоке.
+            unsafe { view.reload() };
+        }
+    });
+}
 
 #[cfg(all(test, windows))]
 mod tests {

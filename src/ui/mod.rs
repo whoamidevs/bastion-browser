@@ -129,6 +129,8 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     }
     #[cfg(debug_assertions)]
     if let Some((mime, bytes)) = from_disk(path) {
+        #[cfg(target_os = "macos")]
+        let bytes = mac_keys(mime, &bytes).unwrap_or(bytes);
         return respond(StatusCode::OK, mime, Cow::Owned(bytes));
     }
     let Some(asset) = ASSETS.iter().find(|a| a.path == path) else {
@@ -138,7 +140,78 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             Cow::Borrowed(b"not found"),
         );
     };
-    respond(StatusCode::OK, asset.mime, Cow::Borrowed(asset.bytes))
+    #[cfg(target_os = "macos")]
+    let bytes = mac_asset(asset);
+    #[cfg(not(target_os = "macos"))]
+    let bytes = asset.bytes;
+    respond(StatusCode::OK, asset.mime, Cow::Borrowed(bytes))
+}
+
+/// Подсказки с сочетаниями клавиш пишутся в интерфейсе один раз, как на Windows, а на Mac
+/// у них другие клавиши и знаки (сами сочетания — `mac::keys`). Порядок важен: сначала
+/// те, что на Mac отличаются не только знаком.
+#[cfg(any(target_os = "macos", test))]
+const MAC_KEYS: &[(&str, &str)] = &[
+    ("Ctrl+Tab", "⌃⇥"),
+    ("Ctrl+`", "⌃`"),
+    ("Ctrl+Alt+", "⌥⌘"),
+    ("Ctrl+Shift+", "⇧⌘"),
+    ("Ctrl+M", "⇧⌘M"),
+    ("Ctrl+H", "⌘Y"),
+    ("Ctrl+Enter", "⌘↩"),
+    ("Ctrl+R", "⌘R"),
+    ("Ctrl+", "⌘"),
+    ("(Alt+←)", "(⌘[)"),
+    ("(Alt+→)", "(⌘])"),
+    ("(F5)", "(⌘R)"),
+    ("<kbd>Ctrl</kbd>", "<kbd>⌘</kbd>"),
+    ("['Ctrl Tab'", "['⌃ ⇥'"),
+    ("['Ctrl Alt ← →'", "['⌥ ⌘ ← →'"),
+    ("['Ctrl Shift ", "['⇧ ⌘ "),
+    ("['Ctrl M'", "['⇧ ⌘ M'"),
+    ("['Ctrl H'", "['⌘ Y'"),
+    ("['Ctrl Enter'", "['⌘ ↩'"),
+    ("['Ctrl ", "['⌘ "),
+    ("['Alt Enter'", "['⌥ ↩'"),
+    ("['Alt ← →'", "['⌘ [ ]'"),
+    ("['F5'", "['⌘ R'"),
+    ("['F12'", "['⌥ ⌘ I'"),
+    ("['F11'", "['⌃ ⌘ F'"),
+    ("['Shift Esc'", "['⇧ Esc'"),
+    // И та же память, но в другой программе системы.
+    ("в диспетчере задач Windows", "в «Мониторинге системы»"),
+];
+
+/// Файл интерфейса с клавишами Mac: переписывается один раз, а не для каждого окна.
+#[cfg(target_os = "macos")]
+fn mac_asset(asset: &'static Asset) -> &'static [u8] {
+    use std::{collections::HashMap, sync::OnceLock};
+    static READY: OnceLock<HashMap<&'static str, Vec<u8>>> = OnceLock::new();
+    READY
+        .get_or_init(|| {
+            ASSETS
+                .iter()
+                .filter_map(|a| Some((a.path, mac_keys(a.mime, a.bytes)?)))
+                .collect()
+        })
+        .get(asset.path)
+        .map_or(asset.bytes, Vec::as_slice)
+}
+
+#[cfg(target_os = "macos")]
+fn mac_keys(mime: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+    if mime != JS && !mime.starts_with("text/html") {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    Some(for_mac(text.to_owned()).into_bytes())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn for_mac(text: String) -> String {
+    MAC_KEYS
+        .iter()
+        .fold(text, |text, (keys, mac)| text.replace(keys, mac))
 }
 
 /// В debug-сборке файлы читаются с диска по одному: правки интерфейса видны без
@@ -180,6 +253,19 @@ fn respond(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_key_hints() {
+        assert_eq!(for_mac("Закрыть (Ctrl+W)".into()), "Закрыть (⌘W)");
+        assert_eq!(for_mac("k: 'Ctrl+Shift+T'".into()), "k: '⇧⌘T'");
+        assert_eq!(for_mac("История (Ctrl+H)".into()), "История (⌘Y)");
+        assert_eq!(for_mac("['Ctrl Shift R', 'x']".into()), "['⇧ ⌘ R', 'x']");
+        // В коде и текстах интерфейса не остаётся сочетаний с Ctrl.
+        for asset in ASSETS.iter().filter(|a| a.path.ends_with(".js")) {
+            let text = for_mac(String::from_utf8_lossy(asset.bytes).into_owned());
+            assert!(!text.contains("Ctrl+"), "{}", asset.path);
+        }
+    }
 
     #[test]
     fn origin_check() {

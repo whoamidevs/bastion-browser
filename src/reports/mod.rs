@@ -578,9 +578,15 @@ fn exe_base() -> Option<usize> {
     usize::from_str_radix(line.split('-').next()?, 16).ok()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 fn exe_base() -> Option<usize> {
-    None
+    unsafe extern "C" {
+        fn _dyld_get_image_header(index: u32) -> *const std::ffi::c_void;
+    }
+    // Образ 0 — сама программа.
+    // SAFETY: чтение таблицы загрузчика, без указателей на наши данные.
+    let header = unsafe { _dyld_get_image_header(0) };
+    (!header.is_null()).then(|| header.addr())
 }
 
 fn write_marker(root: &Path, panic: bool) {
@@ -920,6 +926,8 @@ fn os_name() -> &'static str {
 fn system() -> String {
     let engine = if cfg!(windows) {
         "WebView2"
+    } else if cfg!(target_os = "macos") {
+        "WebKit"
     } else {
         "WebKitGTK"
     };
@@ -978,9 +986,16 @@ fn os_detail() -> String {
     parts.join(", ")
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 fn os_detail() -> String {
-    std::env::consts::OS.into()
+    let version = objc2_foundation::NSProcessInfo::processInfo().operatingSystemVersion();
+    format!(
+        "macOS {}.{}.{}, {}",
+        version.majorVersion,
+        version.minorVersion,
+        version.patchVersion,
+        std::env::consts::ARCH
+    )
 }
 
 #[cfg(test)]

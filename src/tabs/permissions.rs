@@ -382,11 +382,50 @@ pub fn resolve(id: u64, allow: bool) {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(_webview: &WebView, _tab: TabId, _events: EventLoopProxy<UserEvent>) {}
+// ---------- WebKit на Mac ----------
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn resolve(_id: u64, _allow: bool) {}
+#[cfg(target_os = "macos")]
+type Answer = Box<dyn FnOnce(bool)>;
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static PENDING: RefCell<HashMap<u64, Answer>> = RefCell::default();
+}
+
+/// WebKit спрашивает только о камере и микрофоне: уведомлений и места у страниц
+/// в чужом браузере на Mac нет.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+    crate::mac::hooks(webview).on_media(move |media| {
+        let mut kinds = Vec::new();
+        if media.microphone {
+            kinds.push(Perm::Microphone);
+        }
+        if media.camera {
+            kinds.push(Perm::Camera);
+        }
+        let id = next_id();
+        PENDING.with_borrow_mut(|p| p.insert(id, media.answer));
+        send(
+            &events,
+            Request {
+                id,
+                tab,
+                site: media.origin,
+                kinds,
+                device_info: false,
+            },
+        );
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn resolve(id: u64, allow: bool) {
+    // Ответ — уже без занятого списка: WebKit может тут же спросить снова.
+    if let Some(answer) = PENDING.with_borrow_mut(|p| p.remove(&id)) {
+        answer(allow);
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::expect_used)]

@@ -14,6 +14,8 @@ pub mod handoff;
 pub mod leftover;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac;
 pub mod memory;
 #[cfg(windows)]
 pub mod mixer;
@@ -94,8 +96,17 @@ pub fn is_installed() -> bool {
     same_file(&current, &target)
 }
 
+/// На Mac «установлен» — значит лежит в «Программах», а не запущен из образа .dmg.
+#[cfg(target_os = "macos")]
+pub fn is_installed() -> bool {
+    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Applications"));
+    std::env::current_exe().is_ok_and(|exe| {
+        exe.starts_with("/Applications") || home.is_some_and(|home| exe.starts_with(home))
+    })
+}
+
 /// На Linux «установлен» — значит лежит там, куда его кладёт пакет.
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn is_installed() -> bool {
     std::env::current_exe().is_ok_and(|p| p.starts_with("/usr") || p.starts_with("/opt"))
 }
@@ -131,12 +142,5 @@ pub fn uninstall() -> anyhow::Result<()> {
     anyhow::bail!("на этой системе Bastion удаляется через пакетный менеджер")
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn is_default_browser() -> bool {
-    false
-}
-
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn make_default() -> anyhow::Result<bool> {
-    anyhow::bail!("выберите Bastion браузером по умолчанию в настройках системы")
-}
+#[cfg(target_os = "macos")]
+pub use self::mac::{is_default_browser, make_default};
