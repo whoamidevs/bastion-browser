@@ -12,7 +12,13 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use super::{Browser, MAX_HISTORY, Profile, TempDb, is_web, subfolder, visits};
-use crate::storage::{Paths, bookmarks::Bookmark, history::Entry};
+use crate::{
+    storage::{Paths, bookmarks::Bookmark, history::Entry},
+    tabs::cookies::{self, Cookie, FirefoxRow},
+};
+
+/// Firefox сам хранит около 3000 cookie.
+const MAX_COOKIES: i64 = 10_000;
 
 type Section = (String, HashMap<String, String>);
 
@@ -121,6 +127,32 @@ pub(super) fn read(
     let bookmarks = read_bookmarks(&conn).unwrap_or_default();
     let history = read_history(&conn)?;
     Ok((bookmarks, history))
+}
+
+/// Входы на сайты: cookie обычных вкладок. Cookie контейнеров и сторонних фреймов
+/// (`originAttributes` не пустой) пропускаем: в общем профиле они перепутали бы аккаунты.
+pub(super) fn read_cookies(dir: &Path, paths: &Paths, browser: Browser) -> Result<Vec<Cookie>> {
+    let Some(db) = TempDb::copy(&dir.join("cookies.sqlite"), paths, browser)? else {
+        return Ok(Vec::new());
+    };
+    let conn = db.open()?;
+    let mut stmt = conn.prepare(
+        "SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite \
+         FROM moz_cookies WHERE originAttributes = '' ORDER BY lastAccessed DESC LIMIT ?1",
+    )?;
+    let rows = stmt.query_map([MAX_COOKIES], |row| {
+        Ok(FirefoxRow {
+            name: row.get(0)?,
+            value: row.get(1)?,
+            host: row.get(2)?,
+            path: row.get(3)?,
+            expiry: row.get(4)?,
+            secure: row.get(5)?,
+            http_only: row.get(6)?,
+            same_site: row.get(7)?,
+        })
+    })?;
+    Ok(rows.flatten().filter_map(cookies::from_firefox).collect())
 }
 
 fn read_history(conn: &Connection) -> Result<Vec<Entry>> {
@@ -352,5 +384,47 @@ mod tests {
         // Временная копия убрана за собой.
         assert!(!dir.join("import-firefox.tmp").exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_only_live_ordinary_cookies() {
+        let dir = temp("cookies");
+        let conn = Connection::open(dir.join("cookies.sqlite")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT, name TEXT, \
+             value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, \
+             isSecure INTEGER, isHttpOnly INTEGER, sameSite INTEGER);
+             INSERT INTO moz_cookies VALUES
+             (1, '', 'sid', 'a', '.example.com', '/', 4000000000, 9, 1, 1, 0),
+             (2, '', 'ms', 'b', 'www.example.com', '/', 4000000000000, 8, 0, 0, 256),
+             (3, '', 'old', 'c', '.example.com', '/', 1000, 7, 1, 0, 1),
+             (4, '', 'oldms', 'c', '.example.com', '/', 1000000000000, 7, 1, 0, 1),
+             (5, '^userContextId=2', 'sid', 'other', '.example.com', '/', 4000000000, 6, 1, 1, 0),
+             (6, '', 'lang', 'ru', '.example.org', '/', 4000000000, 5, 0, 0, 2);",
+        )
+        .unwrap();
+        drop(conn);
+        let paths = Paths { root: dir.clone() };
+        let found = read_cookies(&dir, &paths, Browser::Firefox).unwrap();
+        let text = cookies::to_text(&found);
+        let list: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let left = dir.join("import-firefox.tmp").exists();
+        let _ = fs::remove_dir_all(&dir);
+        assert!(!left, "копия базы с cookie не должна остаться на диске");
+        let names: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| &c["name"])
+            .collect();
+        assert_eq!(names, ["sid", "ms", "lang"]);
+        assert_eq!(cookies::sites(&found), 2);
+        assert_eq!(list[0]["value"], "a");
+        assert_eq!(list[0]["httpOnly"], true);
+        assert_eq!(list[0]["sameSite"], "no_restriction");
+        assert_eq!(list[1]["hostOnly"], true);
+        assert_eq!(list[1]["expirationDate"], 4_000_000_000.0);
+        assert_eq!(list[1]["sameSite"], "unspecified");
+        assert_eq!(list[2]["sameSite"], "strict");
     }
 }

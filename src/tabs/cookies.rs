@@ -255,6 +255,57 @@ fn checked(cookie: Cookie) -> Option<Cookie> {
     ok.then_some(cookie)
 }
 
+/// Строка таблицы `moz_cookies` из Firefox.
+pub struct FirefoxRow {
+    pub name: String,
+    pub value: String,
+    /// С точкой в начале — и для поддоменов.
+    pub host: String,
+    pub path: String,
+    /// Секунды Unix, в новых версиях Firefox — миллисекунды.
+    pub expiry: i64,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: i64,
+}
+
+/// Cookie из Firefox. `None` — просрочена или движок её всё равно не примет.
+pub fn from_firefox(row: FirefoxRow) -> Option<Cookie> {
+    /// Столько секунд наступит в 5138 году: число больше — это миллисекунды.
+    const MAX_SECS: i64 = 100_000_000_000;
+    let expires = if row.expiry > MAX_SECS {
+        row.expiry / 1000
+    } else {
+        row.expiry
+    } as f64;
+    let cookie = checked(Cookie {
+        name: row.name,
+        value: row.value,
+        domain: row.host,
+        path: row.path,
+        secure: row.secure,
+        http_only: row.http_only,
+        same_site: match row.same_site {
+            0 => unrestricted(row.secure),
+            1 => Some(SameSite::Lax),
+            2 => Some(SameSite::Strict),
+            // 256 — сайт ничего не указал.
+            _ => None,
+        },
+        expires: Some(expires),
+    })?;
+    (expires > now()).then_some(cookie)
+}
+
+/// Сколько разных сайтов у этих cookie.
+pub fn sites(cookies: &[Cookie]) -> usize {
+    cookies
+        .iter()
+        .map(|c| crate::adblock::domain::site(c.domain.trim_start_matches('.')))
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
 /// Сколько из `wanted` на самом деле лежит в профиле: движок молча отбрасывает cookie,
 /// которые не по правилам.
 pub fn stored(wanted: &[Cookie], now: &[Cookie]) -> usize {

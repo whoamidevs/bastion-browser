@@ -3,7 +3,9 @@
 //! Chrome, Edge, Яндекс, Opera, Brave, Vivaldi и Chromium хранят данные одинаково
 //! (это всё Chromium) — их читает [`chromium`]. Firefox и Zen — в [`firefox`].
 //!
-//! Куки не переносятся. Пароли переносит менеджер паролей
+//! Входы на сайты (cookie) — только из Firefox и Zen и только по отдельной просьбе
+//! человека ([`cookies`]): Firefox хранит их без шифрования. Браузеры на Chromium шифруют
+//! свои, и эту защиту мы не обходим. Пароли переносит менеджер паролей
 //! (`storage::passwords::browsers`) — только те, что браузер позволяет прочитать
 //! программе того же пользователя; ключ, привязанный к самому браузеру (в Chrome
 //! и Edge — app-bound encryption), мы не обходим.
@@ -294,6 +296,16 @@ pub fn import(browser: Browser, paths: &Paths) -> Result<Imported> {
     })
 }
 
+/// Входы на сайты из Firefox или Zen. Из Chromium их не берём.
+pub fn cookies(browser: Browser, paths: &Paths) -> Result<Vec<crate::tabs::cookies::Cookie>> {
+    if !browser.is_firefox() {
+        return Err(anyhow!("из {} входы не переносятся", browser.from()));
+    }
+    let profile = find_profile(browser, false)
+        .ok_or_else(|| anyhow!("не найден профиль {}", browser.from()))?;
+    firefox::read_cookies(&profile.dir, paths, browser)
+}
+
 /// Копия базы браузера во временной папке профиля Bastion: пока браузер запущен,
 /// оригинал занят, а свежие записи лежат рядом в `-wal` или `-journal`.
 /// Папка удаляется вместе со значением.
@@ -318,7 +330,7 @@ impl TempDb {
         };
         fs::copy(src, &temp.file).with_context(|| {
             format!(
-                "не удалось прочитать историю {} — закройте браузер и повторите",
+                "не удалось прочитать данные {} — закройте браузер и повторите",
                 browser.from()
             )
         })?;

@@ -37,6 +37,7 @@ _English version below._
 ## Что уходит только по вашему действию
 
 - **Cookie сайта в буфере обмена** — только когда вы нажали «Скопировать» в «Настройки → Данные → Cookie сайта» и подтвердили. В сеть Bastion их не отправляет, в журнал и файлы не пишет. Буфер очищается через 2 минуты и при выходе. С этими cookie любой войдёт в ваш аккаунт без пароля, поэтому никому их не передавайте.
+- **Входы из Firefox и Zen** — только когда вы нажали «Перенести» в «Настройки → Данные → Cookie» и подтвердили. Bastion читает cookie из профиля Firefox на этом компьютере и кладёт в свой. В сеть они не отправляются, временная копия базы удаляется сразу.
 - **Перевод страниц** — текст страницы уходит в Google Переводчик (`translate.googleapis.com`), когда вы нажали «Перевести» (кнопку 文A или «Перевести страницу» в меню правого щелчка по странице) или включили автоперевод для языка. Язык страницы Bastion определяет сам, ничего не отправляя. [Политика Google](https://policies.google.com/privacy).
 - **Поиск из адресной строки** — в выбранную поисковую систему (по умолчанию DuckDuckGo). Пока включён «Двойной поиск», запрос уходит ещё и в Google AI Mode в панели ИИ.
 - **Сайты, которые вы открываете**, — как в любом браузере.
@@ -100,6 +101,8 @@ Pages, history, bookmarks, passwords and cookies stay on your computer. The pass
 **Discord status** is on by default, after the welcome screen. While the Discord app runs on the same computer, Bastion hands it a status line, and Discord shows it to everyone who can see your profile; Bastion itself makes no network request. By default the line only says that Bastion is open and for how long; the active tab's site, the page title with the site, or your own text appear only if you choose them. Switch: Settings → Система → Discord, or the welcome screen. Incognito tabs, sites and pages opened while Tor is on, full page addresses, queries on the result pages of known search engines and your custom one, local files, IP addresses and home or office network sites never get there.
 
 **Site cookies on the clipboard:** only when you press Copy in Settings → Данные → Cookie сайта and confirm. Bastion does not send them anywhere or write them to logs or files, and clears the clipboard after 2 minutes and on exit. Anyone holding these cookies can enter your account without a password, so never share them.
+
+**Sign-ins from Firefox and Zen:** only when you press Перенести in Settings → Данные → Cookie and confirm. Bastion reads the cookies from the Firefox profile on this computer into its own profile, sends them nowhere, and deletes the temporary copy of the database right away.
 
 **Chrome extensions:** you can open the Chrome Web Store from Settings. Clicking Install in Bastion downloads a signed package from Google before showing the installation dialog. Google receives your IP address, the extension ID, and the engine version. Bastion keeps installed files in its profile. Extensions run in the tab profile and can access pages, extension storage, and the network within their permissions. You can disable or remove an extension in Settings → Extensions.
 
