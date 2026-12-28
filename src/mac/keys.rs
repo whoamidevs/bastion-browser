@@ -60,8 +60,16 @@ pub fn install(events: EventLoopProxy<UserEvent>) {
 
 /// Окно браузера, а не диалог, лист с вопросом или видео на весь экран: у них клавиши свои.
 pub fn is_ours(window: &NSWindow) -> bool {
-    AsRef::<AnyObject>::as_ref(window).class().name().to_bytes() == b"TaoWindow"
-        && window.attachedSheet().is_none()
+    // Не по имени самого класса: наблюдателям (KVO) система подставляет окну свой,
+    // `NSKVONotifying_TaoWindow`.
+    let mut class = Some(AsRef::<AnyObject>::as_ref(window).class());
+    while let Some(c) = class {
+        if c.name().to_bytes() == b"TaoWindow" {
+            return window.attachedSheet().is_none();
+        }
+        class = c.superclass();
+    }
+    false
 }
 
 fn hotkey(event: &NSEvent) -> Option<Hotkey> {

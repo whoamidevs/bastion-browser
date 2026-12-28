@@ -263,6 +263,14 @@ fn torrc(data: &str, geoip: Option<&str>, plugins: &[String], bridges: &[String]
          DormantCanceledByStartup 1\n\
          Log notice stdout\n"
     );
+    // Mac: система не закрывает дочерние программы вместе с Bastion, поэтому за ним
+    // следит сам `tor`. На Windows и Linux это делает `warp::tie_to_bastion`.
+    if cfg!(target_os = "macos") {
+        out.push_str(&format!(
+            "__OwningControllerProcess {}\n",
+            std::process::id()
+        ));
+    }
     if let Some(dir) = geoip {
         out.push_str(&format!("GeoIPFile {dir}geoip\nGeoIPv6File {dir}geoip6\n"));
     }

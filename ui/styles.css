@@ -1749,7 +1749,7 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
    На весь экран (зелёная кнопка) кнопок нет, и место не нужно. */
 .app.mac{--mac-w:80px}
 .app.mac.mac-full{--mac-w:8px}
-.app.mac .wc button,.app.mac .edge{display:none}
+.app.mac .wc button,.app.mac .edge,.app.mac [data-win]{display:none}
 .app.mac:not([data-layout=side]):not([data-bar=bottom]) #row1{padding-left:var(--mac-w)}
 .app.mac:not(.mac-full):not(.side-free)[data-layout=side] .side-top{padding-left:calc(var(--mac-w) - var(--gap))}
 .app.mac:not(.mac-full)[data-bar=bottom]:not([data-layout=side]) .main,

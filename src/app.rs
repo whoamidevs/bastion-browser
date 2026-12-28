@@ -356,6 +356,8 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(ui_look.theme);
+        #[cfg(target_os = "macos")]
+        crate::mac::window::set_theme(matches!(ui_look.theme, wry::Theme::Dark));
         // Расширения из магазинов, поставленные прежней версией Bastion, — с нынешними
         // прослойками: движок прочтёт их фон, когда загрузит профиль вкладок. Движок
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.

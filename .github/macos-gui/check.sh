@@ -12,13 +12,14 @@ http=$!
 export BASTION_PROFILE="$RUNNER_TEMP/profile" BASTION_NO_STATS=1
 mkdir -p "$BASTION_PROFILE"
 echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false}' > "$BASTION_PROFILE/settings.json"
+sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>&1 | head -2
 S=http://localhost:8123
 
 start() { "$app/Contents/MacOS/bastion" "$@" >> "$out/bastion.log" 2>&1 & pid=$!; }
 d() { "$RUNNER_TEMP/drive" $pid "$@"; }
 n=0
-shot() { n=$((n+1)); screencapture -x "$out/$(printf %02d $n)-$1.png"; echo "--- $1" >> "$out/http.log"; { echo "--- $1"; d win; } >> "$out/windows.txt"
-  kill -0 $pid 2>/dev/null || echo "!!! Bastion упал к шагу $1" | tee -a "$out/fail.txt"
+shot() { n=$((n+1)); screencapture -x "$out/$(printf %02d $n)-$1.png"; echo "--- $1 $(date +%X)" >> "$out/http.log"; { echo "--- $1"; d win; } >> "$out/windows.txt"
+  kill -0 $pid 2>/dev/null || { wait $pid; echo "!!! Bastion закрылся к шагу $1 (код $?)"; } | tee -a "$out/fail.txt"
   kill -0 $pid 2>/dev/null || { start; sleep 6; }; }
 go() { d key 37 cmd; sleep 0.5; d type "$1"; sleep 0.3; d key 36; sleep "${2:-2.5}"; }  # Cmd+L, адрес, Enter
 mid() { d click 700 450 "$@"; sleep "${W:-2}"; }
@@ -35,8 +36,9 @@ go "localhost:8123/ads" 6; shot ads
 go "localhost:8123/full"; W=4 mid; shot element-fullscreen; d key 53; sleep 3; shot element-fullscreen-off
 go "localhost:8123/form"; d type user1; d key 48; d type secret1; d key 36; sleep 3; shot password
 go "localhost:8123/sound"; W=3 mid; shot sound
-d click 700 450 right; sleep 1.5; shot page-menu; d key 53; sleep 1
-d key 3 cmd; sleep 1; d type Звук; sleep 1; shot find; d key 53; sleep 0.5
+go "localhost:8123/"; d click 500 300 right; sleep 2; shot page-menu; d key 53; sleep 1; d click 500 300
+go "localhost:8123/blank"; d click 960 495 right; sleep 2; shot link-menu; d key 53; sleep 1
+d key 3 cmd; sleep 1; d type Ссылка; sleep 1; shot find; d key 53; sleep 0.5
 d key 43 cmd; sleep 2.5; shot settings; d key 53; sleep 1
 d key 0 cmd,shift; sleep 1.5; shot quick-search; d key 53; sleep 0.7
 d key 53 shift; sleep 3; shot task-manager; d key 53; sleep 0.7
@@ -68,6 +70,6 @@ BASTION_PROFILE="$RUNNER_TEMP/profile"
 kill $http
 cp "$BASTION_PROFILE"/*.log "$BASTION_PROFILE"/settings.json "$out/" 2>/dev/null
 mkdir -p "$out/crashes"; cp ~/Library/Logs/DiagnosticReports/*astion* "$out/crashes/" 2>/dev/null
-python3 "$here/crash.py" "$out"/crashes/*.ips
+ls "$out"/crashes/*.ips > /dev/null 2>&1 && python3 "$here/crash.py" "$out"/crashes/*.ips
 cat "$out/http.log"; echo ===; tail -60 "$out/bastion.log"; echo ===; cat "$out/fail.txt" 2>/dev/null
 true

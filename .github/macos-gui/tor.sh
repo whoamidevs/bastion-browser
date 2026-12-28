@@ -29,7 +29,8 @@ sudo pkill tcpdump; sleep 1
 ! grep -qiE 'utechka|torproject' "$out/dns.txt"; need $? "у DNS не спрашивали имена сайтов ($(grep -ciE 'utechka|torproject' "$out/dns.txt"))"
 grep -iE 'utechka|torproject' "$out/dns.txt" | head -5
 cat "$out/direct.txt"
-kill $pid; sleep 3; ! pgrep -f Resources/tor/tor; need $? 'tor закрылся вместе с браузером'
+kill $pid; sleep 22;  # tor смотрит, жив ли Bastion, раз в 15 секунд
+ ! pgrep -f Resources/tor/tor; need $? 'tor закрылся вместе с браузером'
 cp "$BASTION_PROFILE"/history.json "$BASTION_PROFILE"/*.log "$out/" 2>/dev/null
 tail -30 "$out/tor.log"
 exit $bad

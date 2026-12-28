@@ -1,6 +1,7 @@
 """Страницы для проверки на Mac. Каждый запрос — строка в журнале, итоги страниц — /log?…"""
 import http.server
 import sys
+import time
 import urllib.parse
 
 HEAD = ("<!doctype html><meta charset=utf-8><style>body{margin:0;font:28px -apple-system;background:%s;color:#fff;height:100vh;"
@@ -34,11 +35,11 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
         if path == "/log":
-            print("LOG", urllib.parse.unquote(self.path[5:]), flush=True)
+            print(time.strftime("%X"), "LOG", urllib.parse.unquote(self.path[5:]), flush=True)
             self.send_response(204)
             self.end_headers()
             return
-        print("GET", self.path, "| via", self.headers.get("X-Via", "-"), "| cookie", self.headers.get("Cookie", "-"), flush=True)
+        print(time.strftime("%X"), "GET", self.path, "| via", self.headers.get("X-Via", "-"), "| cookie", self.headers.get("Cookie", "-"), flush=True)
         if path == "/file.bin":
             body = b"x" * 300_000
             self.send_response(200)
