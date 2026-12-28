@@ -60,10 +60,10 @@ pub fn install(webview: &WebView, tab: TabId) {
 /// Ставит или снимает правила у вкладки по сайту, который она открывает.
 fn apply(view: &WKWebView) {
     let want = super::active() && !super::site_allowed(&mac::url(view));
-    LIST.with_borrow(|list| match list {
-        Some(list) if want => rules::add(view, list),
-        Some(list) => rules::remove(view, list),
-        None => {}
+    LIST.with_borrow(|list| {
+        if let Some(list) = list {
+            rules::set(view, list, want);
+        }
     });
 }
 

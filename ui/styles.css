@@ -1754,3 +1754,9 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .app.mac:not(.mac-full):not(.side-free)[data-layout=side] .side-top{padding-left:calc(var(--mac-w) - var(--gap))}
 .app.mac:not(.mac-full)[data-bar=bottom]:not([data-layout=side]) .main,
 .app.mac:not(.mac-full).side-free[data-layout=side] .main{padding-top:30px}
+/* Курсор macOS гаснет и загорается плавно: пока он стоит в поле, WebKit перерисовывает окно
+   каждый кадр. На новой вкладке поле в фокусе всегда — там курсор мигает двумя шагами. */
+@supports (caret-animation:manual){
+  .mac #ntInput{caret-animation:manual;animation:caretStep 1.1s steps(1) infinite}
+}
+@keyframes caretStep{0%{caret-color:auto}55%{caret-color:transparent}}
