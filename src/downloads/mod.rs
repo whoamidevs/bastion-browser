@@ -501,7 +501,7 @@ fn short_url(url: &str) -> String {
 /// Заголовок PE дальше `head` здесь не виден — его дочитывает [`program_inside`].
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn looks_like_program(head: &[u8]) -> bool {
-    if head.starts_with(b"\x7fELF") {
+    if head.starts_with(b"\x7fELF") || MACH_O.iter().any(|magic| head.starts_with(magic)) {
         return true;
     }
     if let Some(rest) = head.strip_prefix(b"#!") {
@@ -515,6 +515,14 @@ pub fn looks_like_program(head: &[u8]) -> bool {
         .and_then(|offset| head.get(offset..offset.checked_add(4)?))
         .is_some_and(|sig| sig == PE_SIGNATURE)
 }
+
+/// Программы Mac: для одного процессора и универсальные (у тех начало как у классов Java).
+#[cfg_attr(not(windows), allow(dead_code))]
+const MACH_O: [&[u8]; 3] = [
+    b"\xcf\xfa\xed\xfe",
+    b"\xce\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+];
 
 #[cfg_attr(not(windows), allow(dead_code))]
 const PE_SIGNATURE: &[u8; 4] = b"PE\0\0";
@@ -1089,6 +1097,7 @@ mod tests {
         let me = std::env::current_exe().unwrap_or_default();
         assert!(program_inside(&me));
         assert!(looks_like_program(b"\x7fELF\x02\x01\x01"));
+        assert!(looks_like_program(b"\xcf\xfa\xed\xfe\x0c\0\0\x01"));
         assert!(looks_like_program(b"#!/bin/sh\necho hi"));
         assert!(looks_like_program(b"#! /usr/bin/env python3\n"));
 
@@ -1220,16 +1229,16 @@ mod tests {
         let name = long.file_name().map(|n| n.len()).unwrap_or(0);
         assert!(name <= MAX_NAME && long.extension().is_some_and(|e| e == "pdf"));
         // Опасный тип — под временным именем, которое ничего не запускает.
-        let held = place(&dir, Path::new("pwn.desktop"));
-        assert_eq!(held, dir.join("pwn.desktop.unconfirmed"));
-        assert_eq!(confirmed(&held), Some(dir.join("pwn.desktop")));
+        let held = place(&dir, Path::new("pwn.zsh"));
+        assert_eq!(held, dir.join("pwn.zsh.unconfirmed"));
+        assert_eq!(confirmed(&held), Some(dir.join("pwn.zsh")));
         assert_eq!(confirmed(&dir.join("report.pdf")), None);
         assert!(place(&dir, Path::new("SETUP.SH")).ends_with("SETUP.SH.unconfirmed"));
         // Занятое имя (и занятое временное) — с номером.
         let _ = std::fs::write(&held, b"x");
         assert_eq!(
-            place(&dir, Path::new("pwn.desktop")),
-            dir.join("pwn (1).desktop.unconfirmed")
+            place(&dir, Path::new("pwn.zsh")),
+            dir.join("pwn (1).zsh.unconfirmed")
         );
         let _ = std::fs::write(dir.join("report.pdf"), b"x");
         assert_eq!(
