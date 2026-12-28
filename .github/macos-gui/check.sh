@@ -79,4 +79,4 @@ cp "$BASTION_PROFILE"/*.log "$BASTION_PROFILE"/settings.json "$out/" 2>/dev/null
 mkdir -p "$out/crashes"; cp ~/Library/Logs/DiagnosticReports/*astion* "$out/crashes/" 2>/dev/null
 ls "$out"/crashes/*.ips > /dev/null 2>&1 && python3 "$here/crash.py" "$out"/crashes/*.ips
 cat "$out/http.log"; echo ===; tail -n 40 "$out"/bastion-*; echo ===; cat "$out/fail.txt" 2>/dev/null
-true
+[ ! -s "$out/fail.txt" ]
