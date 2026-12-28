@@ -255,6 +255,14 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
     use crate::mac::view;
 
     view::on_menu(webview, move |menu, mtm| {
+        eprintln!(
+            "меню страницы: вкладка {tab}, пункт {:?}, меню {:?}",
+            item(tab),
+            menu.itemArray()
+                .iter()
+                .map(|e| e.identifier().map(|i| i.to_string()))
+                .collect::<Vec<_>>()
+        );
         let Some(item) = item(tab) else {
             return;
         };
