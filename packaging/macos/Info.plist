@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>Bastion</string>
+	<key>CFBundleDisplayName</key><string>Bastion</string>
+	<key>CFBundleIdentifier</key><string>io.github.whoamidevs.bastion</string>
+	<key>CFBundleExecutable</key><string>bastion</string>
+	<key>CFBundleIconFile</key><string>Bastion</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+	<key>CFBundleVersion</key><string>@VERSION@</string>
+	<key>CFBundleDevelopmentRegion</key><string>ru</string>
+	<!-- По этому списку WebKit и системные окошки выбирают язык. -->
+	<key>CFBundleLocalizations</key><array><string>ru</string><string>en</string></array>
+	<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<!-- Браузер открывает и сайты без https: домашний роутер, http://localhost. -->
+	<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+	<key>NSCameraUsageDescription</key><string>Камера нужна сайтам, которым вы её разрешите: например, для видеозвонка.</string>
+	<key>NSMicrophoneUsageDescription</key><string>Микрофон нужен сайтам, которым вы его разрешите: например, для звонка.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Доступ к локальной сети нужен, чтобы открывать страницы домашних устройств: роутера, принтера.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>Веб-страница</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>CFBundleURLSchemes</key><array><string>http</string><string>https</string></array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>HTML</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Alternate</string>
+			<key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -157,9 +157,11 @@ pub fn current(webview: &WebView) -> Option<f64> {
     zoom.is_finite().then_some(zoom)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn current(_webview: &WebView) -> Option<f64> {
-    None
+#[cfg(target_os = "macos")]
+pub fn current(webview: &WebView) -> Option<f64> {
+    // SAFETY: чтение свойства живого webview в главном потоке.
+    let zoom = unsafe { crate::mac::raw(webview).pageZoom() };
+    zoom.is_finite().then_some(zoom)
 }
 
 pub fn set(webview: &WebView, zoom: f64) {
@@ -235,7 +237,8 @@ pub fn watch(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// WebKit сам масштаб страницы не меняет: щипок на трекпаде — это лупа, а не масштаб.
+#[cfg(target_os = "macos")]
 pub fn watch(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
 
 // ---------- вырез под окошком масштаба ----------
@@ -305,6 +308,7 @@ pub fn hole(bubble: Area, radius: f64, page: Area, scale: f64) -> Option<Hole> {
 /// Вырез построчно: скругления — ступеньками по строке пикселей, середина — одним
 /// прямоугольником. Так его можно вычесть и из региона окна WebView2, и из
 /// региона GTK, где есть только прямоугольники.
+#[cfg(any(windows, target_os = "linux", test))]
 pub fn rows(hole: Hole) -> Vec<(i32, i32, i32, i32)> {
     let Hole {
         x,
@@ -470,8 +474,20 @@ pub fn set_holes(webview: &WebView, holes: &[Hole]) {
     widget.queue_draw();
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn set_holes(_webview: &WebView, _holes: &[Hole]) {}
+#[cfg(target_os = "macos")]
+pub fn set_holes(webview: &WebView, holes: &[Hole]) {
+    let area = |hole: &Hole| {
+        let (x, y, w, h) = hole.outer;
+        crate::mac::view::Area {
+            x: x.into(),
+            y: y.into(),
+            w: w.into(),
+            h: h.into(),
+            radius: hole.r.into(),
+        }
+    };
+    crate::mac::view::set_holes(webview, holes.iter().map(area).collect());
+}
 
 #[cfg(test)]
 mod tests {

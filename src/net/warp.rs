@@ -84,6 +84,16 @@ const ASSET: Option<Asset> = if cfg!(all(windows, target_arch = "x86_64")) {
         file: "usque_4.2.1_linux_arm64.zip",
         sha256: "c88b061c2a567f30813d7505637d1fb6fe7ec5898b5b61fd05122409fa5ad925",
     })
+} else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+    Some(Asset {
+        file: "usque_4.2.1_darwin_amd64.zip",
+        sha256: "1eb41e34bf4cd0b81e06222ef844cea75eb56229a62fe29c07cf8e7bd253357d",
+    })
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    Some(Asset {
+        file: "usque_4.2.1_darwin_arm64.zip",
+        sha256: "762e2dc875669566207a3c776a53dc6bb50770da25f90e1ab69fbc53e91f8da1",
+    })
 } else {
     None
 };
@@ -721,7 +731,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<(), String> {
     let asset = ASSET
         .as_ref()
-        .ok_or("WARP есть только для Windows и Linux на x64 и ARM64")?;
+        .ok_or("WARP есть только для Windows, Linux и macOS на x64 и ARM64")?;
     let dir = dir(root);
     crate::storage::private_dir(&dir).map_err(|e| format!("не удалось создать папку WARP: {e}"))?;
     eprintln!(

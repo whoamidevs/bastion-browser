@@ -401,6 +401,12 @@ fn intercept(webview: &WebView, events: EventLoopProxy<UserEvent>, page_tools: b
     }
 }
 
+/// macOS: сочетания всех окон ловит один монитор событий (`mac::keys`).
+#[cfg(target_os = "macos")]
+pub fn install_window(_window: &tao::window::Window, events: EventLoopProxy<UserEvent>) {
+    crate::mac::keys::install(events);
+}
+
 /// На других платформах клавиши ловятся на уровне окна (см. `install_window`).
 #[cfg(not(windows))]
 fn intercept(_webview: &WebView, _events: EventLoopProxy<UserEvent>, _page_tools: bool) {}

@@ -6,6 +6,9 @@
 //! сразу после обработчика wry, а тот откладывает колбэк приложения до следующего
 //! витка цикла сообщений, так что к моменту решения флаг уже записан.
 //!
+//! На Mac всё так же: webview для окна собираем на настройках, которые прислал WebKit
+//! (`createWebViewWithConfiguration`), и запрос отправляет он сам.
+//!
 //! WebKitGTK окна без жеста блокирует сам (`javascript-can-open-windows-automatically`
 //! выключен по умолчанию), там проверять нечего.
 //!
@@ -157,11 +160,64 @@ pub fn install(webview: &WebView) {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: WebKit пускает окна без жеста, если его не попросить обратное.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &WebView) {
+    let view = crate::mac::raw(webview);
+    // SAFETY: настройки принадлежат живому webview, вызов в главном потоке.
+    unsafe {
+        view.configuration()
+            .preferences()
+            .setJavaScriptCanOpenWindowsAutomatically(false);
+    }
+}
+
+#[cfg(target_os = "linux")]
 pub fn install(_webview: &WebView) {}
 
+/// macOS: Cmd+щелчок и щелчок колёсиком открывают ссылку в новой вкладке — WebKit сам
+/// этого не умеет и перешёл бы по ней на месте. С Shift вкладка сразу впереди.
+#[cfg(target_os = "macos")]
+pub fn install_clicks(
+    webview: &WebView,
+    tab: super::TabId,
+    ai: bool,
+    events: tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
+) {
+    use objc2_app_kit::NSEventModifierFlags;
+    use objc2_web_kit::WKNavigationType;
+
+    crate::mac::hooks(webview).on_action(move |action| {
+        // SAFETY: чтение свойств живого действия в главном потоке.
+        let (kind, keys, button, request) = unsafe {
+            (
+                action.navigationType(),
+                action.modifierFlags(),
+                action.buttonNumber(),
+                action.request(),
+            )
+        };
+        // Кнопки у WebKit: 1 — левая, 2 — правая, 4 — колёсико.
+        let aside = keys.contains(NSEventModifierFlags::Command) || button > 2;
+        if kind != WKNavigationType::LinkActivated || !aside {
+            return false;
+        }
+        let url = request.URL().and_then(|url| url.absoluteString());
+        let Some(url) = url.map(|url| url.to_string()).filter(|url| allowed(url)) else {
+            return false;
+        };
+        let _ = events.send_event(crate::events::UserEvent::PageTab {
+            url,
+            ai,
+            from: Some(tab),
+            background: !keys.contains(NSEventModifierFlags::Shift),
+        });
+        true
+    });
+}
+
 /// Сайт просит окошко, а не вкладку: с размером или местом на экране.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn wants_opener(features: &wry::NewWindowFeatures) -> bool {
     features.size.is_some() || features.position.is_some()
 }
@@ -169,16 +225,16 @@ fn wants_opener(features: &wry::NewWindowFeatures) -> bool {
 /// Окно откроет сам WebView2 (`open_linked`), с исходным запросом. Иначе — мы,
 /// по чистому адресу: в нём метки слежки, а убрать их из запроса движка нельзя.
 /// Окошку входа нужна связь с открывшей страницей, его открывает движок всегда.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub fn engine_opens(url: &str, features: &wry::NewWindowFeatures) -> bool {
     wants_opener(features) || !(super::tracking::enabled() && super::tracking::clean(url).is_some())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use linked::{open_linked, set_parent, take_linked};
 
-/// Вкладки под окна сайтов (Windows).
-#[cfg(windows)]
+/// Вкладки под окна сайтов (Windows и Mac).
+#[cfg(any(windows, target_os = "macos"))]
 mod linked {
     use std::{
         cell::{Cell, RefCell},
@@ -187,14 +243,9 @@ mod linked {
     };
 
     use tao::event_loop::EventLoopProxy;
-    use webview2_com::{
-        Microsoft::Web::WebView2::Win32::ICoreWebView2, WindowCloseRequestedEventHandler,
-    };
     use wry::{
-        NewWindowFeatures, WebView, WebViewExtWindows,
-        raw_window_handle::{
-            HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
-        },
+        NewWindowFeatures, WebView,
+        raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle},
     };
 
     use crate::{
@@ -216,20 +267,41 @@ mod linked {
     /// Id таких вкладок — далеко от обычных (`TabStore::add` считает с 1).
     static NEXT: AtomicU64 = AtomicU64::new(1 << 40);
 
+    /// Webview, как его ждёт движок в ответ на просьбу об окне.
+    #[cfg(windows)]
+    type Native = webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
+    #[cfg(target_os = "macos")]
+    type Native = objc2::rc::Retained<objc2_web_kit::WKWebView>;
+
     struct Parent(NonZeroIsize);
 
     impl HasWindowHandle for Parent {
         fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-            let raw = RawWindowHandle::Win32(Win32WindowHandle::new(self.0));
+            #[cfg(windows)]
+            let raw =
+                RawWindowHandle::Win32(wry::raw_window_handle::Win32WindowHandle::new(self.0));
+            #[cfg(target_os = "macos")]
+            let raw = {
+                let view = std::ptr::with_exposed_provenance_mut(self.0.get().cast_unsigned());
+                let view = std::ptr::NonNull::new(view).ok_or(HandleError::Unavailable)?;
+                RawWindowHandle::AppKit(wry::raw_window_handle::AppKitWindowHandle::new(view))
+            };
             // SAFETY: окно браузера живёт, пока идёт цикл событий, а в нём и колбэк wry.
             Ok(unsafe { WindowHandle::borrow_raw(raw) })
         }
     }
 
     /// Окно браузера. Звать один раз, когда оно создано.
+    #[cfg(windows)]
     pub fn set_parent(window: &tao::window::Window) {
         use tao::platform::windows::WindowExtWindows;
         PARENT.with(|p| p.set(window.hwnd()));
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn set_parent(window: &tao::window::Window) {
+        use tao::platform::macos::WindowExtMacOS;
+        PARENT.with(|p| p.set(window.ns_view().expose_provenance().cast_signed()));
     }
 
     /// Вкладка под окно сайта: webview для `NewWindowResponse::Create`. Вкладку
@@ -244,7 +316,7 @@ mod linked {
         features: NewWindowFeatures,
         look: Look,
         events: &EventLoopProxy<UserEvent>,
-    ) -> Option<ICoreWebView2> {
+    ) -> Option<Native> {
         // Окошко входа — всегда впереди. Обычной вкладке ответит страница:
         // средний клик и Ctrl+клик открывают её в фоне.
         let background = super::wants_opener(&features).then_some(false);
@@ -263,12 +335,8 @@ mod linked {
             zoom: 1.0,
             private,
         };
-        let webview = match crate::tabs::webview::build_popup(
-            &Parent(parent),
-            opener.environment,
-            events,
-            spec,
-        ) {
+        let webview = match crate::tabs::webview::build_popup(&Parent(parent), opener, events, spec)
+        {
             Ok(webview) => webview,
             Err(err) => {
                 eprintln!("окно сайта откроется обычной вкладкой: {err:#}");
@@ -276,7 +344,10 @@ mod linked {
             }
         };
         watch_close(&webview, id, events.clone());
-        let core = webview.webview();
+        #[cfg(windows)]
+        let native = wry::WebViewExtWindows::webview(&webview);
+        #[cfg(target_os = "macos")]
+        let native = crate::mac::raw(&webview);
         READY.with(|r| r.borrow_mut().push((id, webview, private)));
         let _ = events.send_event(UserEvent::PopupTab {
             id,
@@ -285,7 +356,7 @@ mod linked {
             ai,
             background,
         });
-        Some(core)
+        Some(native)
     }
 
     /// Webview для вкладки `id`, созданный [`open_linked`], и из окна ли инкогнито он.
@@ -299,7 +370,18 @@ mod linked {
     }
 
     /// Окно сайта закрылось само (`window.close()`) — закрыть и вкладку.
+    #[cfg(target_os = "macos")]
     fn watch_close(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+        crate::mac::hooks(webview).on(crate::mac::hooks::On::Closed, move |_| {
+            let _ = events.send_event(UserEvent::PopupClosed(id));
+        });
+    }
+
+    #[cfg(windows)]
+    fn watch_close(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+        use webview2_com::WindowCloseRequestedEventHandler;
+        use wry::WebViewExtWindows;
+
         let handler = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
             let _ = events.send_event(UserEvent::PopupClosed(id));
             Ok(())

@@ -8,30 +8,43 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "14.0"
 
 jobs:
+  # Настоящее окно, мышь и клавиатура: снимки экрана — в файлах запуска.
   gui:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: true
           cache-on-failure: true
       - run: cargo build --locked
+      - run: packaging/macos/bundle.sh target/debug/bastion "$RUNNER_TEMP/app"
       - name: Настоящий Bastion на экране
-        run: .github/macos-gui/check.sh "$RUNNER_TEMP/shots"
+        run: .github/macos-gui/check.sh "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app/Bastion.app"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: macos-gui
+          name: gui-${{ matrix.os }}
           path: ${{ runner.temp }}/shots
           retention-days: 14
+
   test:
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -43,3 +56,35 @@ jobs:
       - run: cargo test --locked --no-fail-fast
       - if: always()
         run: cargo clippy --all-targets --locked -- -D warnings
+
+  # Образ диска: одна программа для Apple Silicon и Intel.
+  dmg:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: |
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          lipo -create -output "$RUNNER_TEMP/bastion" target/{aarch64,x86_64}-apple-darwin/release/bastion
+          packaging/macos/bundle.sh "$RUNNER_TEMP/bastion" dist --dmg
+          lipo -info dist/Bastion.app/Contents/MacOS/bastion
+          cd dist && shasum -a 256 *.dmg | tee SHA256SUMS.txt
+      - name: Образ открывается, программа из него запускается
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/dmg -nobrowse
+          ls -la /tmp/dmg
+          mkdir -p "$RUNNER_TEMP/p"; BASTION_PROFILE="$RUNNER_TEMP/p" BASTION_NO_STATS=1 /tmp/dmg/Bastion.app/Contents/MacOS/bastion https://example.com & pid=$!
+          sleep 12; screencapture -x dist/shot.png; kill $pid
+          hdiutil detach /tmp/dmg -force
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Bastion-macOS
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+            dist/shot.png
+          retention-days: 14

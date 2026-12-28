@@ -24,7 +24,6 @@ pub enum Item {
 }
 
 impl Item {
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     fn label(self) -> &'static str {
         match self {
             Item::Translate => "Перевести страницу",
@@ -56,14 +55,12 @@ pub fn retain(mut keep: impl FnMut(TabId) -> bool) {
     ITEMS.with(|items| items.borrow_mut().retain(|tab, _| keep(*tab)));
 }
 
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn item(tab: TabId) -> Option<Item> {
     ITEMS.with(|items| items.borrow().get(&tab).copied())
 }
 
 /// Что стоит в меню движка — для выбора места своему пункту.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 enum Slot {
     Separator,
     /// «Проверить» (инструменты разработчика).
@@ -73,7 +70,6 @@ enum Slot {
 
 /// Что вставить в меню: свой пункт или черту между группами.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 enum Insert {
     Item,
     Separator,
@@ -82,7 +78,6 @@ enum Insert {
 /// Куда встать пункту: как перевод в Chrome — последним в группе перед
 /// «Проверить», а без «Проверить» — в конец меню своей группой. Вставки по
 /// порядку: номер позиции и что вставить.
-#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
 fn place(slots: &[Slot]) -> Vec<(usize, Insert)> {
     match slots.iter().position(|s| *s == Slot::Inspect) {
         Some(at) if at > 0 && slots[at - 1] == Slot::Separator => vec![(at - 1, Insert::Item)],
@@ -251,8 +246,54 @@ pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>)
         });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(_webview: &WebView, _tab: TabId, _events: EventLoopProxy<UserEvent>) {}
+/// macOS: пункт — только там, где WebKit предлагает «Перезагрузить»: это меню самой
+/// страницы, а не ссылки, картинки или выделения.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &WebView, tab: TabId, events: EventLoopProxy<UserEvent>) {
+    use objc2_app_kit::{NSMenuItem, NSUserInterfaceItemIdentification};
+
+    use crate::mac::view;
+
+    view::on_menu(webview, move |menu, mtm| {
+        let Some(item) = item(tab) else {
+            return;
+        };
+        let entries = menu.itemArray();
+        let named = |entry: &NSMenuItem, name: &str| {
+            entry.identifier().is_some_and(|id| id.to_string() == name)
+        };
+        if !entries
+            .iter()
+            .any(|entry| named(&entry, "WKMenuItemIdentifierReload"))
+        {
+            return;
+        }
+        let slots: Vec<Slot> = entries
+            .iter()
+            .map(|entry| {
+                if entry.isSeparatorItem() {
+                    Slot::Separator
+                } else if named(&entry, "WKMenuItemIdentifierInspectElement") {
+                    Slot::Inspect
+                } else {
+                    Slot::Other
+                }
+            })
+            .collect();
+        for (at, insert) in place(&slots) {
+            let entry = match insert {
+                Insert::Separator => NSMenuItem::separatorItem(mtm),
+                Insert::Item => {
+                    let events = events.clone();
+                    view::menu_item(item.label(), "", mtm, move || {
+                        let _ = events.send_event(UserEvent::PageMenu(tab, item));
+                    })
+                }
+            };
+            menu.insertItem_atIndex(&entry, isize::try_from(at).unwrap_or(0));
+        }
+    });
+}
 
 #[cfg(test)]
 mod tests {

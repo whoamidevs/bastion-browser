@@ -632,15 +632,34 @@ pub fn launch(link: String, events: EventLoopProxy<UserEvent>) {
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn handler(_scheme: &str) -> Option<Handler> {
-    None
+/// Программа, которую macOS откроет по ссылке; название — как у неё в Finder.
+#[cfg(target_os = "macos")]
+pub fn handler(scheme: &str) -> Option<Handler> {
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+
+    let url = NSURL::URLWithString(&NSString::from_str(&format!("{scheme}:")))?;
+    let app = NSWorkspace::sharedWorkspace().URLForApplicationToOpenURL(&url)?;
+    let name = NSFileManager::defaultManager()
+        .displayNameAtPath(&*app.path()?)
+        .to_string();
+    let name = name.strip_suffix(".app").unwrap_or(&name);
+    Some(Handler {
+        name: name.trim().chars().take(60).collect(),
+    })
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 pub fn launch(link: String, events: EventLoopProxy<UserEvent>) {
-    let scheme = scheme_of(&link).to_string();
-    send(&events, Event::Failed { scheme });
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSString, NSURL};
+
+    let opened = NSURL::URLWithString(&NSString::from_str(&link))
+        .is_some_and(|url| NSWorkspace::sharedWorkspace().openURL(&url));
+    if !opened {
+        let scheme = scheme_of(&link).to_string();
+        send(&events, Event::Failed { scheme });
+    }
 }
 
 #[cfg(test)]

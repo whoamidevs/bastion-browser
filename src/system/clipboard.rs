@@ -7,6 +7,9 @@
 //! (буфер на других устройствах). Через [`CLEAR_AFTER`] буфер очищается, если в нём
 //! всё ещё этот пароль (номер изменения буфера тот же), и при выходе из Bastion тоже.
 //!
+//! macOS: пометка `org.nspasteboard.ConcealedType` (её понимают программы-журналы
+//! буфера), а текст остаётся на этом Mac: на другие устройства Apple он не уходит.
+//!
 //! Linux: буфер GTK с текстом и пометкой `x-kde-passwordManagerHint: secret` (её
 //! понимает Klipper); через то же время очищается, если он всё ещё наш.
 
@@ -38,10 +41,10 @@ pub fn copy_secret_for(window: &Window, text: &str, after: Duration) -> bool {
         let _ = window;
         imp::copy_secret(text, after)
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (window, text, after);
-        false
+        let _ = window;
+        imp::copy_secret(text, after)
     }
 }
 
@@ -57,18 +60,83 @@ pub fn read_text(window: &Window, max: usize) -> Option<Zeroizing<String>> {
         let _ = window;
         imp::read_text()
     };
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "macos")]
     let text = {
         let _ = window;
-        None::<Zeroizing<String>>
+        imp::read_text()
     };
     text.filter(|text| !text.is_empty() && text.len() <= max)
 }
 
 /// Выход из Bastion: пароль, который ещё лежит в буфере, убираем сразу.
 pub fn clear_now() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     imp::clear_now();
+}
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use std::{cell::Cell, time::Duration};
+
+    use objc2_app_kit::{NSPasteboard, NSPasteboardContentsOptions, NSPasteboardTypeString};
+    use objc2_foundation::{NSArray, NSString, NSTimer};
+    use zeroize::Zeroizing;
+
+    thread_local! {
+        /// Номер изменения буфера, когда в нём наш секрет; 0 — нашего там нет.
+        static OURS: Cell<isize> = const { Cell::new(0) };
+    }
+
+    pub fn copy_secret(text: &str, after: Duration) -> bool {
+        let board = NSPasteboard::generalPasteboard();
+        let concealed = NSString::from_str("org.nspasteboard.ConcealedType");
+        board.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+        // SAFETY: имена типов — строки-константы; хозяина у содержимого нет.
+        let put = unsafe {
+            board.addTypes_owner(
+                &NSArray::from_slice(&[NSPasteboardTypeString, &*concealed]),
+                None,
+            );
+            board.setString_forType(&NSString::from_str(text), NSPasteboardTypeString)
+        };
+        board.setString_forType(&NSString::from_str(""), &concealed);
+        if !put {
+            return false;
+        }
+        let mark = board.changeCount();
+        OURS.set(mark);
+        let clear = block2::RcBlock::new(move |_: std::ptr::NonNull<NSTimer>| {
+            if OURS.get() == mark {
+                clear_now();
+            }
+        });
+        // SAFETY: таймер — в цикле главного потока, блок он держит сам.
+        unsafe {
+            NSTimer::scheduledTimerWithTimeInterval_repeats_block(
+                after.as_secs_f64(),
+                false,
+                &clear,
+            );
+        }
+        true
+    }
+
+    /// Убрать секрет, если в буфере всё ещё он.
+    pub fn clear_now() {
+        let mark = OURS.replace(0);
+        let board = NSPasteboard::generalPasteboard();
+        if mark != 0 && board.changeCount() == mark {
+            board.clearContents();
+        }
+    }
+
+    pub fn read_text() -> Option<Zeroizing<String>> {
+        // SAFETY: имя типа — строка-константа.
+        let kind = unsafe { NSPasteboardTypeString };
+        NSPasteboard::generalPasteboard()
+            .stringForType(kind)
+            .map(|text| Zeroizing::new(text.to_string()))
+    }
 }
 
 #[cfg(windows)]

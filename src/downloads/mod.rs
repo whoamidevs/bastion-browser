@@ -30,6 +30,8 @@ use serde::{Deserialize, Serialize};
 pub use self::webkit::attach;
 #[cfg(windows)]
 pub use self::webview2::{cancel, install, keep, poll};
+#[cfg(target_os = "macos")]
+pub use crate::mac::download::{cancel, install, poll};
 use crate::{
     storage::{Paths, now_secs, read_json, write_json},
     tabs::TabId,
@@ -42,8 +44,8 @@ pub const MAX_ITEMS: usize = 1000;
 /// Длинные адреса (особенно `data:`) не храним целиком.
 const MAX_URL: usize = 2048;
 
-/// Отменить загрузку умеет только WebView2: wry не отдаёт объект загрузки WebKitGTK.
-pub const CAN_CANCEL: bool = cfg!(windows);
+/// Отменить загрузку умеют WebView2 и WebKit на Mac: объект загрузки WebKitGTK wry не отдаёт.
+pub const CAN_CANCEL: bool = cfg!(not(target_os = "linux"));
 
 pub type DownloadId = u64;
 
@@ -576,9 +578,17 @@ const UNCONFIRMED: &str = "unconfirmed";
 /// скрипты оболочек, программы и установщики, образы дисков (их подключают
 /// двойным щелчком) и программы Windows — их запускает Wine или переносят на Windows.
 #[cfg_attr(windows, allow(dead_code))]
-const LINUX_RISKY: &str = "\
+#[cfg(not(target_os = "macos"))]
+const RISKY: &str = "\
     appimage bash bat cmd com csh deb desktop dmg exe fish flatpak flatpakref flatpakrepo \
     img iso jar ksh lnk msi msix pif ps1 reg rpm run scr sh snap vbs vhd vhdx zsh";
+
+/// Опасные на Mac типы файлов: двойной щелчок по ним выполняет команды. Программы,
+/// образы `.dmg` и установщики `.pkg` сюда не входят: их проверяет сама macOS (файл
+/// помечен как скачанный из интернета, см. `mac::download`).
+#[cfg(target_os = "macos")]
+const RISKY: &str = "\
+    action command csh fileloc inetloc jar scpt scptd sh terminal tool workflow zsh";
 
 /// Длиннее имя файла (в байтах) не делаем: в ext4 и большинстве систем предел — 255.
 #[cfg_attr(windows, allow(dead_code))]
@@ -606,7 +616,7 @@ pub fn has_type(path: &Path, types: &str) -> bool {
 #[cfg_attr(windows, allow(dead_code))]
 pub fn place(dir: &Path, suggested: &Path) -> PathBuf {
     let name = clean_name(suggested);
-    let held = has_type(Path::new(&name), LINUX_RISKY);
+    let held = has_type(Path::new(&name), RISKY);
     let named = Path::new(&name);
     let stem = named
         .file_stem()
@@ -732,6 +742,14 @@ pub fn system_folder() -> Option<PathBuf> {
         .or_else(|| directories::BaseDirs::new().map(|d| d.home_dir().join("Downloads")))
 }
 
+/// Программа системы, которая открывает файл или папку.
+#[cfg(not(windows))]
+const OPENER: &str = if cfg!(target_os = "macos") {
+    "/usr/bin/open"
+} else {
+    "xdg-open"
+};
+
 /// Открывает файл программой по умолчанию.
 pub fn open(path: &Path) -> Result<()> {
     if !path.exists() {
@@ -745,7 +763,7 @@ pub fn open(path: &Path) -> Result<()> {
     };
     #[cfg(not(windows))]
     let command = {
-        let mut c = Command::new("xdg-open");
+        let mut c = Command::new(OPENER);
         c.arg(path);
         c
     };
@@ -778,8 +796,13 @@ pub fn reveal(path: &Path) -> Result<()> {
     };
     #[cfg(not(windows))]
     let command = {
-        let mut c = Command::new("xdg-open");
-        c.arg(existing_dir(path)?);
+        let mut c = Command::new(OPENER);
+        // Finder умеет выделить сам файл.
+        if cfg!(target_os = "macos") && path.exists() {
+            c.arg("-R").arg(path);
+        } else {
+            c.arg(existing_dir(path)?);
+        }
         c
     };
     spawn(command)
@@ -808,13 +831,13 @@ fn spawn(mut command: Command) -> Result<()> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn cancel(_id: DownloadId) -> bool {
     false
 }
 
 /// Сверка идущих загрузок с их файлами (Windows, см. `webview2::poll`).
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn poll() -> Vec<DownloadEvent> {
     Vec::new()
 }
@@ -832,7 +855,7 @@ pub fn attach<'a>(
     builder
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn install(
     _webview: &wry::WebView,
     _tab: Option<TabId>,

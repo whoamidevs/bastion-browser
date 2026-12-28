@@ -205,13 +205,101 @@ fn fill_memory(tree: &mut [Proc]) {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+// ---------- macOS ----------
+
+/// Все процессы человека. Процессы WebKit запускает сама система, и родитель у них —
+/// `launchd`; за какую программу они работают, говорит `responsibility_get_pid_…` — так
+/// же их складывает «Мониторинг системы».
+#[cfg(target_os = "macos")]
 pub fn list() -> Vec<Proc> {
-    Vec::new()
+    unsafe extern "C" {
+        /// libSystem: программа, ради которой работает процесс.
+        fn responsibility_get_pid_responsible_for_pid(pid: libc::pid_t) -> libc::pid_t;
+    }
+
+    let mut pids = vec![0 as libc::pid_t; 8192];
+    // SAFETY: буфер и его размер в байтах — наши.
+    let got = unsafe {
+        libc::proc_listallpids(
+            pids.as_mut_ptr().cast(),
+            libc::c_int::try_from(size_of_val(pids.as_slice())).unwrap_or(0),
+        )
+    };
+    pids.truncate(usize::try_from(got).unwrap_or(0));
+    pids.into_iter()
+        .filter(|pid| *pid > 0)
+        .filter_map(|pid| {
+            // SAFETY: структура из одних чисел: нули годятся.
+            let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+            let size = libc::c_int::try_from(size_of_val(&info)).ok()?;
+            // SAFETY: указатель на структуру и её размер; чужой процесс ядро не отдаст.
+            let read = unsafe {
+                libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size)
+            };
+            if read != size {
+                return None;
+            }
+            let mut parent = info.pbi_ppid;
+            if parent == 1 {
+                // SAFETY: функция только читает, аргумент — число.
+                let owner = unsafe { responsibility_get_pid_responsible_for_pid(pid) };
+                if owner > 0 && owner != pid {
+                    parent = owner.unsigned_abs();
+                }
+            }
+            let text: Vec<u8> = info
+                .pbi_name
+                .iter()
+                .take_while(|c| **c != 0)
+                .map(|c| c.to_ne_bytes()[0])
+                .collect();
+            Some(Proc {
+                pid: pid.unsigned_abs(),
+                parent,
+                started: info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec,
+                memory: 0,
+                cpu_ns: 0,
+                name: String::from_utf8_lossy(&text).into_owned(),
+            })
+        })
+        .collect()
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-fn fill_memory(_tree: &mut [Proc]) {}
+/// Память — «footprint»: её же показывает «Мониторинг системы».
+#[cfg(target_os = "macos")]
+fn fill_memory(tree: &mut [Proc]) {
+    #[repr(C)]
+    struct Timebase {
+        numer: u32,
+        denom: u32,
+    }
+    unsafe extern "C" {
+        fn mach_timebase_info(info: *mut Timebase) -> i32;
+    }
+    // Время процессора ядро отдаёт в своих тиках: на Apple Silicon это не наносекунды.
+    let mut base = Timebase { numer: 1, denom: 1 };
+    // SAFETY: указатель на локальную структуру.
+    unsafe { mach_timebase_info(&raw mut base) };
+    for proc in tree {
+        // SAFETY: структура из одних чисел: нули годятся; размер задаёт версия (V2).
+        let info = unsafe {
+            let mut info: libc::rusage_info_v2 = std::mem::zeroed();
+            let read = libc::proc_pid_rusage(
+                proc.pid.cast_signed(),
+                libc::RUSAGE_INFO_V2,
+                (&raw mut info).cast(),
+            );
+            if read != 0 {
+                continue;
+            }
+            info
+        };
+        proc.memory = info.ri_phys_footprint;
+        let ticks = u128::from(info.ri_user_time) + u128::from(info.ri_system_time);
+        let ns = ticks * u128::from(base.numer) / u128::from(base.denom.max(1));
+        proc.cpu_ns = u64::try_from(ns).unwrap_or(u64::MAX);
+    }
+}
 
 /// Строка `/proc/<pid>/stat`. Имя в скобках может содержать пробелы и скобки,
 /// поэтому поля считаем от последней `)`. Время в тиках (USER_HZ = 100 на Linux).

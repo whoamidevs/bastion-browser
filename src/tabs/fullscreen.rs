@@ -9,6 +9,7 @@
 //! движок. Сайту он разрешает полный экран только при включённом `msWebOOUI`
 //! (см. `webview::browser_args`). WebKitGTK: сигналы `enter-fullscreen` /
 //! `leave-fullscreen`, окно он разворачивает сам, мы дополнительно растягиваем webview.
+//! На Mac WebKit показывает элемент в своём отдельном окне, а окно Bastion не меняется.
 
 use tao::event_loop::EventLoopProxy;
 use wry::WebView;
@@ -118,8 +119,27 @@ pub fn install(webview: &WebView, owner: Owner, events: EventLoopProxy<UserEvent
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn install(_webview: &WebView, _owner: Owner, _events: EventLoopProxy<UserEvent>) {}
+/// Webview сейчас в полноэкранном окне WebKit (или по дороге туда и обратно).
+#[cfg(target_os = "macos")]
+pub fn in_element_fullscreen(webview: &WebView) -> bool {
+    // SAFETY: чтение свойства живого webview в главном потоке.
+    let state = unsafe { crate::mac::raw(webview).fullscreenState() };
+    state != objc2_web_kit::WKFullscreenState::NotInFullscreen
+}
+
+#[cfg(target_os = "macos")]
+pub fn install(webview: &WebView, owner: Owner, events: EventLoopProxy<UserEvent>) {
+    // WebKit на Mac сам уносит элемент в своё полноэкранное окно (Esc и клавиши — его), а
+    // окно Bastion не трогает: разворачивать его не нужно. Нужно вернуть странице место,
+    // когда она вернётся: пока она в чужом окне, раскладка её не двигает.
+    crate::mac::hooks(webview).on(crate::mac::hooks::On::Screen, move |view| {
+        // SAFETY: чтение свойства живого webview в главном потоке.
+        let state = unsafe { view.fullscreenState() };
+        if state == objc2_web_kit::WKFullscreenState::NotInFullscreen {
+            let _ = events.send_event(UserEvent::Fullscreen { owner, on: false });
+        }
+    });
+}
 
 #[cfg(test)]
 mod tests {

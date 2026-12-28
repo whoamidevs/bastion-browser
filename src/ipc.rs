@@ -1728,6 +1728,8 @@ pub enum ToUi<'a> {
     },
     Window {
         maximized: bool,
+        /// macOS: окно в своём полноэкранном пространстве (зелёная кнопка).
+        fullscreen: bool,
     },
     System {
         status: crate::system::Status,

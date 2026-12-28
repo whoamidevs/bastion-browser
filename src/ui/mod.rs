@@ -356,7 +356,59 @@ pub fn serve(request: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
             Cow::Borrowed(b"not found"),
         );
     };
+    #[cfg(target_os = "macos")]
+    if let Some(text) = mac_keys(asset) {
+        return respond(StatusCode::OK, asset.mime, Cow::Owned(text.into_bytes()));
+    }
     respond(StatusCode::OK, asset.mime, load(asset))
+}
+
+/// Подсказки с сочетаниями клавиш пишутся в интерфейсе один раз, как на Windows, а на Mac
+/// у них другие клавиши и знаки (сами сочетания — `mac::keys`). Порядок важен: сначала
+/// те, что на Mac отличаются не только знаком.
+#[cfg(any(target_os = "macos", test))]
+const MAC_KEYS: &[(&str, &str)] = &[
+    ("Ctrl+Tab", "⌃⇥"),
+    ("Ctrl+`", "⌃`"),
+    ("Ctrl+Alt+", "⌥⌘"),
+    ("Ctrl+Shift+", "⇧⌘"),
+    ("Ctrl+M", "⇧⌘M"),
+    ("Ctrl+H", "⌘Y"),
+    ("Ctrl+Enter", "⌘↩"),
+    ("Ctrl+R", "⌘R"),
+    ("Ctrl+", "⌘"),
+    ("(Alt+←)", "(⌘[)"),
+    ("(Alt+→)", "(⌘])"),
+    ("(F5)", "(⌘R)"),
+    ("<kbd>Ctrl</kbd>", "<kbd>⌘</kbd>"),
+    ("['Ctrl Tab'", "['⌃ ⇥'"),
+    ("['Ctrl Alt ← →'", "['⌥ ⌘ ← →'"),
+    ("['Ctrl Shift ", "['⇧ ⌘ "),
+    ("['Ctrl M'", "['⇧ ⌘ M'"),
+    ("['Ctrl H'", "['⌘ Y'"),
+    ("['Ctrl Enter'", "['⌘ ↩'"),
+    ("['Ctrl ", "['⌘ "),
+    ("['Alt Enter'", "['⌥ ↩'"),
+    ("['Alt ← →'", "['⌘ [ ]'"),
+    ("['F5'", "['⌘ R'"),
+    ("['F12'", "['⌥ ⌘ I'"),
+    ("['F11'", "['⌃ ⌘ F'"),
+    ("['Shift Esc'", "['⇧ Esc'"),
+];
+
+#[cfg(target_os = "macos")]
+fn mac_keys(asset: &Asset) -> Option<String> {
+    if !asset.path.ends_with(".js") && !asset.path.ends_with(".html") {
+        return None;
+    }
+    Some(for_mac(String::from_utf8(load(asset).into_owned()).ok()?))
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn for_mac(text: String) -> String {
+    MAC_KEYS
+        .iter()
+        .fold(text, |text, (keys, mac)| text.replace(keys, mac))
 }
 
 /// В debug-сборке файлы читаются с диска: правки интерфейса видны без пересборки.
@@ -391,6 +443,19 @@ fn respond(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_key_hints() {
+        assert_eq!(for_mac("Закрыть (Ctrl+W)".into()), "Закрыть (⌘W)");
+        assert_eq!(for_mac("k: 'Ctrl+Shift+T'".into()), "k: '⇧⌘T'");
+        assert_eq!(for_mac("История (Ctrl+H)".into()), "История (⌘Y)");
+        assert_eq!(for_mac("['Ctrl Shift R', 'x']".into()), "['⇧ ⌘ R', 'x']");
+        // В коде и текстах интерфейса не остаётся сочетаний с Ctrl.
+        for asset in ASSETS.iter().filter(|a| a.path.ends_with(".js")) {
+            let text = for_mac(String::from_utf8_lossy(asset.bytes).into_owned());
+            assert!(!text.contains("Ctrl+"), "{}", asset.path);
+        }
+    }
 
     #[test]
     fn origin_check() {

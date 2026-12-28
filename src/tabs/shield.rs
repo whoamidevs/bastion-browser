@@ -37,7 +37,7 @@ const SCRIPT: &str = include_str!("shield.js");
 const MAX_MESSAGE: usize = 16 << 10;
 /// Больше строк о странице не помним.
 const MAX_ITEMS: usize = 40;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const WORLD: &str = "bastion-shield";
 
 /// Программы записи действий на сайтах: движения мыши, щелчки, набранное, прокрутка.
@@ -371,7 +371,7 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
     };
     let config = serde_json::json!({
         "seed": secret().seed,
-        "channel": if cfg!(target_os = "linux") { secret().channel.as_str() } else { "" },
+        "channel": if cfg!(windows) { "" } else { secret().channel.as_str() },
         "tz": zone,
         "zones": ZONES,
         "lang": prefs.language,
@@ -546,7 +546,25 @@ pub fn install(webview: &wry::WebView, tab: TabId) {
     });
 }
 
-#[cfg(not(target_os = "linux"))]
+/// macOS: канал тот же, что на Linux, — из изолированного мира.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &wry::WebView, tab: TabId) {
+    use crate::mac::hooks;
+
+    let relay = format!(
+        "document.addEventListener('{}', (e) => webkit.messageHandlers.bastionShield.postMessage(String(e.detail)));",
+        secret().channel
+    );
+    hooks::script(webview, "shield", &relay, false, Some(WORLD));
+    hooks::listen(webview, "bastionShield", Some(WORLD), move |message| {
+        if let Some(text) = hooks::text(message) {
+            on_message(tab, &text);
+        }
+    });
+    hooks::hooks(webview).on(hooks::On::Committed, move |_| reset(tab));
+}
+
+#[cfg(windows)]
 pub fn install(_webview: &wry::WebView, _tab: TabId) {}
 
 #[cfg(test)]

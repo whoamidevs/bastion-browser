@@ -149,8 +149,26 @@ pub fn guard(webview: &WebView, events: EventLoopProxy<UserEvent>) {
     });
 }
 
+/// macOS: переход всей панели отменяем до начала — и его переадресации тоже.
+#[cfg(target_os = "macos")]
+pub fn guard(webview: &WebView, events: EventLoopProxy<UserEvent>) {
+    crate::mac::hooks(webview).on_action(move |action| {
+        // SAFETY: чтение свойств живого действия в главном потоке.
+        let (main, url) = unsafe {
+            (
+                action
+                    .targetFrame()
+                    .is_some_and(|frame| frame.isMainFrame()),
+                action.request().URL(),
+            )
+        };
+        let url = url.and_then(|url| url.absoluteString());
+        main && url.is_some_and(|url| !enter(&url.to_string(), &events))
+    });
+}
+
 /// WebView2 отменяет чужие переходы ещё в обработчике навигации.
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub fn guard(_webview: &WebView, _events: EventLoopProxy<UserEvent>) {}
 
 /// Вопрос панели: сколько миллисекунд назад человек кликал или нажимал клавишу

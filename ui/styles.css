@@ -1742,3 +1742,15 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .tablist .tab.svl:not(.on),.tablist .tab.svr:not(.on){background:color-mix(in oklab,var(--s1) 40%,transparent)}
 [data-layout=side] .tablist .tab.svl{border-radius:calc(var(--r)*.8) calc(var(--r)*.8) 0 0;box-shadow:inset 1px 0 var(--sv-ring),inset -1px 0 var(--sv-ring),inset 0 1px var(--sv-ring)}
 [data-layout=side] .tablist .tab.svr{margin-left:0;margin-top:-2px;border-radius:0 0 calc(var(--r)*.8) calc(var(--r)*.8);box-shadow:inset 1px 0 var(--sv-ring),inset -1px 0 var(--sv-ring),inset 0 -1px var(--sv-ring),inset 0 1px color-mix(in oklab,var(--acc) 25%,transparent)}
+
+/* ---------- macOS ---------- */
+/* Кнопки окна рисует система: слева сверху, поверх интерфейса. Им оставлено место в первой
+   строке (или наверху боковой панели); панель снизу и откреплённая боковая — полоса над страницей.
+   На весь экран (зелёная кнопка) кнопок нет, и место не нужно. */
+.app.mac{--mac-w:80px}
+.app.mac.mac-full{--mac-w:8px}
+.app.mac .wc button,.app.mac .edge{display:none}
+.app.mac:not([data-layout=side]):not([data-bar=bottom]) #row1{padding-left:var(--mac-w)}
+.app.mac:not(.mac-full):not(.side-free)[data-layout=side] .side-top{padding-left:calc(var(--mac-w) - var(--gap))}
+.app.mac:not(.mac-full)[data-bar=bottom]:not([data-layout=side]) .main,
+.app.mac:not(.mac-full).side-free[data-layout=side] .main{padding-top:30px}

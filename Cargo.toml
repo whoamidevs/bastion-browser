@@ -99,6 +99,50 @@ libc = "0.2.191"
 # Односторонние сообщения формы входа в менеджер паролей (src/tabs/passwords.rs).
 javascriptcore-rs = "1.1"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# macOS: фильтры — в формат блокировщиков Safari, WebKit компилирует их сам.
+adblock = { version = "0.13.6", default-features = false, features = ["full-regex-handling", "content-blocking"] }
+# Те же версии, что у tao и wry: окна и меню AppKit, WebKit (src/mac).
+block2 = "0.6"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation", "objc2-core-graphics", "objc2-quartz-core",
+    "NSAlert", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSColor", "NSControl",
+    "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSGraphics", "NSGraphicsContext",
+    "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPasteboard",
+    "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSSavePanel", "NSScreen",
+    "NSSecureTextField", "NSStackView", "NSText", "NSTextField", "NSUserInterfaceItemIdentification", "NSUserInterfaceLayout",
+    "NSView", "NSWindow", "NSWorkspace", "NSAppearance",
+] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGPath"] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "block2", "objc2-core-foundation",
+    "NSArray", "NSBundle", "NSData", "NSDate", "NSDictionary", "NSEnumerator", "NSError",
+    "NSFileManager", "NSGeometry", "NSHTTPCookie", "NSKeyValueCoding", "NSKeyValueObserving",
+    "NSNotification", "NSObject", "NSPathUtilities", "NSProgress", "NSProcessInfo", "NSString",
+    "NSURL", "NSURLAuthenticationChallenge", "NSURLCredential", "NSURLError",
+    "NSTimer", "NSURLProtectionSpace", "NSURLRequest", "NSURLResponse", "NSURLSession", "NSUUID", "NSValue",
+] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation", "objc2-core-graphics", "CALayer", "CAShapeLayer", "CATransaction",
+] }
+objc2-web-kit = { version = "0.3", default-features = false, features = [
+    "std", "block2", "objc2-app-kit", "objc2-core-foundation",
+    "WKContentRuleList", "WKContentRuleListStore", "WKContentWorld", "WKDownload", "WKDownloadDelegate",
+    "WKFrameInfo", "WKHTTPCookieStore", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate",
+    "WKNavigationResponse", "WKOpenPanelParameters", "WKPreferences", "WKScriptMessage",
+    "WKScriptMessageHandler", "WKSecurityOrigin", "WKSnapshotConfiguration", "WKUIDelegate",
+    "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration",
+    "WKWebpagePreferences", "WKWebsiteDataRecord", "WKWebsiteDataStore", "WKWindowFeatures",
+] }
+# Уже есть среди зависимостей: труба журнала в терминал, память и процессы.
+libc = "0.2.191"
+
+[dev-dependencies]
+# Тесты: шаблоны правил WebKit сверяются с теми же проверками на Rust.
+regex = "1"
+
 [build-dependencies]
 # Сжатие встроенных списков фильтров (assets/adblock).
 miniz_oxide = "0.9.1"

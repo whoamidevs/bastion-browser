@@ -142,17 +142,26 @@ mod platform {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
 mod platform {
     use wry::WebView;
 
+    use crate::mac::hooks::replace_script;
+
+    const KEY: &str = "ai-header";
+
     pub struct Handle;
 
-    pub fn add(_webview: &WebView, _js: &str) -> Option<Handle> {
-        None
+    pub fn add(webview: &WebView, js: &str) -> Option<Handle> {
+        // Скрипт идёт и во фреймы, а шапка есть только у самой страницы.
+        let js = format!("if (window === window.top) {{ {js} }}");
+        replace_script(webview, KEY, Some(&js));
+        Some(Handle)
     }
 
-    pub fn remove(_webview: &WebView, _handle: Handle) {}
+    pub fn remove(webview: &WebView, _handle: Handle) {
+        replace_script(webview, KEY, None);
+    }
 }
 
 #[cfg(test)]

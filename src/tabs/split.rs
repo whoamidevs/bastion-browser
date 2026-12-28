@@ -123,8 +123,12 @@ pub fn watch(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
     });
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn watch(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
+#[cfg(target_os = "macos")]
+pub fn watch(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    crate::mac::hooks(webview).on(crate::mac::hooks::On::Focused, move |_| {
+        let _ = events.send_event(UserEvent::PageFocused(id));
+    });
+}
 
 #[cfg(test)]
 mod tests {

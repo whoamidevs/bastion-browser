@@ -317,8 +317,137 @@ pub fn install(webview: &wry::WebView) {
 }
 
 /// WebView2 показывает свою страницу ошибки.
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
 pub fn install(_webview: &wry::WebView) {}
+
+/// WebKit на Mac при сбое оставляет прежнюю страницу или пустоту: показываем свою.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &wry::WebView) {
+    mac::install(webview);
+}
+
+/// Коды `NSURLErrorDomain` (Foundation, `NSURLError.h`).
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn classify_mac(domain: &str, code: isize) -> Option<Failure> {
+    let failure = |kind, transient| Some(Failure { kind, transient });
+    match (domain, code) {
+        // Отменили; страница стала загрузкой файла или её заменило правило переходов;
+        // документ забрал встроенный просмотрщик.
+        ("NSURLErrorDomain", -999) | ("WebKitErrorDomain", 102 | 204) => None,
+        ("NSURLErrorDomain", -1001) => failure(Kind::Timeout, false),
+        ("NSURLErrorDomain", -1003) => failure(Kind::Dns, false),
+        ("NSURLErrorDomain", -1006) => failure(Kind::Dns, true),
+        ("NSURLErrorDomain", -1004 | -1005) => failure(Kind::Offline, true),
+        ("NSURLErrorDomain", -1009 | -1020..=-1018) => failure(Kind::Offline, false),
+        ("NSURLErrorDomain", -1200) => failure(Kind::Tls, true),
+        ("NSURLErrorDomain", -1206..=-1201) => failure(Kind::Certificate, false),
+        // CFNetwork: SOCKS и HTTP-прокси.
+        ("kCFErrorDomainCFNetwork", 100..=199 | 306..=311) => failure(Kind::Proxy, false),
+        _ => failure(Kind::Other, false),
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::{cell::RefCell, rc::Rc};
+
+    use block2::RcBlock;
+    use objc2::{msg_send, rc::Weak, sel};
+    use objc2_foundation::{NSString, NSTimer, NSURL, NSURLRequest};
+    use objc2_web_kit::WKWebView;
+
+    use super::{Retries, classify_mac, page};
+    use crate::mac::hooks::{Failure, On};
+
+    pub fn install(webview: &wry::WebView) {
+        let hooks = crate::mac::hooks(webview);
+        let retries = Rc::new(RefCell::new(Retries::default()));
+        let state = retries.clone();
+        hooks.on(On::Started, move |_| state.borrow_mut().started());
+        hooks.on_fail(move |view, error| failed(view, error, &retries));
+    }
+
+    fn failed(view: &WKWebView, error: &Failure, retries: &Rc<RefCell<Retries>>) {
+        let Some(failure) = classify_mac(&error.domain, error.code) else {
+            return;
+        };
+        // Страница уже показалась наполовину: заменять её ошибкой не стоит.
+        if !error.provisional || error.url.is_empty() {
+            return;
+        }
+        let retry = retries.borrow_mut().failed(failure.transient);
+        // В журнал — без адреса: только что за ошибка.
+        eprintln!(
+            "страница не открылась: {:?} ({} {}){}",
+            failure.kind,
+            error.domain,
+            error.code,
+            if retry.is_some() {
+                ", повторим"
+            } else {
+                ""
+            }
+        );
+        let Some((delay, load)) = retry else {
+            show(
+                view,
+                &page(failure.kind, &error.url, &error.message),
+                &error.url,
+            );
+            return;
+        };
+        let (weak, state, url) = (Weak::new(view), retries.clone(), error.url.clone());
+        let again = RcBlock::new(move |_timer: std::ptr::NonNull<NSTimer>| {
+            let Some(view) = weak.load() else { return };
+            // SAFETY: webview живой, таймер срабатывает в главном потоке.
+            unsafe {
+                if view.isLoading() || !state.borrow_mut().due(load) {
+                    return;
+                }
+                if let Some(url) = NSURL::URLWithString(&NSString::from_str(&url)) {
+                    view.loadRequest(&NSURLRequest::requestWithURL(&url));
+                }
+            }
+        });
+        // SAFETY: таймер удерживает блок, а блок — webview только слабо.
+        unsafe {
+            NSTimer::scheduledTimerWithTimeInterval_repeats_block(
+                delay.as_secs_f64(),
+                false,
+                &again,
+            );
+        }
+    }
+
+    /// Страница ошибки под адресом сайта: «Повторить», «Назад» и ⌘R работают как обычно.
+    fn show(view: &WKWebView, html: &str, url: &str) {
+        let html = NSString::from_str(html);
+        let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else {
+            return;
+        };
+        // SAFETY: webview живой; закрытый метод (им же пользуется Safari) зовём, только
+        // если он есть, иначе — открытый, который добавляет лишний шаг в историю.
+        unsafe {
+            let known: bool = msg_send![
+                view,
+                respondsToSelector: sel!(_loadAlternateHTMLString:baseURL:forUnreachableURL:)
+            ];
+            if known {
+                let () = msg_send![
+                    view,
+                    _loadAlternateHTMLString: &*html,
+                    baseURL: &*url,
+                    forUnreachableURL: &*url
+                ];
+            } else {
+                view.loadSimulatedRequest_responseHTMLString(
+                    &NSURLRequest::requestWithURL(&url),
+                    &html,
+                );
+            }
+        }
+    }
+}
 
 #[cfg(target_os = "linux")]
 mod platform {
@@ -472,6 +601,24 @@ mod tests {
 
     fn kind(domain: Domain, code: i32, message: &str) -> Option<(Kind, bool)> {
         classify(domain, code, message).map(|f| (f.kind, f.transient))
+    }
+
+    #[test]
+    fn mac_codes() {
+        let kind = |domain, code| classify_mac(domain, code).map(|f| (f.kind, f.transient));
+        assert_eq!(kind("NSURLErrorDomain", -999), None);
+        assert_eq!(kind("WebKitErrorDomain", 102), None);
+        assert_eq!(kind("NSURLErrorDomain", -1003), Some((Kind::Dns, false)));
+        assert_eq!(kind("NSURLErrorDomain", -1004), Some((Kind::Offline, true)));
+        assert_eq!(
+            kind("NSURLErrorDomain", -1202),
+            Some((Kind::Certificate, false))
+        );
+        assert_eq!(
+            kind("kCFErrorDomainCFNetwork", 310),
+            Some((Kind::Proxy, false))
+        );
+        assert_eq!(kind("NSPOSIXErrorDomain", 1), Some((Kind::Other, false)));
     }
 
     #[test]
