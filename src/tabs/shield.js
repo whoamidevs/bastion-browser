@@ -27,14 +27,21 @@
   const win = window;
   const later = setTimeout.bind(win);
   const NError = Error;
-  const wv = win.chrome && win.chrome.webview;
-  const wvPost = wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
+  // Обращение к chrome.webview в каждом новом фрейме стоит миллисекунды, а пустых фреймов
+  // (about:blank) сайты создают сотни: в них берём его, только когда есть что сказать.
+  const chr = win.chrome;
+  const link = () => {
+    const wv = chr && chr.webview;
+    return wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
+  };
+  let wvPost = http.test(here.protocol) ? link() : undefined;
   const NEvent = CustomEvent;
   const fire = EventTarget.prototype.dispatchEvent;
   const say = JSON.stringify;
   // Linux: сообщение забирает скрипт изолированного мира по секретному имени события.
   const post = (msg) => {
     try {
+      if (wvPost === undefined) wvPost = link();
       if (wvPost) wvPost(msg);
       else if (C.channel) apply(fire, doc, [new NEvent(C.channel, { detail: say(msg) })]);
     } catch { /* документ уходит */ }
