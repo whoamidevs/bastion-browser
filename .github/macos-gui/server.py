@@ -1,5 +1,6 @@
 """Страницы для проверки на Mac. Каждый запрос — строка в журнале, итоги страниц — /log?…"""
 import http.server
+import socketserver
 import sys
 import time
 import urllib.parse
@@ -65,4 +66,12 @@ class H(http.server.BaseHTTPRequestHandler):
         pass
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    # Обычный сервер спрашивает у сети имя своего адреса, и macOS показывает поверх окна
+    # вопрос о доступе Python к локальной сети: он закрывает снимки и забирает клавиши.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+Server(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

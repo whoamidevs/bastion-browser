@@ -12,7 +12,7 @@ http=$!
 export BASTION_PROFILE="$RUNNER_TEMP/profile" BASTION_NO_STATS=1
 mkdir -p "$BASTION_PROFILE"
 echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false}' > "$BASTION_PROFILE/settings.json"
-sleep 2; osascript -e 'tell application "System Events" to tell process "UserNotificationCenter" to click button "Allow" of window 1' 2>&1 | head -2
+sleep 1
 S=http://localhost:8123
 
 # Через open, как двойным щелчком: тогда система считает процессы WebKit принадлежащими Bastion.
