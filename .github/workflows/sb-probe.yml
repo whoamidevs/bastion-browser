@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: |
+          set +e
           swiftc -O .github/sb-probe/probe.swift -o "$RUNNER_TEMP/probe"
           sudo tcpdump -l -n -k NP -i any 'port 53' > "$RUNNER_TEMP/dns.txt" 2>/dev/null &
           sleep 1; S=$(date '+%Y-%m-%d %H:%M:%S')
