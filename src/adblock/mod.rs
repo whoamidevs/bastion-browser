@@ -16,18 +16,30 @@
 //! есть (так делает Brave: весь общий список в каждом фрейме — мегабайты памяти).
 //! Linux (WebKitGTK, `linux.rs`): правила переводятся в формат блокировщиков Safari,
 //! WebKit один раз компилирует их в профиль и сам применяет к запросам и элементам.
+//! macOS (WKWebView, `macos.rs`): те же правила, что на Linux, — их формат и придуман
+//! для Safari.
 //!
 //! Списки — встроенный набор и свежие копии, которые Bastion скачивает раз в 4 дня
 //! (`lists.rs`; выключается в настройках, см. PRIVACY.md). Движок собирается в фоне:
-//! запуск его не ждёт, а пока его нет, запросы идут как шли.
+//! запуск его не ждёт, а пока его нет, запросы идут как шли. Собранный лежит в профиле,
+//! и следующие запуски берут готовый (`cache.rs`).
 //!
 //! «Не блокировать на этом сайте» — по сайту вкладки: на нём ничего не блокируется
 //! и не скрывается, в том числе в его фреймах.
 
+#[cfg(any(windows, test))]
+mod cache;
 pub mod domain;
 #[cfg(target_os = "linux")]
 mod linux;
 mod lists;
+#[cfg(target_os = "macos")]
+mod macos;
+mod owners;
+mod stamp;
+mod tally;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod webkit;
 #[cfg(windows)]
 mod windows;
 
@@ -44,10 +56,15 @@ use serde::{Deserialize, Serialize};
 use tao::event_loop::EventLoopProxy;
 
 use crate::{events::UserEvent, storage::Paths, tabs::TabId};
+use tally::Tally;
 
 /// Папка блокировщика в профиле: скачанные списки, счётчик, правила WebKit.
 const FOLDER: &str = "adblock";
 const STATE: &str = "state.json";
+/// Кто следил (`tally.rs`).
+const WATCHERS: &str = "watchers.json";
+/// Столько компаний показывает окошко щита.
+const WHO: usize = 5;
 /// Не вышло скачать списки — следующая попытка не раньше чем через час.
 const RETRY: Duration = Duration::from_secs(60 * 60);
 /// Первая проверка списков — не сразу при запуске: сначала открываются вкладки.
@@ -70,6 +87,14 @@ pub struct Prefs {
     /// Не загружать программы записи действий (`tabs::shield::recorder_set`, 0 — никакие):
     /// ещё один список.
     pub recorders: u32,
+    /// Не загружать счётчики и сбор статистики: ещё два списка.
+    pub counters: bool,
+    /// Не отправлять отчёты сайтов самим себе: ещё один список.
+    pub telemetry: bool,
+    /// Не отправлять никакие отчёты, ответа на которые страница не ждёт.
+    pub beacons: bool,
+    /// Вести счёт, какие компании остановлены (`tally.rs`).
+    pub stats: bool,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -79,17 +104,55 @@ impl Prefs {
         Extra {
             cookies: self.cookies,
             recorders: self.recorders,
+            counters: self.counters,
+            telemetry: self.telemetry,
+            beacons: self.beacons,
         }
     }
 }
 
 /// Какие списки нужны сверх основных.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Extra {
     /// Окошки «Примите cookie».
     pub cookies: bool,
     /// Программы записи действий (`tabs::shield::recorder_set`).
     pub recorders: u32,
+    /// Счётчики и сбор статистики.
+    pub counters: bool,
+    /// Отчёты сайтов самим себе.
+    pub telemetry: bool,
+    /// Отчёты, ответа на которые страница не ждёт: `sendBeacon`, `<a ping>`, нарушения CSP.
+    pub beacons: bool,
+}
+
+impl Extra {
+    #[cfg(test)]
+    pub const ALL: Self = Self {
+        cookies: true,
+        recorders: u32::MAX,
+        counters: true,
+        telemetry: true,
+        beacons: true,
+    };
+
+    /// Нужны ли правила против слежки: на Linux и Mac это отдельный набор (`webkit.rs`).
+    #[cfg_attr(windows, allow(dead_code))]
+    fn tracking(self) -> bool {
+        self.recorders != 0 || self.counters || self.telemetry || self.beacons
+    }
+
+    /// Правила, которых нет ни в одном списке (все — против слежки). Пусто — таких не нужно.
+    fn rules(self) -> String {
+        if self.recorders == 0 && !self.beacons {
+            return String::new();
+        }
+        let mut rules = crate::tabs::shield::recorder_rules(self.recorders);
+        if self.beacons {
+            rules.push_str("*$ping\n");
+        }
+        rules
+    }
 }
 
 /// Что приходит в главный цикл.
@@ -101,10 +164,10 @@ pub enum Event {
     /// Во вкладках что-то заблокировано: счётчик в интерфейсе устарел.
     Counted,
     /// Linux: WebKit скомпилировал правила (или не смог).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     Compiled(Result<(), String>),
     /// Linux: готовых правил в профиле не оказалось — собрать заново.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     Stale,
 }
 
@@ -114,9 +177,9 @@ impl fmt::Debug for Event {
             Self::Built(built) => write!(f, "Built({:?})", built.lists),
             Self::Checked(result) => write!(f, "Checked({result:?})"),
             Self::Counted => write!(f, "Counted"),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::Compiled(result) => write!(f, "Compiled({result:?})"),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Self::Stale => write!(f, "Stale"),
         }
     }
@@ -126,8 +189,11 @@ pub struct Built {
     lists: Vec<ListInfo>,
     #[cfg(windows)]
     engine: std::sync::Arc<adblock::Engine>,
-    #[cfg(target_os = "linux")]
-    rules: linux::Rules,
+    /// Собран только что, а не прочитан из профиля: отметка, с которой его сохранить.
+    #[cfg(windows)]
+    fresh: Option<String>,
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    rules: webkit::Rules,
     took: Duration,
 }
 
@@ -170,6 +236,33 @@ struct Saved {
 
 // ---------- горячее состояние: его читают обработчики запросов ----------
 
+/// Нынешняя страница вкладки.
+#[derive(Default)]
+struct Page {
+    /// Вкладка окна инкогнито: в общий счёт компаний не идёт.
+    private: bool,
+    /// Заблокировано запросов.
+    blocked: u32,
+    /// Чьих: компания (незнакомая — доменом) → сколько.
+    who: HashMap<String, u32>,
+}
+
+/// Кого остановили на странице.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Who {
+    pub name: String,
+    pub n: u32,
+}
+
+/// Кто следил за всё время: для настроек.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Watchers {
+    pub since: u64,
+    pub pages: u64,
+    pub blocked: u64,
+    pub items: Vec<tally::Watcher>,
+}
+
 /// То, что нужно на каждый запрос и в обработчиках webview. Живёт в потоке
 /// интерфейса, как и сами обработчики.
 #[derive(Default)]
@@ -177,9 +270,13 @@ struct Hot {
     enabled: bool,
     ready: bool,
     sites: Vec<String>,
-    /// Заблокировано на нынешней странице вкладки.
-    counts: HashMap<TabId, u32>,
+    tabs: HashMap<TabId, Page>,
     total: u64,
+    /// Вести счёт компаний.
+    stats: bool,
+    tally: Tally,
+    /// `tally` поменялся, а файл ещё не записан.
+    tally_dirty: bool,
     events: Option<EventLoopProxy<UserEvent>>,
     /// Событие `Counted` уже в очереди: второе не нужно.
     pending: bool,
@@ -212,25 +309,104 @@ pub fn site_allowed(url: &str) -> bool {
 
 /// Заблокировано на странице вкладки.
 pub fn blocked(tab: TabId) -> u32 {
-    HOT.with(|h| h.borrow().counts.get(&tab).copied().unwrap_or(0))
+    HOT.with(|h| h.borrow().tabs.get(&tab).map_or(0, |p| p.blocked))
 }
 
-/// Ещё один запрос вкладки заблокирован.
-fn count(tab: TabId) {
+/// Кого остановили на странице вкладки чаще всех; второе — сколько их всего.
+pub fn who(tab: TabId) -> (Vec<Who>, usize) {
+    HOT.with(|h| {
+        let h = h.borrow();
+        let Some(page) = h.tabs.get(&tab) else {
+            return (Vec::new(), 0);
+        };
+        let mut all: Vec<(&String, u32)> = page.who.iter().map(|(name, n)| (name, *n)).collect();
+        all.sort_unstable_by(|a, b| (b.1, a.0).cmp(&(a.1, b.0)));
+        let top = all
+            .iter()
+            .take(WHO)
+            .map(|(name, n)| Who {
+                name: (*name).clone(),
+                n: *n,
+            })
+            .collect();
+        (top, all.len())
+    })
+}
+
+/// Кто следил за всё время.
+pub fn watchers() -> Watchers {
+    HOT.with(|h| {
+        let tally = &h.borrow().tally;
+        Watchers {
+            since: tally.since,
+            pages: tally.pages,
+            blocked: tally.blocked,
+            items: tally.watchers(),
+        }
+    })
+}
+
+/// Стереть счёт компаний.
+pub fn forget_watchers() {
     HOT.with(|h| {
         let mut h = h.borrow_mut();
-        *h.counts.entry(tab).or_insert(0) += 1;
-        h.total += 1;
-        notify(&mut h);
+        h.tally = Tally::default();
+        h.tally_dirty = true;
     });
 }
 
-/// Во вкладке началась новая страница: её счёт — с нуля.
-fn reset(tab: TabId) {
+/// Чей адрес `url`, остановленный на странице `page`: имя для щита и имя для общего счёта.
+fn owner(url: &str, page: &str) -> (String, &'static str) {
+    let Some(host) = owners::host(url) else {
+        return (tally::OTHERS.to_owned(), tally::OTHERS);
+    };
+    if let Some(company) = owners::of(host) {
+        return (company.to_owned(), company);
+    }
+    let site = domain::site(host);
+    if owners::host(page).is_some_and(|h| domain::site(h) == site) {
+        return (site.to_owned(), tally::OWN);
+    }
+    (site.to_owned(), tally::OTHERS)
+}
+
+/// Ещё один запрос вкладки заблокирован: `url` со страницы `page`.
+fn count(tab: TabId, url: &str, page: &str) {
+    let (name, company) = owner(url, page);
     HOT.with(|h| {
         let mut h = h.borrow_mut();
-        if h.counts.remove(&tab).is_some_and(|n| n > 0) {
-            notify(&mut h);
+        let h = &mut *h;
+        let page = h.tabs.entry(tab).or_default();
+        page.blocked += 1;
+        let seen = page.who.entry(name).or_insert(0);
+        *seen += 1;
+        if h.stats && !page.private {
+            h.tally.stopped(company, *seen == 1);
+            h.tally_dirty = true;
+        }
+        h.total += 1;
+        notify(h);
+    });
+}
+
+/// Во вкладке началась новая страница `url`: её счёт — с нуля.
+fn reset(tab: TabId, url: &str) {
+    HOT.with(|h| {
+        let mut h = h.borrow_mut();
+        let h = &mut *h;
+        let page = h.tabs.entry(tab).or_default();
+        let private = page.private;
+        let had = page.blocked > 0;
+        *page = Page {
+            private,
+            ..Page::default()
+        };
+        if h.stats && h.enabled && h.ready && !private && url.starts_with("http") {
+            h.tally.page(now());
+            h.tally_dirty = true;
+        }
+        if had {
+            notify(h);
         }
     });
 }
@@ -247,20 +423,22 @@ fn notify(h: &mut Hot) {
 
 /// Вкладка закрыта: её счёт больше не нужен.
 pub fn forget(tab: TabId) {
-    HOT.with(|h| h.borrow_mut().counts.remove(&tab));
+    HOT.with(|h| h.borrow_mut().tabs.remove(&tab));
     crate::tabs::shield::reset(tab);
     #[cfg(windows)]
     windows::forget(tab);
 }
 
 /// Подключает блокировку к webview вкладки. Звать сразу после сборки, до загрузки.
-pub fn install(webview: &wry::WebView, tab: TabId) {
+/// `private` — вкладка окна инкогнито.
+pub fn install(webview: &wry::WebView, tab: TabId, private: bool) {
+    HOT.with(|h| h.borrow_mut().tabs.entry(tab).or_default().private = private);
     #[cfg(windows)]
     windows::install(webview, tab);
     #[cfg(target_os = "linux")]
     linux::install(webview, tab);
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let _ = (webview, tab);
+    #[cfg(target_os = "macos")]
+    macos::install(webview, tab);
 }
 
 // ---------- списки, сборка, обновления: живёт в App ----------
@@ -293,10 +471,14 @@ impl Manager {
             h.enabled = prefs.enabled;
             h.sites = prefs.sites.clone();
             h.total = saved.total;
+            h.stats = prefs.stats;
+            h.tally = crate::storage::read_json(&dir.join(WATCHERS)).unwrap_or_default();
             h.events = Some(events.clone());
         });
         #[cfg(target_os = "linux")]
         linux::prepare(&dir);
+        #[cfg(target_os = "macos")]
+        macos::prepare(&dir);
         let mut manager = Self {
             dir,
             events,
@@ -327,11 +509,14 @@ impl Manager {
     fn load(&mut self) {
         // Linux: правила для тех же списков уже скомпилированы — WebKit их только
         // прочитает, а списки и движок не нужны вовсе.
-        #[cfg(target_os = "linux")]
-        if let Some(lists) = linux::compiled(&self.dir, self.extra) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if let Some(lists) = webkit::compiled(&self.dir, self.extra) {
             self.lists = lists;
             self.building = true;
-            linux::load(self.events.clone());
+            #[cfg(target_os = "macos")]
+            macos::load(self.extra, self.events.clone());
+            #[cfg(target_os = "linux")]
+            linux::load(self.extra, self.events.clone());
             return;
         }
         self.build();
@@ -348,8 +533,19 @@ impl Manager {
         let spawned = thread::Builder::new()
             .name("adblock".into())
             .spawn(move || {
-                let built = build(&dir, extra);
+                #[cfg_attr(not(windows), allow(unused_mut))]
+                let mut built = build(&dir, extra);
+                // Сначала блокировка, потом запись: ждать диск ей незачем.
+                #[cfg(windows)]
+                let save = built
+                    .fresh
+                    .take()
+                    .map(|mark| (mark, built.engine.clone(), built.lists.clone()));
                 let _ = events.send_event(UserEvent::Adblock(Event::Built(Box::new(built))));
+                #[cfg(windows)]
+                if let Some((mark, engine, lists)) = save {
+                    cache::write(&dir, mark, &engine, &lists);
+                }
             });
         if let Err(err) = spawned {
             eprintln!("блокировка рекламы: поток не запустился: {err}");
@@ -367,11 +563,14 @@ impl Manager {
             let changed = h.enabled != prefs.enabled || h.sites != prefs.sites;
             h.enabled = prefs.enabled;
             h.sites = prefs.sites.clone();
+            h.stats = prefs.stats;
             changed
         });
         if changed {
             #[cfg(target_os = "linux")]
             linux::refresh();
+            #[cfg(target_os = "macos")]
+            macos::refresh();
         }
         if self.idle() {
             if prefs.enabled {
@@ -432,6 +631,8 @@ impl Manager {
                 // Linux: сборка закончится, когда WebKit скомпилирует правила (`Compiled`).
                 #[cfg(target_os = "linux")]
                 linux::compile(built.rules, self.events.clone());
+                #[cfg(target_os = "macos")]
+                macos::compile(built.rules, self.events.clone());
                 true
             }
             Event::Checked(result) => {
@@ -458,7 +659,7 @@ impl Manager {
                 self.counted();
                 false
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Event::Compiled(result) => {
                 self.building = false;
                 if let Err(err) = result {
@@ -469,7 +670,7 @@ impl Manager {
                 }
                 true
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
             Event::Stale => {
                 self.building = false;
                 self.build();
@@ -501,7 +702,7 @@ impl Manager {
         let spawned = thread::Builder::new()
             .name("adblock-update".into())
             .spawn(move || {
-                let result = lists::update(&dir, extra.cookies)
+                let result = lists::update(&dir, extra)
                     .map_err(|err| format!("не вышло скачать списки: {err:#}"));
                 let _ = events.send_event(UserEvent::Adblock(Event::Checked(result)));
             });
@@ -517,12 +718,25 @@ impl Manager {
             self.saved.total = total;
             self.dirty = true;
         }
-        if !std::mem::take(&mut self.dirty) {
+        let tally = HOT.with(|h| {
+            let mut h = h.borrow_mut();
+            std::mem::take(&mut h.tally_dirty).then(|| h.tally.clone())
+        });
+        let state = std::mem::take(&mut self.dirty);
+        if !state && tally.is_none() {
             return;
         }
         let result = crate::storage::private_dir(&self.dir)
             .map_err(anyhow::Error::from)
-            .and_then(|()| crate::storage::write_json(&self.dir.join(STATE), &self.saved));
+            .and_then(|()| {
+                if let Some(tally) = &tally {
+                    crate::storage::write_json(&self.dir.join(WATCHERS), tally)?;
+                }
+                if state {
+                    crate::storage::write_json(&self.dir.join(STATE), &self.saved)?;
+                }
+                Ok(())
+            });
         if let Err(err) = result {
             eprintln!("блокировка рекламы: счётчик не сохранён: {err:#}");
         }
@@ -558,7 +772,19 @@ fn now() -> u64 {
 fn build(dir: &Path, extra: Extra) -> Built {
     let started = Instant::now();
     domain::install();
-    let loaded = lists::load(dir, extra.cookies);
+    // Эти же списки уже собирали: готовый движок — из профиля.
+    #[cfg(windows)]
+    let mark = cache::fingerprint(dir, extra);
+    #[cfg(windows)]
+    if let Some((engine, lists)) = cache::read(dir, &mark) {
+        return Built {
+            lists,
+            engine: std::sync::Arc::new(engine),
+            fresh: None,
+            took: started.elapsed(),
+        };
+    }
+    let loaded = lists::load(dir, extra);
     let lists = loaded
         .iter()
         .map(|l| ListInfo {
@@ -569,21 +795,33 @@ fn build(dir: &Path, extra: Extra) -> Built {
             downloaded: l.downloaded,
         })
         .collect::<Vec<ListInfo>>();
-    let mut texts: Vec<String> = loaded.into_iter().map(|l| l.text).collect();
-    if extra.recorders != 0 {
-        texts.push(crate::tabs::shield::recorder_rules(extra.recorders));
+    let (mut tracking, mut texts) = (Vec::new(), Vec::new());
+    for list in loaded {
+        let group = if list.tracking {
+            &mut tracking
+        } else {
+            &mut texts
+        };
+        group.push(list.text);
+    }
+    let own = extra.rules();
+    if !own.is_empty() {
+        tracking.push(own);
     }
     #[cfg(windows)]
-    let engine = std::sync::Arc::new(engine(texts));
-    #[cfg(target_os = "linux")]
-    let rules = linux::Rules::build(dir, extra, texts, &lists);
-    #[cfg(not(any(windows, target_os = "linux")))]
-    drop(texts);
+    let engine = {
+        texts.append(&mut tracking);
+        std::sync::Arc::new(engine(texts))
+    };
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let rules = webkit::Rules::build(dir, extra, texts, tracking, &lists);
     Built {
         lists,
         #[cfg(windows)]
         engine,
-        #[cfg(target_os = "linux")]
+        #[cfg(windows)]
+        fresh: Some(mark),
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         rules,
         took: started.elapsed(),
     }
@@ -756,12 +994,19 @@ mod tests {
 
     use super::*;
 
+    /// Как по умолчанию: все списки, но своих правил нет.
+    const LISTS: Extra = Extra {
+        recorders: 0,
+        beacons: false,
+        ..Extra::ALL
+    };
+
     /// Движок на встроенных списках — один на все тесты.
     fn real() -> &'static adblock::Engine {
         static ENGINE: OnceLock<adblock::Engine> = OnceLock::new();
         ENGINE.get_or_init(|| {
             let dir = std::env::temp_dir().join("bastion-adblock-no-such-dir");
-            let texts = lists::load(&dir, true)
+            let texts = lists::load(&dir, LISTS)
                 .into_iter()
                 .map(|l| l.text)
                 .collect();
@@ -937,7 +1182,7 @@ mod tests {
     #[test]
     fn cookie_notices_are_optional() {
         let dir = std::env::temp_dir().join("bastion-adblock-no-such-dir");
-        let texts = lists::load(&dir, false)
+        let texts = lists::load(&dir, Extra::default())
             .into_iter()
             .map(|l| l.text)
             .collect();
@@ -1048,15 +1293,69 @@ mod tests {
     #[test]
     fn page_counters() {
         let tab = 9_000_001;
+        let page = "https://www.shop.example/a";
         assert_eq!(blocked(tab), 0);
-        count(tab);
-        count(tab);
-        assert_eq!(blocked(tab), 2);
-        reset(tab);
-        assert_eq!(blocked(tab), 0);
-        count(tab);
+        count(tab, "https://mc.yandex.ru/metrika/tag.js", page);
+        count(tab, "https://mc.yandex.ru/watch/1", page);
+        count(tab, "https://stats.shop.example/e", page);
+        count(tab, "", page);
+        assert_eq!(blocked(tab), 4);
+        let (top, all) = who(tab);
+        assert_eq!((top[0].name.as_str(), top[0].n, all), ("Яндекс", 2, 3));
+        reset(tab, page);
+        assert_eq!((blocked(tab), who(tab).1), (0, 0));
+        count(tab, "https://mc.yandex.ru/watch/1", page);
         forget(tab);
         assert_eq!(blocked(tab), 0);
+    }
+
+    #[test]
+    fn whose_request() {
+        let page = "https://www.shop.example/";
+        let of = |url| owner(url, page);
+        assert_eq!(
+            of("https://www.google-analytics.com/g/collect"),
+            ("Google".to_owned(), "Google")
+        );
+        // Общий счёт не знает ни сайта, где был человек, ни редких чужих доменов.
+        assert_eq!(
+            of("https://log.shop.example/v1"),
+            ("shop.example".to_owned(), tally::OWN)
+        );
+        assert_eq!(
+            of("https://t.rare-tracker.example/"),
+            ("rare-tracker.example".to_owned(), tally::OTHERS)
+        );
+        assert_eq!(of("").1, tally::OTHERS);
+    }
+
+    #[test]
+    fn watchers_count_pages_but_not_private_windows() {
+        let (tab, private) = (9_000_002, 9_000_003);
+        HOT.with(|h| {
+            let mut h = h.borrow_mut();
+            (h.enabled, h.ready, h.stats) = (true, true, true);
+            h.tabs.entry(private).or_default().private = true;
+        });
+        let page = "https://shop.example/";
+        for id in [tab, private] {
+            reset(id, page);
+            reset(id, "about:blank");
+            reset(id, page);
+            count(id, "https://bat.bing.com/bat.js", page);
+            count(id, "https://bat.bing.com/action/0", page);
+        }
+        let seen = watchers();
+        assert_eq!((seen.pages, seen.blocked, seen.items.len()), (2, 2, 1));
+        assert_eq!((seen.items[0].n, seen.items[0].pages), (2, 1));
+        assert!(seen.since > 0);
+        // Выключено — счёта нет, но щит считает.
+        HOT.with(|h| h.borrow_mut().stats = false);
+        reset(tab, page);
+        count(tab, "https://bat.bing.com/bat.js", page);
+        assert_eq!((watchers().blocked, blocked(tab)), (2, 1));
+        forget_watchers();
+        assert_eq!(watchers().items, []);
     }
 
     #[test]

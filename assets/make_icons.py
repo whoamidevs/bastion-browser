@@ -1,4 +1,4 @@
-"""Рисует логотип Bastion во всех размерах: bastion.ico (Windows) и PNG для Linux.
+"""Рисует логотип Bastion во всех размерах: bastion.ico (Windows) PNG для Linux и Bastion.icns для Mac.
 
 Только стандартная библиотека: фигуры заданы как SDF (signed distance field),
 сглаживание — суперсэмплингом. Запуск: python assets/make_icons.py
@@ -90,6 +90,37 @@ def ico(images):
     return head + entries + blobs
 
 
+def mac_rows(size, ss):
+    """Значок по сетке macOS: плитка 824 из 1024, вокруг прозрачное поле."""
+    k = 1024 / 824
+    rows = []
+    for j in range(size):
+        row = bytearray()
+        for i in range(size):
+            hits = [c for sj in range(ss) for si in range(ss)
+                    if (c := color_at(((i + (si + 0.5) / ss) / size - 0.5) * k + 0.5,
+                                      ((j + (sj + 0.5) / ss) / size - 0.5) * k + 0.5))]
+            if hits:
+                row += bytes(round(sum(c[n] for c in hits) / len(hits)) for n in range(3))
+                row.append(round(255 * len(hits) / (ss * ss)))
+            else:
+                row += b"\0\0\0\0"
+        rows.append(bytes(row))
+    return rows
+
+
+def icns():
+    """Контейнер icns: вид значка (4 буквы), длина и готовый PNG."""
+    kinds = {16: ("icp4",), 32: ("icp5", "ic11"), 64: ("ic12",), 128: ("ic07",),
+             256: ("ic08", "ic13"), 512: ("ic09", "ic14"), 1024: ("ic10",)}
+    body = b""
+    for size, names in kinds.items():
+        data = png(size, mac_rows(size, 6 if size <= 64 else 3 if size <= 256 else 2))
+        for name in names:
+            body += name.encode() + struct.pack(">I", len(data) + 8) + data
+    return b"icns" + struct.pack(">I", len(body) + 8) + body
+
+
 def main():
     cache = {}
 
@@ -104,7 +135,9 @@ def main():
     for size in (16, 24, 32, 48, 64, 128, 256, 512):
         (linux / f"bastion-{size}.png").write_bytes(get(size))
     (HERE / "logo-512.png").write_bytes(get(512))
-    print("bastion.ico, logo-512.png и assets/linux/*.png готовы")
+    (HERE / "macos").mkdir(exist_ok=True)
+    (HERE / "macos" / "Bastion.icns").write_bytes(icns())
+    print("bastion.ico, logo-512.png assets/linux/*.png и assets/macos/Bastion.icns готовы")
 
 
 if __name__ == "__main__":

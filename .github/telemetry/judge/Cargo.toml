@@ -1,0 +1,13 @@
+# Движок фильтров Bastion отдельной программой: обход сайтов спрашивает у него, какие
+# запросы остановил бы браузер. Версия крейта — как в Cargo.lock самого Bastion.
+[package]
+name = "judge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+adblock = "=0.13.6"
+serde_json = "1"

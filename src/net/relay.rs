@@ -760,8 +760,17 @@ mod tests {
 
     /// Порт, на котором никто не слушает.
     fn dead_port() -> u16 {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        listener.local_addr().unwrap().port()
+        // Не из тех, что система раздаёт сама (от 32768 на Linux, от 49152 на Windows):
+        // такой порт сразу мог достаться соседнему тесту.
+        use std::sync::atomic::{AtomicU16, Ordering};
+        static NEXT: AtomicU16 = AtomicU16::new(0);
+        let start = 20_000 + (std::process::id() % 10_000) as u16;
+        loop {
+            let port = start + NEXT.fetch_add(1, Ordering::Relaxed);
+            if TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return port;
+            }
+        }
     }
 
     /// SOCKS5-прокси для теста: записывает, куда просили, и ведёт всё на `to`.

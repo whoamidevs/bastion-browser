@@ -34,8 +34,8 @@ const REFERERS = [
 // ---------- статус в Discord (как Show в src/discord.rs) ----------
 const DISCORD_SHOW = [
   { id: 'app', name: 'Только Bastion', note: 'Видно, что открыт Bastion, и ничего больше' },
-  { id: 'site', name: 'Сайт', note: 'Например, youtube.com — без адреса страницы' },
-  { id: 'page', name: 'Страница и сайт', note: 'Заголовок открытой страницы и сайт. Заголовки бывают личными: тема письма, имя собеседника' },
+  { id: 'site', name: 'Сайт', note: 'Например, youtube.com — без адреса страницы. Пока включён Tor, сайты не показываются' },
+  { id: 'page', name: 'Страница и сайт', note: 'Заголовок открытой страницы и сайт. Заголовки бывают личными: тема письма, имя собеседника. Пока включён Tor, не показываются' },
   { id: 'text', name: 'Свой текст', note: 'Одна и та же строка, что бы ни было открыто' },
 ];
 // Свой User-Agent: печатная латиница до 512 знаков (как valid_agent в Rust).
@@ -257,7 +257,7 @@ function createPanels(ax) {
         ${preview()}
         <h4>Темы</h4><div class="presets">${presetCards(false)}</div>
         <h4>Цвет</h4><div class="card">
-          ${row('Режим', 'Авто — как в Windows', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
+          ${row('Режим', 'Авто — как в системе', '<span class="seg" data-key="mode"><button data-v="dark">Тёмный</button><button data-v="light">Светлый</button><button data-v="system">Авто</button></span>')}
           ${row('Акцент', 'Кнопки, ссылки, выделение', `<span class="swatches">${swatches()}</span>`)}
           ${row('Оттенок фона', '', range('class="hue" min="0" max="360" step="1" data-key="hue"'))}
           ${row('Насыщенность фона', '0 — чистый серый', range('min="0" max="0.06" step="0.002" data-key="tint"'))}
@@ -467,15 +467,16 @@ function createPanels(ax) {
           ${row('История', 'Все страницы, которые вы открывали, с поиском и удалением. Из неё берутся подсказки адресной строки и плитки новой вкладки<span id="histExt"></span>', '<button class="btn" data-act="history">Открыть историю</button>', 'data-kw="история посещений журнал удалить очистить ctrl+h"')}
           ${row('Загрузки', 'Все скачанные файлы с поиском: открыть, показать в папке, скачать заново, убрать из списка или удалить в корзину', '<button class="btn" data-act="downloads">Открыть загрузки</button>', 'data-kw="загрузки скачанные файлы скачивания download корзина удалить ctrl+j"')}
           <div class="srow" id="dlDirRow" data-kw="папка загрузок куда сохранять скачивать скачивание загрузки путь download folder сменить изменить"><span class="sl"><b>Папка загрузок</b><small id="dlDirNote"></small></span><span class="sc"><button class="btn ghost" data-act="dl-dir-reset" id="dlDirReset" hidden>Как в системе</button><button class="btn" data-act="dl-dir">Изменить…</button></span></div>
-          ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
+          ${row('Убирать метки слежки из ссылок', 'utm_*, fbclid, gclid, yclid и другие: сайт не узнает, откуда вы пришли. Ссылки через посредника (Google, VK, Facebook, YouTube) открываются сразу, без него. Формы и кнопку «Назад» это не трогает.', toggle('data-bkey', 'strip_tracking'), 'data-kw="utm приватность трекинг метки слежка"')}
         </div>
         <h4>Cookie</h4><div class="card">
-          ${row('Cookie сайта', 'Скопировать вход на сайт и вставить его в Bastion на другом компьютере, не вводя пароль', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
+          ${row('Cookie сайта', 'Удалить cookie одного сайта и выйти с него — или скопировать вход и вставить его в Bastion на другом компьютере', '<button class="btn" data-act="cookies" id="ckOpen">Открыть</button>', 'data-kw="cookie cookies куки кука удалить удаление очистить стереть почистить выйти скопировать вставить копирование вставка перенести вход аккаунт сессия экспорт импорт"')}
           <div id="ckBox" hidden>
-            <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button></span><span class="chips" id="ckSites"></span></div>
-            <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
-            <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
+            <div class="srow col"><span class="inline"><input type="text" id="ckIn" placeholder="youtube.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn" data-act="ck-copy">${icon('copy')}Скопировать</button><button class="btn" data-act="ck-paste">${icon('clipboard')}Вставить</button><button class="btn" data-act="ck-delete">${icon('trash')}Удалить</button></span><span class="chips" id="ckSites"></span></div>
           </div>
+          <div id="ckFrom"></div>
+          <div class="srow" id="ckDone" role="status" hidden><span class="sl"><b></b></span></div>
+          <div class="srow col" id="ckAsk" hidden><span class="sl"><b id="ckAskTitle"></b><small id="ckAskNote"></small></span><div class="btns"><button class="btn primary" data-act="ck-yes" id="ckYes"></button><button class="btn ghost" data-act="ck-no">Отмена</button></div></div>
         </div>
         <h4>Подмена для сайтов</h4><div class="card">
           <div class="srow col" data-kw="user agent юзер агент useragent ua браузер подмена маскировка мобильная версия"><span class="sl"><b>User-Agent</b><small id="uaNote"></small></span>${pickChips(AGENTS, 'data-ua', 'User-Agent')}<code class="ua-str" id="uaStr"></code></div>
@@ -484,7 +485,7 @@ function createPanels(ax) {
           <div class="srow" id="refCustomRow" data-kw="свой referer адрес"><span class="inline"><input type="text" id="refCustomIn" placeholder="https://www.google.com/" spellcheck="false"><button class="btn primary" data-act="ref-custom">Применить</button></span></div>
         </div>
         <div class="note">${icon('globe')}<span id="idNote"></span></div>
-        <div class="note">${icon('lock')}<span>Пароли и входы на сайты не переносятся: браузеры шифруют их так, что прочитать их может только сам браузер. Войдите на нужные сайты один раз — Bastion предложит сохранить пароль.</span></div>`,
+        <div class="note">${icon('lock')}<span>Входы на сайты переносятся только из Firefox и Zen, кнопкой в разделе Cookie выше: остальные браузеры шифруют их так, что прочитать их может только сам браузер. Там войдите на нужные сайты один раз — Bastion предложит сохранить пароль.</span></div>`,
       system: `
         <h4>Запуск</h4><div class="card">
           ${row('Восстанавливать вкладки', 'Открывать вкладки, которые были при закрытии. Выключите — Bastion начнёт с новой вкладки (закреплённые останутся). После обновления, перезапуска самим Bastion и аварийного закрытия вкладки вернутся всегда', toggle('data-bkey', 'restore_tabs'), 'data-kw="восстанавливать вкладки сессия сохранение вкладок при перезапуске запуске открывать прошлые продолжить с того же места"')}
@@ -498,7 +499,7 @@ function createPanels(ax) {
         </div>
         <div class="card">
           <div class="srow" id="updRow"><span class="sl"><b>Обновления</b><small id="updNote"></small></span><span class="sc"><button class="btn ghost" data-act="notes" id="notesSet">Что нового</button><button class="btn" data-act="update" id="updSet">Проверить</button></span></div>
-          ${row('Проверять автоматически', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
+          ${row('Проверять автоматически', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="updAutoRow"')}
           ${row('Бета-версии', 'Исправления и новинки сразу, не дожидаясь выхода версии. Возможны ошибки. Выключите — со следующей версии вернётесь на обычные', toggle('data-bkey', 'beta'), 'id="betaRow" hidden data-kw="бета тест beta ранние сборки"')}
           <div class="srow" id="betaApplyRow" hidden data-kw="бета тест beta ранние сборки заявка закрытая"><span class="sl"><b>Бета-тест</b><small id="betaNote"></small></span><span class="sc"><button class="btn" data-act="beta-open" id="betaOpen">Подать заявку</button></span></div>
           <div class="bug-box beta-box" id="betaBox" hidden>
@@ -616,14 +617,19 @@ function createPanels(ax) {
       $('#defBtn').textContent = win ? 'Открыть параметры' : 'Сделать основным';
       $('#sysNote').textContent = win
         ? 'Windows не разрешает программам самим становиться браузером по умолчанию: Bastion откроет нужную страницу параметров, там достаточно выбрать Bastion.'
-        : 'Браузер по умолчанию меняется через xdg-settings.';
+        : sys.platform === 'macos'
+          ? 'macOS спросит, открывать ли ссылки в Bastion: подтвердите в её окошке.'
+          : 'Браузер по умолчанию меняется через xdg-settings.';
       syncUpdate(sys);
       $('#verNote').textContent = `Версия ${sys.version || ''} · Rust + ${win ? 'WebView2' : sys.platform === 'linux' ? 'WebKitGTK' : 'WebKit'}`;
       syncImportList(sys.browsers || []);
+      syncCookiesFrom(sys.browsers || []);
       const pv = $('#pvw');
       if (pv) { pv.dataset.l = ax.A.layout; pv.dataset.bar = ax.A.barPos === 'bottom' ? 'bottom' : 'top'; }
       $('#cssCut').hidden = !ax.cssCut();
       $('#siteScheme').textContent = ax.A.mode === 'system' ? 'Как в системе' : document.documentElement.dataset.mode === 'light' ? 'Светлая' : 'Тёмная';
+      // Кнопки окна на Mac — родные: их вид и место не выбирают.
+      $('[data-key=winLook]').closest('.srow').hidden = sys.platform === 'macos';
       $('#forceDarkRow').hidden = sys.platform !== 'windows';
       $('#gpuRow').hidden = sys.platform !== 'linux';
       // Настройки островка — пока он включён: выключенного нет совсем.
@@ -656,6 +662,9 @@ function createPanels(ax) {
     const b = $('#updSet');
     const checking = u?.phase === 'checking';
     b.disabled = checking;
+    // Из Microsoft Store: обновляет сам магазин, проверять нечего.
+    b.hidden = !!sys.store;
+    $('#updAutoRow').hidden = !!sys.store;
     b.classList.toggle('primary', !!u?.latest);
     // Бета-версии есть для Windows и Arch; на остальных системах переключатель не нужен.
     // Бета — по заявке: переключатель только у одобренных, остальным — заявка.
@@ -679,6 +688,7 @@ function createPanels(ax) {
     b.textContent = checking ? 'Проверяю…' : 'Проверить';
     const current = u?.current || sys.version || '';
     $('#updNote').textContent = checking ? 'Спрашиваю у GitHub…'
+      : sys.store ? `Установлена версия ${current}, обновляет Microsoft Store`
       : u?.checked === 'ok' ? `У вас последняя версия — ${current}`
       : u?.checked === 'failed' ? `Не удалось проверить: ${u.check_error}`
       : `Установлена версия ${current}`;
@@ -897,7 +907,7 @@ function createPanels(ax) {
       ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
   }
-  // Cookie сайта. Сами cookie сюда не приходят: копирует и вставляет Rust.
+  // Cookie сайта. Сами cookie сюда не приходят: копирует, вставляет и удаляет Rust.
   let cookieAsk = null;
   function toggleCookies(on) {
     // Кнопка могла быть и в ответе помощника: показываем сам раздел.
@@ -928,17 +938,48 @@ function createPanels(ax) {
     input.classList.toggle('bad', !site);
     if (!site) { ax.toast(input.value.trim() ? 'Не похоже на адрес сайта' : 'Впишите сайт, например youtube.com'); input.focus(); return; }
     cookieAsk = { what, site };
-    const copy = what === 'copy';
-    $('#ckAskTitle', sheet).textContent = copy ? `Скопировать cookie ${site}?` : `Вставить cookie ${site} из буфера обмена?`;
-    $('#ckAskNote', sheet).textContent = copy
-      ? 'С этими cookie любой войдёт в ваш аккаунт без пароля и кода. Никому их не отправляйте, даже если просит «поддержка». Через 2 минуты буфер обмена очистится.'
-      : 'Нынешний вход на этот сайт заменится входом из буфера. Вставляйте только свои cookie: с чужими вы окажетесь в чужом аккаунте.';
-    $('#ckYes', sheet).textContent = copy ? 'Скопировать' : 'Вставить';
+    const [title, note, yes] = {
+      copy: [`Скопировать cookie ${site}?`, 'С этими cookie любой войдёт в ваш аккаунт без пароля и кода. Никому их не отправляйте, даже если просит «поддержка». Через 2 минуты буфер обмена очистится.', 'Скопировать'],
+      paste: [`Вставить cookie ${site} из буфера обмена?`, 'Нынешний вход на этот сайт заменится входом из буфера. Вставляйте только свои cookie: с чужими вы окажетесь в чужом аккаунте.', 'Вставить'],
+      delete: [`Удалить cookie ${site}?`, 'Вы выйдете из аккаунта на этом сайте и всех его поддоменах, а его настройки могут сброситься. Другие сайты это не затронет.', 'Удалить'],
+    }[what];
+    $('#ckAskTitle', sheet).textContent = title;
+    $('#ckAskNote', sheet).textContent = note;
+    $('#ckYes', sheet).textContent = yes;
+    box.hidden = false;
+    box.scrollIntoView({ block: 'nearest' });
+  }
+  // Firefox и Zen хранят cookie без шифрования: только из них и можно забрать все входы.
+  const COOKIE_BROWSERS = ['firefox', 'zen'];
+  function syncCookiesFrom(list) {
+    const html = list.filter((b) => COOKIE_BROWSERS.includes(b.id)).map((b) => row(`Входы из ${esc(b.from)}`,
+      'Войти в Bastion на все сайты, где вы уже вошли там',
+      `<button class="btn" data-act="ck-from" data-browser="${esc(b.id)}">Перенести</button>`)).join('');
+    const box = $('#ckFrom', sheet);
+    if (box.dataset.key === html) return;
+    box.dataset.key = html;
+    box.innerHTML = html;
+  }
+  function askCookiesFrom(id) {
+    const b = browsers().find((x) => x.id === id);
+    if (!b) return;
+    askCookies(null);
+    cookieAsk = { what: 'from', browser: id };
+    $('#ckAskTitle', sheet).textContent = `Перенести все входы из ${b.from}?`;
+    $('#ckAskNote', sheet).textContent = `Если на сайт вы вошли и здесь, и там, останется вход из ${b.from}. Данные никуда не отправляются, в самом ${b.from} ничего не изменится. Некоторые сайты могут попросить войти заново.`;
+    $('#ckYes', sheet).textContent = 'Перенести';
+    const box = $('#ckAsk', sheet);
     box.hidden = false;
     box.scrollIntoView({ block: 'nearest' });
   }
   function runCookies() {
-    if (cookieAsk) ax.send({ cmd: cookieAsk.what === 'copy' ? 'cookies_copy' : 'cookies_paste', site: cookieAsk.site });
+    if (cookieAsk?.what === 'from') {
+      ax.send({ cmd: 'cookies_from', browser: cookieAsk.browser });
+      askCookies(null);
+      cookiesDone({ text: 'Переносим…' });
+      return;
+    }
+    if (cookieAsk) ax.send({ cmd: `cookies_${cookieAsk.what}`, site: cookieAsk.site });
     askCookies(null);
   }
   // Чем кончилось: в строке адреса такая фраза не помещается.
@@ -1262,7 +1303,7 @@ function createPanels(ax) {
       ax.saveSettings();
       ax.refresh();
       if (el.dataset.bkey === 'gpu' && (el.value === 'no_dmabuf' || el.value === 'no_compositing')) ax.toast('Перезапустите Bastion, чтобы применить. Начнёт вылетать на видео — верните «Авто»');
-      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey)) ax.toast('Перезапустите Bastion, чтобы применить');
+      else if (['force_dark', 'gpu', 'ui_cpu'].includes(el.dataset.bkey) || (el.dataset.bkey === 'shield_cookies' && ax.system().platform === 'windows')) ax.toast('Перезапустите Bastion, чтобы применить');
     }
   }
 
@@ -1308,6 +1349,8 @@ function createPanels(ax) {
       case 'cookies': toggleCookies(); break;
       case 'ck-copy': askCookies('copy'); break;
       case 'ck-paste': askCookies('paste'); break;
+      case 'ck-delete': askCookies('delete'); break;
+      case 'ck-from': askCookiesFrom(b.dataset.browser); break;
       case 'ck-yes': runCookies(); break;
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
@@ -2111,9 +2154,9 @@ function createPanels(ax) {
           <h2>Что Bastion отправляет</h2>
           <p class="lead">Ваши страницы, история и закладки остаются на компьютере, своего сервера у Bastion нет. Сам он обращается в сеть только за этим — и всё можно выключить.</p>
           <div class="card onb-cardw">
-            ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'))}
+            ${row('Проверять обновления', 'Раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="onbUpdRow"')}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
-            ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
             ${row('Статус в Discord', 'Если запущен Discord, друзья увидят в вашем профиле, что открыт Bastion. Сайты он не показывает', toggle('data-bkey', 'discord'))}
           </div>
           <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>
@@ -2215,6 +2258,7 @@ function createPanels(ax) {
     const sys = ax.system();
     const win = sys.platform === 'windows';
     $('#onbInstRow').hidden = !sys.can_install;
+    $('#onbUpdRow').hidden = !!sys.store;
     $('#onbInst').textContent = sys.installed ? 'Готово: Bastion в профиле и в меню «Пуск»' : 'Скопирует Bastion в профиль и добавит в меню «Пуск»';
     const btn = $('#onbInstBtn');
     btn.classList.remove('busy');
@@ -2222,7 +2266,7 @@ function createPanels(ax) {
     btn.disabled = !!sys.installed;
     $('#onbDef').textContent = sys.default_browser
       ? 'Bastion уже браузер по умолчанию'
-      : win ? 'Windows откроет параметры — выберите там Bastion' : 'Одна кнопка — и ссылки откроются в Bastion';
+      : win ? 'Windows откроет параметры — выберите там Bastion' : sys.platform === 'macos' ? 'macOS спросит разрешения — подтвердите в её окошке' : 'Одна кнопка — и ссылки откроются в Bastion';
     $('#onbDefBtn').textContent = win ? 'Выбрать' : 'Сделать основным';
   }
   function syncOnbImport() {

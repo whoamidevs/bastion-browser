@@ -84,6 +84,16 @@ const ASSET: Option<Asset> = if cfg!(all(windows, target_arch = "x86_64")) {
         file: "usque_4.2.1_linux_arm64.zip",
         sha256: "c88b061c2a567f30813d7505637d1fb6fe7ec5898b5b61fd05122409fa5ad925",
     })
+} else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+    Some(Asset {
+        file: "usque_4.2.1_darwin_amd64.zip",
+        sha256: "1eb41e34bf4cd0b81e06222ef844cea75eb56229a62fe29c07cf8e7bd253357d",
+    })
+} else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    Some(Asset {
+        file: "usque_4.2.1_darwin_arm64.zip",
+        sha256: "762e2dc875669566207a3c776a53dc6bb50770da25f90e1ab69fbc53e91f8da1",
+    })
 } else {
     None
 };
@@ -186,19 +196,22 @@ fn dir(root: &Path) -> PathBuf {
     root.join("warp")
 }
 
+/// `usque`: из пакета Microsoft Store или скачанный в профиль.
 fn exe(root: &Path) -> PathBuf {
-    dir(root).join(EXE)
+    crate::system::bundled(EXE).unwrap_or_else(|| dir(root).join(EXE))
 }
 
 fn config(root: &Path) -> PathBuf {
     dir(root).join("config.json")
 }
 
-/// Локальный ByeDPI/ciadpi: `BASTION_CIADPI` или `warp/ciadpi` рядом с usque.
+/// Локальный ByeDPI/ciadpi: `BASTION_CIADPI`, из пакета Microsoft Store
+/// или `warp/ciadpi` рядом с usque.
 fn ciadpi(root: &Path) -> Option<PathBuf> {
     std::env::var_os("BASTION_CIADPI")
         .map(PathBuf::from)
         .filter(|p| p.is_file())
+        .or_else(|| crate::system::bundled(CIADPI_EXE))
         .or_else(|| {
             let path = dir(root).join(CIADPI_EXE);
             path.is_file().then_some(path)
@@ -721,7 +734,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<(), String> {
     let asset = ASSET
         .as_ref()
-        .ok_or("WARP есть только для Windows и Linux на x64 и ARM64")?;
+        .ok_or("WARP есть только для Windows, Linux и macOS на x64 и ARM64")?;
     let dir = dir(root);
     crate::storage::private_dir(&dir).map_err(|e| format!("не удалось создать папку WARP: {e}"))?;
     eprintln!(
@@ -732,20 +745,10 @@ pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<
         if dpi_off() { " · BASTION_DPI=off" } else { "" }
     );
     step(Step::Download);
-    // ciadpi — первым: он маленький, а без zapret GitHub часто открывается только
-    // через него. Не скачался — останется TLS-split релея.
-    if !dpi_off()
-        && let Err(err) = install_ciadpi(&dir, cancel)
-    {
-        stop_if(cancel)?;
-        eprintln!("warp: ciadpi не поставлен ({err}) — останется TLS-split");
+    // В пакете Microsoft Store обе программы уже есть.
+    if crate::system::bundled(EXE).is_none() {
+        put_programs(root, &dir, asset, cancel)?;
     }
-    let mut engine = if dpi_off() { None } else { Engine::new(root) };
-    let zip = download(&dir, asset, engine.as_mut(), cancel)?;
-    let body = unzip(&zip, EXE).ok_or("в архиве usque нет программы")?;
-    put_exe(&dir, &body)?;
-    // Для регистрации ciadpi поднимается заново, сразу со всеми стратегиями.
-    drop(engine);
     register(root, step, cancel)?;
     if cancel.load(Ordering::SeqCst) {
         // Отменили в последний миг: без ключей WARP считается не поставленным.
@@ -753,6 +756,24 @@ pub fn install(root: &Path, step: &dyn Fn(Step), cancel: &AtomicBool) -> Result<
         return Err(CANCELLED.into());
     }
     Ok(())
+}
+
+/// Скачивает usque и ciadpi в профиль.
+fn put_programs(root: &Path, dir: &Path, asset: &Asset, cancel: &AtomicBool) -> Result<(), String> {
+    // ciadpi — первым: он маленький, а без zapret GitHub часто открывается только
+    // через него. Не скачался — останется TLS-split релея.
+    if !dpi_off()
+        && let Err(err) = install_ciadpi(dir, cancel)
+    {
+        stop_if(cancel)?;
+        eprintln!("warp: ciadpi не поставлен ({err}) — останется TLS-split");
+    }
+    let mut engine = if dpi_off() { None } else { Engine::new(root) };
+    let zip = download(dir, asset, engine.as_mut(), cancel)?;
+    let body = unzip(&zip, EXE).ok_or("в архиве usque нет программы")?;
+    // Для регистрации ciadpi поднимется заново, сразу со всеми стратегиями.
+    drop(engine);
+    put_exe(dir, &body)
 }
 
 fn stop_if(cancel: &AtomicBool) -> Result<(), String> {

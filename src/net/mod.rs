@@ -162,6 +162,59 @@ pub fn apply_to(webview: &wry::WebView) {
     }
 }
 
+/// WebKit на Mac: прокси ставится на хранилище данных webview, до первого запроса. Обход
+/// прокси движок понимает только по именам, поэтому адреса домашней сети решает релей.
+#[cfg(target_os = "macos")]
+pub fn apply_to(webview: &wry::WebView) {
+    use std::{ffi::CString, os::raw::c_char};
+
+    use objc2::{rc::Retained, runtime::NSObject};
+    use objc2_foundation::{NSArray, NSObjectNSKeyValueCoding, ns_string};
+
+    #[link(name = "Network", kind = "framework")]
+    unsafe extern "C" {
+        fn nw_endpoint_create_host(host: *const c_char, port: *const c_char) -> *mut NSObject;
+        fn nw_proxy_config_create_socksv5(endpoint: *mut NSObject) -> *mut NSObject;
+        fn nw_proxy_config_set_failover_allowed(config: *mut NSObject, allowed: bool);
+        fn nw_proxy_config_add_excluded_domain(config: *mut NSObject, domain: *const c_char);
+    }
+
+    let Some(relay) = engine_proxy() else { return };
+    let (Ok(host), Ok(port)) = (
+        CString::new(relay.ip().to_string()),
+        CString::new(relay.port().to_string()),
+    ) else {
+        return;
+    };
+    let store = crate::mac::data_store(&crate::mac::raw(webview));
+    // SAFETY: функции Network.framework (macOS 14) возвращают свои ссылки на объекты
+    // Objective-C; строки живы на время вызовов, вызов в главном потоке.
+    unsafe {
+        let endpoint = Retained::from_raw(nw_endpoint_create_host(host.as_ptr(), port.as_ptr()));
+        let config = endpoint.and_then(|endpoint| {
+            Retained::from_raw(nw_proxy_config_create_socksv5(
+                Retained::as_ptr(&endpoint).cast_mut(),
+            ))
+        });
+        let Some(config) = config else {
+            eprintln!("прокси не встал: система не приняла адрес релея");
+            return;
+        };
+        let raw = Retained::as_ptr(&config).cast_mut();
+        // Релей не отвечает — страница не открывается, а не идёт мимо прокси.
+        nw_proxy_config_set_failover_allowed(raw, false);
+        nw_proxy_config_add_excluded_domain(raw, c"localhost".as_ptr());
+        nw_proxy_config_add_excluded_domain(raw, c"127.0.0.1".as_ptr());
+        if !tor_on() {
+            nw_proxy_config_add_excluded_domain(raw, c"local".as_ptr());
+        }
+        store.setValue_forKey(
+            Some(&NSArray::from_retained_slice(&[config])),
+            ns_string!("proxyConfigurations"),
+        );
+    }
+}
+
 /// События WARP из фоновых потоков.
 #[derive(Debug)]
 pub enum WarpEvent {
@@ -728,7 +781,7 @@ impl TabProxy {
         }
         if !warp::supported() {
             self.setup =
-                Setup::Failed("WARP есть только для Windows и Linux на x64 и ARM64".into());
+                Setup::Failed("WARP есть только для Windows, Linux и macOS на x64 и ARM64".into());
             return;
         }
         self.setup = Setup::Running(Step::Download);

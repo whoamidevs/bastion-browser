@@ -4,7 +4,7 @@
 # остановят сборку, пока их не разберут здесь.
 
 [graph]
-targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
 
 [advisories]
 # Уязвимости и unsound-код ищем во всех крейтах. Заброшенность — только у прямых

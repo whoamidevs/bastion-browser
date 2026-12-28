@@ -5,6 +5,9 @@
 //! один раз на набор списков: при следующих запусках WebKit только читает готовое,
 //! а Bastion не читает и не разбирает сами списки.
 //!
+//! Больше 150 000 правил в одном наборе WebKit не принимает, поэтому наборов два: против
+//! рекламы и против слежки (`Extra::tracking`).
+//!
 //! «Не блокировать на этом сайте» — фильтр снимается с вкладки, когда она начинает
 //! грузить страницу этого сайта, и ставится обратно на другом сайте.
 //!
@@ -15,140 +18,24 @@
 
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     ffi::{CStr, CString},
     fs,
     path::{Path, PathBuf},
     ptr,
-    time::UNIX_EPOCH,
 };
 
 use gtk::glib::{self, WeakRef, prelude::ObjectExt, translate::ToGlibPtr};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tao::event_loop::EventLoopProxy;
 use webkit2gtk::{LoadEvent, UserContentManagerExt, UserMessageExt, WebViewExt, ffi as wk};
 use wry::{WebView, WebViewExtUnix};
 
-use super::{Event, Extra, ListInfo, lists};
+use super::{
+    Event, Extra,
+    stamp::Stamp,
+    webkit::{ADS, Rules, STAMP, STORE, TRACKERS},
+};
 use crate::{events::UserEvent, tabs::TabId};
-
-/// Имя правил в хранилище WebKit и в менеджерах вкладок.
-const ID: &str = "bastion-adblock";
-/// Поменялся перевод правил — старый байт-код не годится.
-const FORMAT: &str = "1";
-const STORE: &str = "webkit";
-/// Из каких списков скомпилированы правила в `STORE`.
-const STAMP: &str = "webkit.json";
-
-#[derive(Debug, Serialize, Deserialize)]
-struct Stamp {
-    fingerprint: String,
-    lists: Vec<StampList>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct StampList {
-    id: String,
-    version: u64,
-    modified: String,
-    downloaded: bool,
-}
-
-/// Отпечаток списков, из которых собирались бы правила: встроенных (отпечаток вшит
-/// build.rs) и скачанных (размер и время записи) — без чтения самих списков.
-fn fingerprint(dir: &Path, extra: Extra) -> String {
-    let mut sha = Sha256::new();
-    sha.update(FORMAT);
-    sha.update(env!("CARGO_PKG_VERSION"));
-    sha.update(env!("BASTION_ADBLOCK_LISTS"));
-    for source in lists::sources(extra.cookies) {
-        let (len, written) = fs::metadata(lists::path_of(dir, source))
-            .map(|m| {
-                let written = m
-                    .modified()
-                    .ok()
-                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_nanos());
-                (m.len(), written)
-            })
-            .unwrap_or((0, 0));
-        sha.update(source.id);
-        sha.update(len.to_le_bytes());
-        sha.update(written.to_le_bytes());
-    }
-    if extra.recorders != 0 {
-        sha.update(crate::tabs::shield::recorder_rules(extra.recorders));
-    }
-    format!("{:x}", sha.finalize())
-}
-
-/// Правила этих списков уже скомпилированы: что за списки (для настроек).
-pub fn compiled(dir: &Path, extra: Extra) -> Option<Vec<ListInfo>> {
-    let stamp: Stamp = crate::storage::read_json(&dir.join(STAMP))?;
-    if stamp.fingerprint != fingerprint(dir, extra) || !dir.join(STORE).is_dir() {
-        return None;
-    }
-    Some(
-        stamp
-            .lists
-            .into_iter()
-            .filter_map(|l| {
-                let source = lists::SOURCES.iter().find(|s| s.id == l.id)?;
-                Some(ListInfo {
-                    id: source.id,
-                    title: source.title,
-                    version: l.version,
-                    modified: l.modified,
-                    downloaded: l.downloaded,
-                })
-            })
-            .collect(),
-    )
-}
-
-/// Правила для WebKit (JSON) и отметка о том, из чего они.
-pub struct Rules {
-    stamp: Stamp,
-    json: Option<Vec<u8>>,
-}
-
-impl Rules {
-    /// В фоновом потоке.
-    pub fn build(dir: &Path, extra: Extra, texts: Vec<String>, lists: &[ListInfo]) -> Self {
-        let stamp = Stamp {
-            fingerprint: fingerprint(dir, extra),
-            lists: lists
-                .iter()
-                .map(|l| StampList {
-                    id: l.id.into(),
-                    version: l.version,
-                    modified: l.modified.clone(),
-                    downloaded: l.downloaded,
-                })
-                .collect(),
-        };
-        Self {
-            stamp,
-            json: convert(texts),
-        }
-    }
-}
-
-/// Списки → JSON блокировщика Safari.
-fn convert(texts: Vec<String>) -> Option<Vec<u8>> {
-    let mut set = adblock::lists::FilterSet::new(true);
-    for text in texts {
-        set.add_filter_list(text, adblock::lists::ParseOptions::default());
-    }
-    let (rules, _) = set.into_content_blocking().ok()?;
-    match serde_json::to_vec(&rules) {
-        Ok(json) => Some(json),
-        Err(err) => {
-            eprintln!("блокировка рекламы: правила для WebKit не собраны: {err}");
-            None
-        }
-    }
-}
 
 /// Скомпилированные правила (`WebKitUserContentFilter`, своя ссылка).
 struct Filter(*mut wk::WebKitUserContentFilter);
@@ -162,7 +49,7 @@ impl Drop for Filter {
 
 thread_local! {
     static DIR: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
-    static FILTER: RefCell<Option<Filter>> = const { RefCell::new(None) };
+    static FILTERS: RefCell<Vec<(&'static str, Filter)>> = const { RefCell::new(Vec::new()) };
     static VIEWS: RefCell<Vec<WeakRef<webkit2gtk::WebView>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -182,21 +69,30 @@ pub fn install(webview: &WebView, tab: TabId) {
     // сайт — снова по сайту.
     view.connect_load_changed(move |view, event| match event {
         LoadEvent::Started => {
-            super::reset(tab);
-            apply(view, view.uri().as_deref());
+            let uri = view.uri();
+            super::reset(tab, uri.as_deref().unwrap_or_default());
+            apply(view, uri.as_deref());
         }
         LoadEvent::Redirected => apply(view, view.uri().as_deref()),
         _ => {}
     });
-    view.connect_user_message_received(move |_, message| {
+    view.connect_user_message_received(move |view, message| {
         if message.name().as_deref() != Some("bastion-adblock") {
             return false;
         }
         if super::active() {
-            super::count(tab);
+            // Адрес запроса — из строки консоли (webext.c); пусто — в строке его нет.
+            let (url,) = message
+                .parameters()
+                .and_then(|p| p.get::<(String,)>())
+                .unwrap_or_default();
+            super::count(tab, &url, view.uri().as_deref().unwrap_or_default());
             // Отладочная сборка: проверка на Linux в CI (.github/linux-gui/adblock.sh).
             #[cfg(debug_assertions)]
-            eprintln!("блокировка рекламы: заблокировано во вкладке {tab}");
+            eprintln!(
+                "блокировка рекламы: заблокировано во вкладке {tab}: {:?}, {url}",
+                super::who(tab).0
+            );
         }
         true
     });
@@ -208,17 +104,23 @@ fn apply(view: &webkit2gtk::WebView, url: Option<&str>) {
         return;
     };
     let want = super::active() && !url.is_some_and(super::site_allowed);
-    FILTER.with(|f| match (&*f.borrow(), want) {
-        (Some(filter), true) => {
-            // SAFETY: менеджер и фильтр живые; тот же id заменяет прежний.
-            unsafe {
-                wk::webkit_user_content_manager_add_filter(
-                    ToGlibPtr::<*mut wk::WebKitUserContentManager>::to_glib_none(&manager).0,
-                    filter.0,
-                );
+    FILTERS.with(|f| {
+        let filters = f.borrow();
+        for id in [ADS, TRACKERS] {
+            match filters.iter().find(|(own, _)| *own == id) {
+                Some((_, filter)) if want => {
+                    // SAFETY: менеджер и фильтр живые; тот же id заменяет прежний.
+                    unsafe {
+                        wk::webkit_user_content_manager_add_filter(
+                            ToGlibPtr::<*mut wk::WebKitUserContentManager>::to_glib_none(&manager)
+                                .0,
+                            filter.0,
+                        );
+                    }
+                }
+                _ => manager.remove_filter_by_id(id),
             }
         }
-        _ => manager.remove_filter_by_id(ID),
     });
 }
 
@@ -243,12 +145,23 @@ fn store() -> Option<*mut wk::WebKitUserContentFilterStore> {
     Some(unsafe { wk::webkit_user_content_filter_store_new(path.as_ptr()) })
 }
 
-/// Что ждёт ответа WebKit.
+/// Что ждёт ответа WebKit: наборы готовятся по очереди.
 struct Pending {
     store: *mut wk::WebKitUserContentFilterStore,
-    /// Компилировали (`save`) эти списки; `None` — читали готовое (`load`).
+    /// Компилируем (`save`) эти списки; `None` — читаем готовое (`load`).
     stamp: Option<Stamp>,
+    /// Набор, которого ждём, и те, что после него (правила — если компилируем).
+    current: &'static str,
+    queue: VecDeque<(&'static str, Vec<u8>)>,
+    ready: Vec<(&'static str, Filter)>,
     events: EventLoopProxy<UserEvent>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        // SAFETY: ссылка на хранилище из `store()` больше не нужна.
+        unsafe { glib::gobject_ffi::g_object_unref(self.store.cast()) };
+    }
 }
 
 fn report(events: &EventLoopProxy<UserEvent>, result: Result<(), String>) {
@@ -257,54 +170,78 @@ fn report(events: &EventLoopProxy<UserEvent>, result: Result<(), String>) {
 
 /// Правила собраны: скомпилировать в хранилище и раздать вкладкам.
 pub fn compile(rules: Rules, events: EventLoopProxy<UserEvent>) {
-    let Some(json) = rules.json else {
+    let Some(queue) = rules.sets else {
         report(&events, Err("правила для WebKit не собрались".into()));
         return;
     };
-    let (Some(store), Ok(id)) = (store(), CString::new(ID)) else {
+    let Some(store) = store() else {
         report(&events, Err("нет папки для правил WebKit".into()));
         return;
     };
-    let pending = Box::into_raw(Box::new(Pending {
+    next(Pending {
         store,
         stamp: Some(rules.stamp),
+        current: ADS,
+        queue,
+        ready: Vec::new(),
         events,
-    }));
-    let bytes = glib::Bytes::from_owned(json);
-    // SAFETY: строки и байты живут до конца вызова (GBytes WebKit держит сам);
-    // `pending` вернётся в колбэк ровно один раз.
-    unsafe {
-        wk::webkit_user_content_filter_store_save(
-            store,
-            id.as_ptr(),
-            ToGlibPtr::<*mut glib::ffi::GBytes>::to_glib_none(&bytes).0,
-            ptr::null_mut(),
-            Some(done),
-            pending.cast(),
-        );
-    }
+    });
 }
 
 /// Правила этих списков уже скомпилированы: WebKit их только прочитает.
-pub fn load(events: EventLoopProxy<UserEvent>) {
-    let (Some(store), Ok(id)) = (store(), CString::new(ID)) else {
+pub fn load(extra: Extra, events: EventLoopProxy<UserEvent>) {
+    let Some(store) = store() else {
         let _ = events.send_event(UserEvent::Adblock(Event::Stale));
         return;
     };
-    let pending = Box::into_raw(Box::new(Pending {
+    let mut queue = VecDeque::from([(ADS, Vec::new())]);
+    if extra.tracking() {
+        queue.push_back((TRACKERS, Vec::new()));
+    }
+    next(Pending {
         store,
         stamp: None,
+        current: ADS,
+        queue,
+        ready: Vec::new(),
         events,
-    }));
-    // SAFETY: как в `compile`.
+    });
+}
+
+/// Просит у WebKit следующий набор, а когда готовы все — отдаёт их вкладкам.
+fn next(mut pending: Pending) {
+    let Some((id, json)) = pending.queue.pop_front() else {
+        finish(pending);
+        return;
+    };
+    pending.current = id;
+    let Ok(name) = CString::new(id) else {
+        return;
+    };
+    let (store, loading) = (pending.store, pending.stamp.is_none());
+    let pending = Box::into_raw(Box::new(pending)).cast();
+    // SAFETY: строки и байты живут до конца вызова (GBytes WebKit держит сам);
+    // `pending` вернётся в колбэк ровно один раз, хранилище живёт вместе с ним.
     unsafe {
-        wk::webkit_user_content_filter_store_load(
-            store,
-            id.as_ptr(),
-            ptr::null_mut(),
-            Some(done),
-            pending.cast(),
-        );
+        if loading {
+            wk::webkit_user_content_filter_store_load(
+                store,
+                name.as_ptr(),
+                ptr::null_mut(),
+                Some(done),
+                pending,
+            );
+        } else {
+            let bytes = glib::Bytes::from_owned(json);
+            wk::webkit_user_content_filter_store_save(
+                store,
+                name.as_ptr(),
+                ToGlibPtr::<*mut glib::ffi::GBytes>::to_glib_none(&bytes).0,
+                ptr::null_mut(),
+                Some(done),
+                pending,
+            );
+        }
     }
 }
 
@@ -313,8 +250,8 @@ unsafe extern "C" fn done(
     result: *mut gtk::gio::ffi::GAsyncResult,
     data: glib::ffi::gpointer,
 ) {
-    // SAFETY: `data` — `Pending` из `compile`/`load`, колбэк зовётся один раз.
-    let pending = unsafe { Box::from_raw(data.cast::<Pending>()) };
+    // SAFETY: `data` — `Pending` из `next`, колбэк зовётся один раз.
+    let mut pending = unsafe { Box::from_raw(data.cast::<Pending>()) };
     let loading = pending.stamp.is_none();
     let mut error: *mut glib::ffi::GError = ptr::null_mut();
     // SAFETY: хранилище живо до конца колбэка, результат — от него же.
@@ -335,15 +272,12 @@ unsafe extern "C" fn done(
             text
         }
     });
-    // SAFETY: ссылка на хранилище из `store()` больше не нужна.
-    unsafe { glib::gobject_ffi::g_object_unref(pending.store.cast()) };
-    let dir = DIR.with(|d| d.borrow().clone());
     if filter.is_null() {
         let text = message.unwrap_or_else(|| "WebKit не принял правила".into());
-        eprintln!("блокировка рекламы: {text}");
+        eprintln!("блокировка рекламы: {}: {text}", pending.current);
         if loading {
             // Готового нет или оно испорчено: собрать и скомпилировать заново.
-            let _ = fs::remove_file(dir.join(STAMP));
+            let _ = fs::remove_file(DIR.with(|d| d.borrow().join(STAMP)));
             let _ = pending.events.send_event(UserEvent::Adblock(Event::Stale));
         } else {
             report(
@@ -353,12 +287,21 @@ unsafe extern "C" fn done(
         }
         return;
     }
+    let current = pending.current;
+    pending.ready.push((current, Filter(filter)));
+    next(*pending);
+}
+
+/// Все наборы готовы.
+fn finish(mut pending: Pending) {
+    let loading = pending.stamp.is_none();
     if let Some(stamp) = &pending.stamp
-        && let Err(err) = crate::storage::write_json(&dir.join(STAMP), stamp)
+        && let Err(err) = crate::storage::write_json(&DIR.with(|d| d.borrow().join(STAMP)), stamp)
     {
         eprintln!("блокировка рекламы: отметка о правилах не записана: {err:#}");
     }
-    FILTER.with(|f| *f.borrow_mut() = Some(Filter(filter)));
+    let ready = std::mem::take(&mut pending.ready);
+    FILTERS.with(|f| *f.borrow_mut() = ready);
     super::mark_ready();
     refresh();
     eprintln!(
@@ -370,80 +313,4 @@ unsafe extern "C" fn done(
         }
     );
     report(&pending.events, Ok(()));
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    const ALL: Extra = Extra {
-        cookies: true,
-        recorders: u32::MAX,
-    };
-    const NO_COOKIES: Extra = Extra {
-        cookies: false,
-        recorders: u32::MAX,
-    };
-    const NO_RECORDERS: Extra = Extra {
-        cookies: true,
-        recorders: 0,
-    };
-
-    #[test]
-    fn rules_for_webkit() {
-        super::super::domain::install();
-        let dir = std::env::temp_dir().join("bastion-adblock-no-such-dir");
-        let texts: Vec<String> = lists::load(&dir, true)
-            .into_iter()
-            .map(|l| l.text)
-            .collect();
-        let json = convert(texts).unwrap();
-        let rules: Vec<serde_json::Value> = serde_json::from_slice(&json).unwrap();
-        // WebKit больше 150 000 правил в одном списке не принимает.
-        assert!(
-            rules.len() > 10_000 && rules.len() < 150_000,
-            "{}",
-            rules.len()
-        );
-        let has = |kind: &str| rules.iter().any(|r| r["action"]["type"] == kind);
-        // Правила `:style()` (вернуть прокрутку) WebKit не умеет — страницу целиком
-        // они прятать не должны.
-        assert!(!rules.iter().any(|r| {
-            r["action"]["type"] == "css-display-none"
-                && r["action"]["selector"]
-                    .as_str()
-                    .is_some_and(|s| s.split(',').any(|s| matches!(s.trim(), "body" | "html")))
-        }));
-        assert!(has("block") && has("css-display-none") && has("ignore-previous-rules"));
-    }
-
-    #[test]
-    fn stamp_follows_downloaded_lists() {
-        let dir =
-            std::env::temp_dir().join(format!("bastion-adblock-stamp-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(dir.join(STORE)).unwrap();
-        let before = fingerprint(&dir, ALL);
-        assert_eq!(before, fingerprint(&dir, ALL));
-        // Окошки cookie не скрываем — набор списков другой.
-        assert_ne!(before, fingerprint(&dir, NO_COOKIES));
-        assert_ne!(before, fingerprint(&dir, NO_RECORDERS));
-        let stamp = Stamp {
-            fingerprint: before.clone(),
-            lists: vec![StampList {
-                id: "easylist".into(),
-                version: 1,
-                modified: String::new(),
-                downloaded: false,
-            }],
-        };
-        crate::storage::write_json(&dir.join(STAMP), &stamp).unwrap();
-        assert_eq!(compiled(&dir, ALL).unwrap()[0].title, "EasyList");
-        // Скачали свежий список — прежние правила не годятся.
-        fs::write(dir.join("easylist.txt"), "[Adblock Plus 2.0]").unwrap();
-        assert_ne!(fingerprint(&dir, ALL), before);
-        assert!(compiled(&dir, ALL).is_none());
-        let _ = fs::remove_dir_all(&dir);
-    }
 }

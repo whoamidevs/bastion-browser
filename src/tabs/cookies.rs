@@ -1,4 +1,4 @@
-//! Cookie одного сайта: текст для буфера обмена и обратно, чтение и запись в профиль.
+//! Cookie одного сайта: текст для буфера обмена и обратно, чтение, запись в профиль и удаление.
 //!
 //! Текст — JSON, который понимают и расширения вроде Cookie-Editor, так что cookie
 //! переносятся и между Bastion и другим браузером. Вставлять можно ещё и строку
@@ -255,6 +255,57 @@ fn checked(cookie: Cookie) -> Option<Cookie> {
     ok.then_some(cookie)
 }
 
+/// Строка таблицы `moz_cookies` из Firefox.
+pub struct FirefoxRow {
+    pub name: String,
+    pub value: String,
+    /// С точкой в начале — и для поддоменов.
+    pub host: String,
+    pub path: String,
+    /// Секунды Unix, в новых версиях Firefox — миллисекунды.
+    pub expiry: i64,
+    pub secure: bool,
+    pub http_only: bool,
+    pub same_site: i64,
+}
+
+/// Cookie из Firefox. `None` — просрочена или движок её всё равно не примет.
+pub fn from_firefox(row: FirefoxRow) -> Option<Cookie> {
+    /// Столько секунд наступит в 5138 году: число больше — это миллисекунды.
+    const MAX_SECS: i64 = 100_000_000_000;
+    let expires = if row.expiry > MAX_SECS {
+        row.expiry / 1000
+    } else {
+        row.expiry
+    } as f64;
+    let cookie = checked(Cookie {
+        name: row.name,
+        value: row.value,
+        domain: row.host,
+        path: row.path,
+        secure: row.secure,
+        http_only: row.http_only,
+        same_site: match row.same_site {
+            0 => unrestricted(row.secure),
+            1 => Some(SameSite::Lax),
+            2 => Some(SameSite::Strict),
+            // 256 — сайт ничего не указал.
+            _ => None,
+        },
+        expires: Some(expires),
+    })?;
+    (expires > now()).then_some(cookie)
+}
+
+/// Сколько разных сайтов у этих cookie.
+pub fn sites(cookies: &[Cookie]) -> usize {
+    cookies
+        .iter()
+        .map(|c| crate::adblock::domain::site(c.domain.trim_start_matches('.')))
+        .collect::<std::collections::HashSet<_>>()
+        .len()
+}
+
 /// Сколько из `wanted` на самом деле лежит в профиле: движок молча отбрасывает cookie,
 /// которые не по правилам.
 pub fn stored(wanted: &[Cookie], now: &[Cookie]) -> usize {
@@ -408,9 +459,35 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
+#[cfg(windows)]
+pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    use windows_core::HSTRING;
+
+    let manager = manager(webview)?;
+    for c in cookies {
+        // SAFETY: объекты живые, строки живут до конца вызовов.
+        let removed = unsafe {
+            manager
+                .CreateCookie(
+                    &HSTRING::from(&c.name),
+                    &HSTRING::from(&c.value),
+                    &HSTRING::from(&c.domain),
+                    &HSTRING::from(&c.path),
+                )
+                .and_then(|cookie| manager.DeleteCookie(&cookie))
+        };
+        // Одна неудача не мешает остальным; остаток покажет `stored`.
+        if let Err(err) = removed {
+            eprintln!("cookie не удалена движком: {}", err.code());
+        }
+    }
+    Ok(())
+}
+
 /// Менеджер cookie того окружения WebKitGTK, где живёт webview.
 #[cfg(target_os = "linux")]
-fn manager(webview: &WebView) -> anyhow::Result<webkit2gtk::CookieManager> {
+pub(super) fn manager(webview: &WebView) -> anyhow::Result<webkit2gtk::CookieManager> {
     use anyhow::Context;
     use webkit2gtk::{WebViewExt, WebsiteDataManagerExt};
     use wry::WebViewExtUnix;
@@ -533,17 +610,141 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn read(
-    _webview: &WebView,
-    _done: impl FnOnce(anyhow::Result<Vec<Cookie>>) + 'static,
-) -> anyhow::Result<()> {
-    anyhow::bail!("на этой системе cookie пока не читаются")
+/// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
+#[cfg(target_os = "linux")]
+pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    use webkit2gtk::CookieManagerExt;
+    let manager = manager(webview)?;
+    for c in cookies {
+        let mut cookie = soup::Cookie::new(&c.name, &c.value, &c.domain, &c.path, -1);
+        manager.delete_cookie(&mut cookie, None::<&gtk::gio::Cancellable>, |_| {});
+    }
+    Ok(())
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub fn write(_webview: &WebView, _cookies: &[Cookie]) -> anyhow::Result<()> {
-    anyhow::bail!("на этой системе cookie пока не записываются")
+/// Все cookie профиля этого webview. Ответ WebKit приходит позже, в главном потоке.
+///
+/// Не `wry::WebView::cookies`: тот ждёт ответа, не отпуская главный поток.
+#[cfg(target_os = "macos")]
+pub fn read(
+    webview: &WebView,
+    done: impl FnOnce(anyhow::Result<Vec<Cookie>>) + 'static,
+) -> anyhow::Result<()> {
+    use objc2_foundation::{NSArray, NSHTTPCookie};
+
+    let done = std::cell::Cell::new(Some(done));
+    let handler = block2::RcBlock::new(move |list: std::ptr::NonNull<NSArray<NSHTTPCookie>>| {
+        // SAFETY: WebKit передаёт живой список на время вызова.
+        let list = unsafe { list.as_ref() };
+        if let Some(done) = done.take() {
+            done(Ok(list.iter().map(|c| from_engine(&c)).collect()));
+        }
+    });
+    let store = crate::mac::data_store(&crate::mac::raw(webview));
+    // SAFETY: хранилище живое, вызов в главном потоке; обработчик WebKit держит сам.
+    unsafe { store.httpCookieStore().getAllCookies(&handler) };
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn from_engine(c: &objc2_foundation::NSHTTPCookie) -> Cookie {
+    use objc2_foundation::{NSHTTPCookieSameSiteLax, NSHTTPCookieSameSiteStrict};
+    // SAFETY: строки-константы Foundation.
+    let (lax, strict) = unsafe { (NSHTTPCookieSameSiteLax, NSHTTPCookieSameSiteStrict) };
+    Cookie {
+        name: c.name().to_string(),
+        value: c.value().to_string(),
+        domain: c.domain().to_string(),
+        path: c.path().to_string(),
+        secure: c.isSecure(),
+        http_only: c.isHTTPOnly(),
+        same_site: match c.sameSitePolicy() {
+            Some(policy) if *policy == *lax => Some(SameSite::Lax),
+            Some(policy) if *policy == *strict => Some(SameSite::Strict),
+            _ => unrestricted(c.isSecure()),
+        },
+        expires: c.expiresDate().map(|at| at.timeIntervalSince1970()),
+    }
+}
+
+/// Наша запись → cookie движка; `None` — движок такую не примет.
+#[cfg(target_os = "macos")]
+fn to_engine(c: &Cookie) -> Option<objc2::rc::Retained<objc2_foundation::NSHTTPCookie>> {
+    use objc2::{rc::Retained, runtime::AnyObject};
+    use objc2_foundation::{
+        NSCopying, NSDate, NSDictionary, NSHTTPCookie, NSHTTPCookieDomain, NSHTTPCookieExpires,
+        NSHTTPCookieName, NSHTTPCookiePath, NSHTTPCookieSameSiteLax, NSHTTPCookieSameSitePolicy,
+        NSHTTPCookieSameSiteStrict, NSHTTPCookieSecure, NSHTTPCookieValue, NSString,
+    };
+
+    let object = |text: &str| -> Retained<AnyObject> { NSString::from_str(text).into() };
+    // SAFETY: ключи — строки-константы Foundation, значения — тех типов, что описаны
+    // у ключей (строка или дата).
+    unsafe {
+        let http_only = NSString::from_str("HttpOnly");
+        let mut fields: Vec<(&NSString, Retained<AnyObject>)> = vec![
+            (NSHTTPCookieName, object(&c.name)),
+            (NSHTTPCookieValue, object(&c.value)),
+            (NSHTTPCookieDomain, object(&c.domain)),
+            (NSHTTPCookiePath, object(&c.path)),
+        ];
+        if c.secure {
+            fields.push((NSHTTPCookieSecure, object("TRUE")));
+        }
+        if c.http_only {
+            fields.push((&http_only, object("TRUE")));
+        }
+        match c.same_site {
+            Some(SameSite::Lax) => {
+                fields.push((
+                    NSHTTPCookieSameSitePolicy,
+                    NSHTTPCookieSameSiteLax.copy().into(),
+                ));
+            }
+            Some(SameSite::Strict) => {
+                fields.push((
+                    NSHTTPCookieSameSitePolicy,
+                    NSHTTPCookieSameSiteStrict.copy().into(),
+                ));
+            }
+            Some(SameSite::None) | None => {}
+        }
+        if let Some(at) = c.expires {
+            fields.push((
+                NSHTTPCookieExpires,
+                NSDate::dateWithTimeIntervalSince1970(at).into(),
+            ));
+        }
+        let (keys, values): (Vec<_>, Vec<_>) = fields.into_iter().unzip();
+        NSHTTPCookie::cookieWithProperties(&NSDictionary::from_retained_objects(&keys, &values))
+    }
+}
+
+/// Кладёт cookie в профиль этого webview. Что движок отбросил, видно только при чтении:
+/// оно встаёт в очередь за этими записями.
+#[cfg(target_os = "macos")]
+pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    let store = crate::mac::data_store(&crate::mac::raw(webview));
+    // SAFETY: чтение свойства живого хранилища.
+    let store = unsafe { store.httpCookieStore() };
+    for cookie in cookies.iter().filter_map(to_engine) {
+        // SAFETY: хранилище и cookie живые, вызов в главном потоке.
+        unsafe { store.setCookie_completionHandler(&cookie, None) };
+    }
+    Ok(())
+}
+
+/// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
+#[cfg(target_os = "macos")]
+pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    let store = crate::mac::data_store(&crate::mac::raw(webview));
+    // SAFETY: чтение свойства живого хранилища.
+    let store = unsafe { store.httpCookieStore() };
+    for cookie in cookies.iter().filter_map(to_engine) {
+        // SAFETY: хранилище и cookie живые, вызов в главном потоке.
+        unsafe { store.deleteCookie_completionHandler(&cookie, None) };
+    }
+    Ok(())
 }
 
 #[cfg(test)]

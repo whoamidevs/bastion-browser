@@ -16,6 +16,8 @@ use std::{
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use super::Extra;
+
 /// Как часто проверять списки. Сами списки обещают свежесть на 1–4 дня.
 pub const UPDATE_EVERY: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 /// Больше этого список не бывает (EasyList — около 2 МБ).
@@ -30,19 +32,32 @@ pub struct Source {
     /// Имя файла в профиле и в `assets/adblock`.
     pub id: &'static str,
     pub title: &'static str,
-    /// Список окошек «Примите cookie»: нужен, только если их велено скрывать.
-    cookies: bool,
-    /// Откуда качать: первый адрес, а не ответил — следующий.
+    /// Когда список нужен.
+    need: Need,
+    /// Откуда качать: первый адрес, а не ответил — следующий. Пусто — список свой, он
+    /// обновляется вместе с Bastion.
     urls: &'static [&'static str],
     /// Встроенная копия, сжатая build.rs.
     packed: &'static [u8],
 }
 
-pub static SOURCES: [Source; 3] = [
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Need {
+    /// Реклама: пока блокировка включена.
+    Always,
+    /// Окошки «Примите cookie»: если их велено скрывать.
+    Cookies,
+    /// Счётчики и сбор статистики.
+    Counters,
+    /// Отчёты сайтов самим себе.
+    Telemetry,
+}
+
+pub static SOURCES: [Source; 6] = [
     Source {
         id: "easylist",
         title: "EasyList",
-        cookies: false,
+        need: Need::Always,
         urls: &[
             "https://easylist-downloads.adblockplus.org/easylist.txt",
             "https://easylist.to/easylist/easylist.txt",
@@ -52,14 +67,14 @@ pub static SOURCES: [Source; 3] = [
     Source {
         id: "ruadlist",
         title: "RuAdList",
-        cookies: false,
+        need: Need::Always,
         urls: &["https://easylist-downloads.adblockplus.org/advblock.txt"],
         packed: include_bytes!(concat!(env!("OUT_DIR"), "/ruadlist.txt.z")),
     },
     Source {
         id: "cookies",
         title: "EasyList Cookie",
-        cookies: true,
+        need: Need::Cookies,
         urls: &[
             // С правилами `:style()`: они возвращают прокрутку, которую сайт
             // выключает, пока открыто окошко. Во втором, основном списке их нет.
@@ -68,11 +83,41 @@ pub static SOURCES: [Source; 3] = [
         ],
         packed: include_bytes!(concat!(env!("OUT_DIR"), "/cookies.txt.z")),
     },
+    Source {
+        id: "easyprivacy",
+        title: "EasyPrivacy",
+        need: Need::Counters,
+        urls: &[
+            "https://easylist-downloads.adblockplus.org/easyprivacy.txt",
+            "https://easylist.to/easylist/easyprivacy.txt",
+        ],
+        packed: include_bytes!(concat!(env!("OUT_DIR"), "/easyprivacy.txt.z")),
+    },
+    Source {
+        id: "counters",
+        title: "RU AdList: Counters",
+        need: Need::Counters,
+        urls: &["https://easylist-downloads.adblockplus.org/cntblock.txt"],
+        packed: include_bytes!(concat!(env!("OUT_DIR"), "/counters.txt.z")),
+    },
+    // Свой список: собран обходом популярных сайтов (.github/telemetry).
+    Source {
+        id: "telemetry",
+        title: "Телеметрия сайтов",
+        need: Need::Telemetry,
+        urls: &[],
+        packed: include_bytes!(concat!(env!("OUT_DIR"), "/telemetry.txt.z")),
+    },
 ];
 
-/// Списки, которые сейчас нужны: `cookies` — скрывать ли окошки «Примите cookie».
-pub fn sources(cookies: bool) -> impl Iterator<Item = &'static Source> {
-    SOURCES.iter().filter(move |s| cookies || !s.cookies)
+/// Списки, которые сейчас нужны.
+pub fn sources(extra: Extra) -> impl Iterator<Item = &'static Source> {
+    SOURCES.iter().filter(move |s| match s.need {
+        Need::Always => true,
+        Need::Cookies => extra.cookies,
+        Need::Counters => extra.counters,
+        Need::Telemetry => extra.telemetry,
+    })
 }
 
 /// Список, по которому собран движок.
@@ -86,6 +131,8 @@ pub struct Loaded {
     pub modified: String,
     /// Свежая копия из профиля, а не встроенная.
     pub downloaded: bool,
+    /// Список против слежки, а не против рекламы.
+    pub tracking: bool,
     pub text: String,
 }
 
@@ -112,8 +159,8 @@ fn downloaded(dir: &Path, source: &Source) -> Option<String> {
 }
 
 /// Нужные списки: для каждого — более новая из двух копий.
-pub fn load(dir: &Path, cookies: bool) -> Vec<Loaded> {
-    sources(cookies)
+pub fn load(dir: &Path, extra: Extra) -> Vec<Loaded> {
+    sources(extra)
         .filter_map(|source| {
             let built_in = match embedded(source) {
                 Ok(text) => Some(text),
@@ -122,7 +169,9 @@ pub fn load(dir: &Path, cookies: bool) -> Vec<Loaded> {
                     None
                 }
             };
-            let fresh = downloaded(dir, source);
+            let fresh = (!source.urls.is_empty())
+                .then(|| downloaded(dir, source))
+                .flatten();
             let pick = match (built_in, fresh) {
                 (Some(a), Some(b)) => {
                     if version(&b) > version(&a) {
@@ -142,6 +191,7 @@ pub fn load(dir: &Path, cookies: bool) -> Vec<Loaded> {
                 version: version(&text),
                 modified: header(&text, "Last modified").unwrap_or_default(),
                 downloaded,
+                tracking: matches!(source.need, Need::Counters | Need::Telemetry),
                 text,
             })
         })
@@ -190,11 +240,11 @@ fn valid(text: &str) -> bool {
 
 /// Скачивает новые версии списков. Возвращает id изменившихся; ни один адрес
 /// списка не ответил — ошибка (остальные списки при этом обновляются).
-pub fn update(dir: &Path, cookies: bool) -> Result<Vec<&'static str>> {
+pub fn update(dir: &Path, extra: Extra) -> Result<Vec<&'static str>> {
     crate::storage::private_dir(dir).context("нет папки для списков")?;
     let mut changed = Vec::new();
     let mut failed = None;
-    for source in sources(cookies) {
+    for source in sources(extra).filter(|s| !s.urls.is_empty()) {
         match fetch(dir, source) {
             Ok(true) => changed.push(source.id),
             Ok(false) => {}
@@ -299,7 +349,9 @@ curl: try 'curl --help' for more information"
     fn embedded_lists_unpack() {
         for source in &SOURCES {
             let text = embedded(source).unwrap();
-            assert!(valid(&text), "{}", source.title);
+            // Свой список короче, чем принимаем из сети.
+            assert!(valid(&text) || source.urls.is_empty(), "{}", source.title);
+            assert!(text.lines().count() > 300, "{}", source.title);
             assert!(version(&text) > 202_000_000_000, "{}", source.title);
             assert!(header(&text, "Last modified").is_some(), "{}", source.title);
         }
@@ -353,7 +405,7 @@ curl: try 'curl --help' for more information"
             fresh.replace("999912312359", "200001010000"),
         )
         .unwrap();
-        assert_eq!(load(&dir, false).len(), 2);
+        assert_eq!(load(&dir, Extra::default()).len(), 2);
         fs::write(
             dir.join("cookies.txt"),
             fresh
@@ -361,14 +413,17 @@ curl: try 'curl --help' for more information"
                 .replace("31 Dec 9999 23:59", "9999-12-31 23:59"),
         )
         .unwrap();
-        let lists = load(&dir, true);
-        assert_eq!(lists.len(), 3);
+        let lists = load(&dir, Extra::ALL);
+        assert_eq!(lists.len(), SOURCES.len());
         assert!(lists[2].id == "cookies" && lists[2].downloaded);
+        // Свой список с диска не берётся: он обновляется вместе с Bastion.
+        fs::write(dir.join("telemetry.txt"), &fresh).unwrap();
+        assert!(!load(&dir, Extra::ALL).last().unwrap().downloaded);
         assert!(lists[0].downloaded && lists[0].version == 999_912_312_359);
         assert!(!lists[1].downloaded);
         // Не список — не берётся.
         fs::write(dir.join("easylist.txt"), "<html>").unwrap();
-        assert!(!load(&dir, true)[0].downloaded);
+        assert!(!load(&dir, Extra::ALL)[0].downloaded);
         let _ = fs::remove_dir_all(&dir);
     }
 }

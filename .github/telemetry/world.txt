@@ -1,0 +1,81 @@
+# Популярные сайты разных стран для сбора телеметрии (crawl.js), вдобавок к
+# .github/site-check/sites.txt. В строке — сайты через пробел.
+
+# Общение, видео, музыка, игры
+threads.net messenger.com snapchat.com tumblr.com flickr.com deviantart.com behance.net dribbble.com patreon.com substack.com kickstarter.com indiegogo.com goodreads.com letterboxd.com last.fm deezer.com tidal.com bandcamp.com mixcloud.com audible.com
+hulu.com disneyplus.com hbomax.com primevideo.com paramountplus.com peacocktv.com crunchyroll.com dailymotion.com kick.com rumble.com bilibili.com nicovideo.jp gog.com ea.com ubisoft.com playstation.com xbox.com nintendo.com riotgames.com blizzard.com
+humblebundle.com itch.io nexusmods.com curseforge.com gamespot.com polygon.com kotaku.com pcgamer.com eurogamer.net metacritic.com rottentomatoes.com lichess.org store.steampowered.com steamcommunity.com
+
+# США
+yahoo.com finance.yahoo.com msn.com aol.com nbcnews.com cbsnews.com abcnews.go.com npr.org apnews.com politico.com axios.com time.com newsweek.com latimes.com nypost.com theatlantic.com newyorker.com economist.com ft.com cnbc.com marketwatch.com huffpost.com buzzfeed.com vox.com slate.com vice.com
+engadget.com cnet.com zdnet.com tomshardware.com pcmag.com gizmodo.com mashable.com digitaltrends.com androidcentral.com macrumors.com 9to5mac.com nationalgeographic.com scientificamerican.com nature.com science.org sciencedirect.com springer.com researchgate.net academia.edu jstor.org britannica.com dictionary.com merriam-webster.com
+investopedia.com nerdwallet.com bankrate.com zillow.com realtor.com redfin.com apartments.com craigslist.org yelp.com opentable.com doordash.com ubereats.com grubhub.com instacart.com foodnetwork.com mayoclinic.org nih.gov cdc.gov usps.com ups.com fedex.com dhl.com usa.gov weather.gov cars.com autotrader.com carvana.com tesla.com ford.com toyota.com bmw.com mercedes-benz.com
+samsclub.com kohls.com jcpenney.com ulta.com dickssportinggoods.com autozone.com gamestop.com michaels.com petco.com petsmart.com cvs.com walgreens.com lululemon.com underarmour.com puma.com uniqlo.com levi.com victoriassecret.com bathandbodyworks.com qvc.com backcountry.com rei.com bhphotovideo.com
+dell.com hp.com lenovo.com samsung.com sony.com lg.com asus.com intel.com nvidia.com amd.com logitech.com mi.com huawei.com oneplus.com
+fidelity.com schwab.com vanguard.com robinhood.com etrade.com citi.com usbank.com pnc.com discover.com sofi.com creditkarma.com intuit.com statefarm.com allstate.com xfinity.com spectrum.com indeed.com glassdoor.com monster.com ziprecruiter.com upwork.com fiverr.com freelancer.com
+nba.com nfl.com mlb.com nhl.com fifa.com uefa.com formula1.com bleacherreport.com cbssports.com goal.com flashscore.com sofascore.com livescore.com transfermarkt.com
+
+# Великобритания
+sky.com telegraph.co.uk independent.co.uk mirror.co.uk thesun.co.uk express.co.uk metro.co.uk standard.co.uk itv.com channel4.com tesco.com sainsburys.co.uk asda.com argos.co.uk johnlewis.com marksandspencer.com next.co.uk boots.com currys.co.uk diy.com screwfix.com very.co.uk boohoo.com
+rightmove.co.uk zoopla.co.uk autotrader.co.uk gumtree.com moneysavingexpert.com barclays.co.uk hsbc.co.uk lloydsbank.com natwest.com nationwide.co.uk monzo.com o2.co.uk ee.co.uk bt.com nhs.uk gov.uk thetrainline.com nationalrail.co.uk britishairways.com easyjet.com deliveroo.co.uk just-eat.co.uk
+
+# Германия, Австрия, Швейцария
+web.de gmx.net t-online.de focus.de welt.de faz.net sueddeutsche.de zeit.de stern.de n-tv.de tagesschau.de heise.de golem.de chip.de computerbild.de computerbase.de kicker.de kleinanzeigen.de mobile.de autoscout24.de immobilienscout24.de idealo.de check24.de mediamarkt.de lidl.de aldi-sued.de rewe.de dm.de rossmann.de douglas.de aboutyou.de hornbach.de obi.de
+bahn.de lufthansa.com sparkasse.de commerzbank.de ing.de n26.com telekom.de vodafone.de o2online.de xing.com chefkoch.de gutefrage.net wetter.com ardmediathek.de zdf.de rtl.de orf.at derstandard.at krone.at willhaben.at 20min.ch blick.ch digitec.ch galaxus.ch ricardo.ch sbb.ch
+
+# Франция
+lefigaro.fr 20minutes.fr leparisien.fr ouest-france.fr bfmtv.com francetvinfo.fr liberation.fr lesechos.fr lequipe.fr leboncoin.fr seloger.com cdiscount.com fnac.com darty.com boulanger.com carrefour.fr auchan.fr decathlon.fr leroymerlin.fr sncf-connect.com airfrance.fr orange.fr sfr.fr free.fr bouyguestelecom.fr credit-agricole.fr boursorama.com
+allocine.fr jeuxvideo.com marmiton.org doctolib.fr vinted.fr blablacar.fr canalplus.com tf1.fr service-public.fr ameli.fr meteofrance.com
+
+# Испания, Италия, Португалия
+elmundo.es abc.es lavanguardia.com elconfidencial.com 20minutos.es marca.com as.com sport.es rtve.es elcorteingles.es mercadona.es pccomponentes.com idealista.com fotocasa.es milanuncios.com wallapop.com infojobs.net bbva.es caixabank.es bancosantander.es movistar.es renfe.com iberia.com
+corriere.it repubblica.it gazzetta.it ilfattoquotidiano.it ansa.it lastampa.it ilsole24ore.com virgilio.it libero.it subito.it immobiliare.it trenitalia.com poste.it intesasanpaolo.com unicredit.it tim.it unieuro.it mediaworld.it esselunga.it giallozafferano.it raiplay.it publico.pt sapo.pt olx.pt record.pt worten.pt
+
+# Нидерланды, Бельгия, Скандинавия
+nu.nl nos.nl telegraaf.nl ad.nl volkskrant.nl marktplaats.nl bol.com coolblue.nl ah.nl ns.nl rabobank.nl funda.nl tweakers.net buienradar.nl hln.be nieuwsblad.be vrt.be 2dehands.be
+aftonbladet.se expressen.se svt.se dn.se blocket.se hemnet.se klarna.com vg.no dagbladet.no nrk.no finn.no dr.dk ekstrabladet.dk politiken.dk dba.dk yle.fi hs.fi iltalehti.fi is.fi tori.fi
+
+# Польша, Чехия, Венгрия, Румыния, Балканы, Балтия
+onet.pl wp.pl interia.pl gazeta.pl allegro.pl olx.pl otomoto.pl ceneo.pl mbank.pl pkobp.pl x-kom.pl empik.com tvn24.pl pudelek.pl filmweb.pl seznam.cz novinky.cz idnes.cz alza.cz heureka.cz csfd.cz sme.sk aktuality.sk bazos.sk index.hu origo.hu telex.hu emag.ro digi24.ro olx.ro hotnews.ro abv.bg dir.bg skroutz.gr in.gr
+delfi.lt delfi.lv delfi.ee postimees.ee 15min.lt ss.com
+
+# Турция, Израиль, арабские страны, Иран
+hurriyet.com.tr milliyet.com.tr sozcu.com.tr sabah.com.tr haberturk.com trendyol.com hepsiburada.com n11.com sahibinden.com eksisozluk.com yemeksepeti.com turkcell.com.tr getir.com ynet.co.il walla.co.il mako.co.il aljazeera.net aljazeera.com alarabiya.net noon.com emirates.com youm7.com digikala.com aparat.com divar.ir
+
+# Индия и соседи
+indiatimes.com timesofindia.indiatimes.com hindustantimes.com ndtv.com indianexpress.com thehindu.com news18.com indiatoday.in moneycontrol.com flipkart.com amazon.in myntra.com meesho.com snapdeal.com nykaa.com zomato.com swiggy.com irctc.co.in makemytrip.com paytm.com naukri.com cricbuzz.com espncricinfo.com hotstar.com sbi.co.in hdfcbank.com icicibank.com justdial.com olx.in dawn.com geo.tv daraz.pk prothomalo.com
+
+# Юго-Восточная Азия
+shopee.sg shopee.co.id shopee.vn lazada.sg lazada.co.th tokopedia.com detik.com kompas.com tribunnews.com liputan6.com bukalapak.com gojek.com grab.com traveloka.com vnexpress.net znews.vn tiki.vn thegioididong.com 24h.com.vn kenh14.vn sanook.com pantip.com thairath.co.th kapook.com abs-cbn.com inquirer.net rappler.com gmanetwork.com straitstimes.com channelnewsasia.com malaysiakini.com thestar.com.my mudah.my carousell.sg
+
+# Китай, Тайвань, Гонконг
+baidu.com qq.com weibo.com taobao.com tmall.com jd.com 163.com sina.com.cn sohu.com zhihu.com douban.com csdn.net douyin.com xiaohongshu.com iqiyi.com youku.com ctrip.com trip.com toutiao.com ifeng.com huanqiu.com 360.cn alibaba.com 1688.com pchome.com.tw momoshop.com.tw ettoday.net udn.com ltn.com.tw mobile01.com dcard.tw hk01.com scmp.com openrice.com
+
+# Япония, Корея
+yahoo.co.jp rakuten.co.jp amazon.co.jp jp.mercari.com ameblo.jp livedoor.com nikkei.com asahi.com yomiuri.co.jp mainichi.jp nhk.or.jp cookpad.com tabelog.com kakaku.com zozo.jp hotpepper.jp note.com qiita.com pixiv.net goo.ne.jp docomo.ne.jp softbank.jp suumo.jp jalan.net line.me
+naver.com daum.net kakao.com coupang.com gmarket.co.kr 11st.co.kr chosun.com joongang.co.kr donga.com hani.co.kr inven.co.kr dcinside.com fmkorea.com tistory.com namu.wiki
+
+# Австралия, Новая Зеландия, Канада
+news.com.au smh.com.au abc.net.au theage.com.au 9news.com.au realestate.com.au domain.com.au seek.com.au gumtree.com.au woolworths.com.au coles.com.au bunnings.com.au kmart.com.au jbhifi.com.au commbank.com.au nab.com.au telstra.com.au bom.gov.au qantas.com stuff.co.nz nzherald.co.nz trademe.co.nz
+cbc.ca theglobeandmail.com thestar.com ctvnews.ca canadiantire.ca bestbuy.ca loblaws.ca rbc.com td.com scotiabank.com bell.ca rogers.com telus.com aircanada.com kijiji.ca lapresse.ca radio-canada.ca
+
+# Бразилия и Латинская Америка
+globo.com uol.com.br terra.com.br ig.com.br r7.com folha.uol.com.br estadao.com.br metropoles.com mercadolivre.com.br magazineluiza.com.br americanas.com.br casasbahia.com.br olx.com.br ifood.com.br nubank.com.br itau.com.br bradesco.com.br bb.com.br gov.br reclameaqui.com.br shopee.com.br
+mercadolibre.com.ar mercadolibre.com.mx infobae.com clarin.com lanacion.com.ar ole.com.ar eluniversal.com.mx milenio.com televisa.com liverpool.com.mx coppel.com elektra.mx eltiempo.com semana.com falabella.com rappi.com emol.com latercera.com biobiochile.cl elcomercio.pe rpp.pe
+
+# Африка
+news24.com takealot.com jumia.com.ng punchng.com vanguardngr.com nation.africa iol.co.za jiji.ng legit.ng
+
+# Украина, Беларусь, Казахстан, Узбекистан, Грузия
+pravda.com.ua ukr.net tsn.ua olx.ua prom.ua privatbank.ua monobank.ua novaposhta.ua kufar.by av.by nur.kz tengrinews.kz zakon.kz krisha.kz olx.kz halykbank.kz kun.uz uzum.uz daryo.uz olx.uz myhome.ge
+
+# Россия: ещё
+rambler.ru sports.ru championat.com tass.ru rt.com kp.ru mk.ru aif.ru iz.ru fontanka.ru forbes.ru banki.ru sravni.ru drive2.ru ivi.ru okko.tv premier.one wink.ru litres.ru chitai-gorod.ru eldorado.ru sportmaster.ru goldapple.ru samokat.ru vkusvill.ru perekrestok.ru magnit.ru 5ka.ru lenta.com metro-cc.ru apteka.ru cdek.ru pochta.ru mts.ru megafon.ru beeline.ru t2.ru rt.ru domclick.ru youla.ru superjob.ru rabota.ru flamp.ru otzovik.com irecommend.ru zoon.ru gismeteo.ru
+gazprombank.ru raiffeisen.ru rshb.ru yoomoney.ru aeroflot.ru s7.ru pobeda.aero ostrovok.ru travel.yandex.ru music.yandex.ru market.yandex.ru worldoftanks.eu wargaming.net stopgame.ru igromania.ru playground.ru ixbt.com 3dnews.ru 4pda.to overclockers.ru cyberforum.ru stepik.org foxford.ru uchi.ru znanija.com the-village.ru afisha.ru kassir.ru
+
+# Инструменты, ИИ, справочники
+w3schools.com geeksforgeeks.org npmjs.com pypi.org docker.com kubernetes.io heroku.com render.com supabase.com firebase.google.com aws.amazon.com azure.microsoft.com cloud.google.com ibm.com oracle.com sap.com redhat.com ubuntu.com jetbrains.com postman.com airtable.com clickup.com evernote.com todoist.com calendly.com typeform.com surveymonkey.com docusign.com freshworks.com zoho.com hootsuite.com buffer.com semrush.com ahrefs.com moz.com similarweb.com statista.com crunchbase.com trustpilot.com g2.com producthunt.com
+eventbrite.com ticketmaster.com meetup.com change.org gofundme.com wikihow.com instructables.com genius.com imgur.com giphy.com unsplash.com pexels.com pixabay.com freepik.com shutterstock.com gettyimages.com istockphoto.com deepl.com translate.google.com maps.google.com claude.ai perplexity.ai chatgpt.com gemini.google.com character.ai huggingface.co kaggle.com replit.com
+
+# Поездки, одежда, еда
+qatarairways.com klm.com turkishairlines.com singaporeair.com accor.com hyatt.com ihg.com agoda.com hostelworld.com vrbo.com lonelyplanet.com timeout.com farfetch.com net-a-porter.com mytheresa.com gucci.com louisvuitton.com mango.com pullandbear.com bershka.com primark.com decathlon.com lego.com disney.com starbucks.com mcdonalds.com kfc.com dominos.com pizzahut.com coca-cola.com redbull.com

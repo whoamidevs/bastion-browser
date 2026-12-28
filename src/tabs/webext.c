@@ -1,14 +1,15 @@
-/* Расширение веб-процесса WebKitGTK для вкладок: подмена заголовка Referer,
- * запрет сайтам из интернета обращаться к устройствам локальной сети и счётчик
- * заблокированной рекламы.
+/* Расширение веб-процесса WebKitGTK для вкладок: подмена заголовка Referer, просьба
+ * не продавать данные (Sec-GPC), запрет сайтам из интернета обращаться к устройствам
+ * локальной сети и счётчик заблокированной рекламы.
  *
  * Заголовки и сами запросы WebKitGTK даёт трогать только внутри веб-процесса —
  * в сигнале WebKitWebPage::send-request. build.rs собирает этот файл в .so, Bastion
  * носит его в себе и кладёт в профиль перед первой вкладкой (src/tabs/identity.rs).
  *
  * Выбор приходит от Bastion: при запуске процесса — в данных инициализации
- * "(usat)" (режим, свой адрес, id страниц вкладок), дальше — сообщениями всем
- * процессам: "bastion-referer" "(us)" и "bastion-tab" "(t)" (id страницы новой вкладки).
+ * "(usatbas)" (режим, свой адрес, id страниц вкладок, слать ли Sec-GPC и сайты, которым
+ * не слать), дальше — сообщениями всем процессам: "bastion-referer" "(us)", "bastion-gpc"
+ * "(bas)" и "bastion-tab" "(t)" (id страницы новой вкладки).
  * Страницы интерфейса и панели ИИ живут в тех же процессах — их Referer не трогаем,
  * а запрет на локальную сеть действует для всех страниц.
  */
@@ -21,6 +22,9 @@ enum { KEEP = 0, OFF = 1, SITE = 2, CUSTOM = 3 };
 
 static guint mode = KEEP;
 static gchar *custom;
+/* Просить сайты не продавать данные (Global Privacy Control), кроме этих сайтов. */
+static gboolean gpc;
+static gchar **gpc_except;
 /* id страниц, которые вкладки (gint64 → он же). */
 static GHashTable *tabs;
 
@@ -31,6 +35,18 @@ static void set_referer(guint32 next, const gchar *value)
     mode = next <= CUSTOM ? next : KEEP;
     if (mode == CUSTOM && !*custom)
         mode = KEEP;
+}
+
+static void set_gpc(gboolean on, GVariantIter *sites)
+{
+    GStrvBuilder *list = g_strv_builder_new();
+    const gchar *site;
+    while (g_variant_iter_next(sites, "&s", &site))
+        g_strv_builder_add(list, site);
+    g_strfreev(gpc_except);
+    gpc_except = g_strv_builder_end(list);
+    g_strv_builder_unref(list);
+    gpc = on;
 }
 
 static void add_tab(guint64 id)
@@ -198,6 +214,19 @@ static gboolean crosses_into_local(const gchar *page, const gchar *target)
 
 #ifndef BASTION_WEBEXT_TEST
 
+/* Страница `uri` — с сайта из списка исключений (или его поддомена). */
+static gboolean gpc_excepted(const gchar *uri)
+{
+    gchar *host = gpc_except && *gpc_except ? host_of(uri) : NULL;
+    gboolean found = FALSE;
+    for (gchar **site = gpc_except; host && *site && !found; site++) {
+        gsize n = strlen(host), m = strlen(*site);
+        found = n >= m && !g_ascii_strcasecmp(host + n - m, *site) && (n == m || host[n - m - 1] == '.');
+    }
+    g_free(host);
+    return found;
+}
+
 /* Перенаправление загрузки самой вкладки: она уходит со страницы, которую
  * показывает (адрес вкладки WebKit уже сменил на новый, а открыт ещё старый). */
 static gboolean own_redirect(WebKitWebPage *page, WebKitURIResponse *redirect,
@@ -243,10 +272,15 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
     guint64 id = webkit_web_page_get_id(page);
     if (!g_hash_table_contains(tabs, &id))
         return FALSE;
-    if (mode == KEEP)
+    gboolean ask = gpc && !gpc_excepted(webkit_web_page_get_uri(page));
+    if (mode == KEEP && !ask)
         return FALSE;
     SoupMessageHeaders *headers = webkit_uri_request_get_http_headers(request);
     if (!headers)
+        return FALSE;
+    if (ask)
+        soup_message_headers_replace(headers, "Sec-GPC", "1");
+    if (mode == KEEP)
         return FALSE;
     if (mode == OFF) {
         soup_message_headers_remove(headers, "Referer");
@@ -265,10 +299,12 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
  *
  * Рекламу блокирует сам WebKit по правилам Bastion (src/adblock/linux.rs) и о каждой
  * заблокированной загрузке пишет в консоль страницы. По этим строкам вкладка
- * узнаёт, сколько заблокировано: ей уходит сообщение "bastion-adblock". Сигнал
+ * узнаёт, сколько заблокировано и чьё: ей уходит сообщение "bastion-adblock" "(s)" с
+ * адресом запроса (пусто — в строке его нет). Сигнал
  * консоли в WebKitGTK 2.40 объявлен устаревшим, но в API 4.1 он есть и работает. */
 
 #define BLOCKED_PREFIX "Content blocker prevented frame displaying "
+#define BLOCKED_FROM " from loading a resource from "
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 static void on_console(WebKitWebPage *page, WebKitConsoleMessage *message, gpointer data)
@@ -280,8 +316,12 @@ static void on_console(WebKitWebPage *page, WebKitConsoleMessage *message, gpoin
     guint64 id = webkit_web_page_get_id(page);
     if (!g_hash_table_contains(tabs, &id))
         return;
-    webkit_web_page_send_message_to_view(page, webkit_user_message_new("bastion-adblock", NULL), NULL,
-                                         NULL, NULL);
+    const gchar *from = strstr(text, BLOCKED_FROM);
+    webkit_web_page_send_message_to_view(
+        page,
+        webkit_user_message_new("bastion-adblock",
+                                g_variant_new("(s)", from ? from + strlen(BLOCKED_FROM) : "")),
+        NULL, NULL, NULL);
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
 
@@ -309,6 +349,14 @@ static gboolean on_message(WebKitWebExtension *extension, WebKitUserMessage *mes
         set_referer(next, value);
         return TRUE;
     }
+    if (!g_strcmp0(name, "bastion-gpc") && g_variant_is_of_type(params, G_VARIANT_TYPE("(bas)"))) {
+        gboolean on;
+        GVariantIter *sites;
+        g_variant_get(params, "(bas)", &on, &sites);
+        set_gpc(on, sites);
+        g_variant_iter_free(sites);
+        return TRUE;
+    }
     if (!g_strcmp0(name, "bastion-tab") && g_variant_is_of_type(params, G_VARIANT_TYPE("(t)"))) {
         guint64 id;
         g_variant_get(params, "(t)", &id);
@@ -323,13 +371,16 @@ G_MODULE_EXPORT void webkit_web_extension_initialize_with_user_data(WebKitWebExt
 {
     tabs = g_hash_table_new_full(g_int64_hash, g_int64_equal, g_free, NULL);
     custom = g_strdup("");
-    if (data && g_variant_is_of_type(data, G_VARIANT_TYPE("(usat)"))) {
+    if (data && g_variant_is_of_type(data, G_VARIANT_TYPE("(usatbas)"))) {
         guint32 next;
         const gchar *value;
-        GVariantIter *ids;
+        GVariantIter *ids, *sites;
         guint64 id;
-        g_variant_get(data, "(u&sat)", &next, &value, &ids);
+        gboolean on;
+        g_variant_get(data, "(u&satbas)", &next, &value, &ids, &on, &sites);
         set_referer(next, value);
+        set_gpc(on, sites);
+        g_variant_iter_free(sites);
         while (g_variant_iter_next(ids, "t", &id))
             add_tab(id);
         g_variant_iter_free(ids);

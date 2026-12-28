@@ -4,9 +4,11 @@
 // adoptedStyleSheets: строгая CSP сайта их не запрещает, в отличие от <style>.
 (() => {
   'use strict';
+  // Сначала адрес: само обращение к chrome.webview в каждом новом фрейме стоит миллисекунды,
+  // а пустых фреймов (about:blank) сайты создают сотни.
+  if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
   const wv = window.chrome && window.chrome.webview;
   if (!wv || typeof wv.postMessage !== 'function') return;
-  if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
   // Свои ссылки до скриптов сайта: подменить их потом он уже не сможет.
   const post = wv.postMessage.bind(wv);
   const listen = wv.addEventListener.bind(wv);

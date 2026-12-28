@@ -23,7 +23,8 @@ use serde::{Serialize, de::DeserializeOwned};
 
 #[derive(Debug, Clone)]
 pub struct Paths {
-    /// Корень профиля: `%LOCALAPPDATA%\Bastion\data` на Windows.
+    /// Корень профиля: `%LOCALAPPDATA%\Bastion\data` на Windows,
+    /// у пакета из Microsoft Store — папка данных пакета.
     pub root: PathBuf,
 }
 
@@ -32,10 +33,13 @@ impl Paths {
     pub fn resolve() -> Result<Self> {
         let root = match std::env::var_os("BASTION_PROFILE").filter(|v| !v.is_empty()) {
             Some(dir) => PathBuf::from(dir),
-            None => ProjectDirs::from("", "", "Bastion")
-                .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
-                .data_local_dir()
-                .to_path_buf(),
+            None => match crate::system::store_profile() {
+                Some(dir) => dir,
+                None => ProjectDirs::from("", "", "Bastion")
+                    .ok_or_else(|| anyhow!("не найдена домашняя папка пользователя"))?
+                    .data_local_dir()
+                    .to_path_buf(),
+            },
         };
         Self::open(root)
     }
@@ -147,7 +151,8 @@ pub fn write_json_compact<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_bytes(path, &serde_json::to_vec(value)?)
 }
 
-fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+/// Запись целиком: сначала рядом, потом замена.
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("json.tmp");
     // Оставшийся от сбоя `.json.tmp` (или подложенную на его месте ссылку на чужой
     // файл) убираем: удаляется сама ссылка, а не то, на что она ведёт. Новую,

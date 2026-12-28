@@ -111,7 +111,7 @@ pub(crate) struct Win {
     /// Окно просили развёрнутым (см. `show_window`).
     maximize: bool,
     /// Что последним сообщили интерфейсу о развёрнутости окна.
-    maximized: Option<bool>,
+    sized: Option<(bool, bool)>,
     /// Видео или страница (F11) на весь экран.
     fullscreen: fullscreen::State,
     /// Активную вкладку настроек закрыли, и интерфейс ещё плавно убирает их лист:
@@ -189,7 +189,7 @@ pub struct App {
     #[cfg(windows)]
     extension_history: extensions::history::State,
     /// Окно, в котором живут служебный webview расширений и новые окна сайтов.
-    #[cfg(windows)]
+    #[cfg(not(target_os = "linux"))]
     host_win: WinId,
     context: WebContext,
     /// Окна браузера; пустым список не бывает: последнее окно закрывает Bastion.
@@ -333,9 +333,8 @@ impl App {
         let window = build_window(event_loop, first.place, maximized, false)?;
         // Окна, которые открывают сайты, создаются в этом окне, а потом переезжают
         // в окно своей вкладки.
-        #[cfg(windows)]
+        #[cfg(not(target_os = "linux"))]
         crate::tabs::popups::set_parent(&window);
-        #[cfg(any(windows, target_os = "linux"))]
         crate::ui::hotkeys::install_window(&window, events.clone());
         // Папку движок создал бы и сам, но на Linux — с открытыми правами.
         let _ = crate::storage::private_dir(&paths.webview_data());
@@ -357,11 +356,33 @@ impl App {
         };
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(ui_look.theme);
+        // Чужие cookie и отчёты самого движка: решается до его запуска.
+        #[cfg(windows)]
+        {
+            crate::tabs::foreign::prepare(
+                &paths.webview_data(),
+                settings.refuses_foreign_cookies(),
+                &settings.shield_sites,
+            );
+            tab_webview::no_reports(settings.adblock().telemetry);
+        }
+        #[cfg(target_os = "macos")]
+        crate::mac::window::set_theme(matches!(ui_look.theme, wry::Theme::Dark));
         // Расширения из магазинов, поставленные прежней версией Bastion, — с нынешними
         // прослойками: движок прочтёт их фон, когда загрузит профиль вкладок. Движок
         // общий с интерфейсом и запускается вместе с ним — поэтому до интерфейса.
         #[cfg(windows)]
         let extension_restart = extensions::refresh_installed(&paths.root);
+        // Профиль вкладок — первым. Встроенная в WebView2 защита от слежки при запуске читает
+        // свои списки, и если отдельный профиль (интерфейса) загружается в это же время, она
+        // иногда теряет ответ и ждёт ровно 5 секунд: так было в каждом седьмом запуске. Пока
+        // открывается основной профиль, списки почти всегда успевают прочитаться (долгих
+        // запусков 1–2 %). Совсем паузы нет, только если защиту выключить
+        // (`EnableTrackingPrevention`), но тогда её лишатся и вкладки.
+        #[cfg(windows)]
+        let extension_host = retry_busy(&paths.root, || {
+            extensions::build_host(&window, &mut context, ui_look)
+        })?;
         // Интерфейс с доступом к командам браузера — в своём профиле без расширений, но в
         // общем со вкладками окружении (см. `ui::PROFILE`).
         let ui = retry_busy(&paths.root, || {
@@ -370,18 +391,17 @@ impl App {
         // Прежние версии держали интерфейс в отдельном окружении — его папка не нужна.
         #[cfg(windows)]
         crate::storage::drop_dir(paths.root.join("webview-ui"));
-        #[cfg(windows)]
-        let extension_host = retry_busy(&paths.root, || {
-            extensions::build_host(&window, &mut context, ui_look)
-        })?;
         #[cfg(target_os = "linux")]
         if settings.ui_cpu {
             tab_webview::render_on_cpu(&ui);
             eprintln!("интерфейс рисует процессор (настройка «Интерфейс без видеокарты»)");
         }
         // Linux: прокси — на окружение WebKitGTK, общее для интерфейса и вкладок.
-        #[cfg(target_os = "linux")]
+        // macOS: у интерфейса хранилище своё, через прокси идут его значки сайтов.
+        #[cfg(not(windows))]
         crate::net::apply_to(&ui);
+        #[cfg(target_os = "linux")]
+        crate::tabs::foreign::apply(&ui, settings.refuses_foreign_cookies());
         // Интерфейс ещё без подмены: его User-Agent — строка движка.
         crate::tabs::identity::remember_engine(&ui);
         crate::tabs::identity::install_ui(&ui);
@@ -432,7 +452,7 @@ impl App {
             extension_popup_token: 0,
             #[cfg(windows)]
             extension_history: extensions::history::State::default(),
-            #[cfg(windows)]
+            #[cfg(not(target_os = "linux"))]
             host_win: FIRST_WIN,
             context,
             wins: vec![Win::new(FIRST_WIN, window, ui, false, maximized)],
@@ -531,12 +551,15 @@ impl App {
             UserEvent::Proxy(health) => self.on_proxy_health(health),
             UserEvent::Warp(event) => self.on_warp(event),
             UserEvent::Cookies(answer) => self.on_cookies(answer),
+            UserEvent::CookiesFrom(read) => self.on_cookies_from(read),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
             UserEvent::Discord(state) => self.on_discord(state),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             UserEvent::TabNavigating(id) => self.on_navigating(id),
+            #[cfg(target_os = "macos")]
+            UserEvent::TabStopped(id) => self.on_stopped(id),
             UserEvent::OpenTab { url, ai, from } => {
                 let url = self.untracked(url);
                 self.open_from_page(url, ai, from);
@@ -574,7 +597,7 @@ impl App {
             UserEvent::FindResult(found) => self.send(&ToUi::Find { found }),
             UserEvent::Fullscreen { owner, on } => self.on_page_fullscreen(owner, on),
             UserEvent::Download(event) => self.on_download(event),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             UserEvent::DownloadsPoll => self.poll_downloads(),
             UserEvent::DownloadsTrashed(result) => self.on_downloads_trashed(result),
             UserEvent::Update(event) => return Ok(self.on_update(event)),
@@ -991,6 +1014,9 @@ impl App {
             UiCmd::PasswordCopy { text } => self.password_copy(text),
             UiCmd::CookiesCopy { site } => self.cookies_copy(&site),
             UiCmd::CookiesPaste { site } => self.cookies_paste(&site),
+            UiCmd::CookiesDelete { site: Some(site) } => self.cookies_delete(&site),
+            UiCmd::CookiesDelete { site: None } => self.cookies_delete_here(),
+            UiCmd::CookiesFrom { browser } => self.cookies_from(browser),
             #[cfg(windows)]
             UiCmd::ExtensionsList => self.run_extensions(extensions::Action::List),
             #[cfg(windows)]
@@ -1289,6 +1315,7 @@ impl App {
             UiCmd::AdblockForget { site } => self.adblock_list(&site, false),
             UiCmd::AdblockUpdate => self.adblock_update(),
             UiCmd::ShieldSite { on } => self.shield_site(on),
+            UiCmd::ShieldWatchers { clear } => self.shield_watchers(clear),
             UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
             UiCmd::ShieldForget { site } => self.shield_list(&site, false),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
@@ -2083,7 +2110,17 @@ impl App {
 
     /// Переход во вкладке начался: полоска загрузки и крутилка на вкладке — сразу по
     /// клику, а не после первого ответа сайта (`on_load` с `started` — это уже он).
-    #[cfg(windows)]
+    /// Переход кончился без новой страницы: на экране прежняя, крутилка больше не нужна.
+    #[cfg(target_os = "macos")]
+    fn on_stopped(&mut self, id: TabId) {
+        if let Some(tab) = self.tabs.get_mut(id).filter(|t| t.loading) {
+            tab.loading = false;
+            self.push_state();
+        }
+    }
+
+    /// Переход во вкладке начался (см. ниже).
+    #[cfg(any(windows, target_os = "macos"))]
     fn on_navigating(&mut self, id: TabId) {
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
@@ -2548,6 +2585,8 @@ impl App {
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
         self.settings.apply(incoming);
+        #[cfg(target_os = "linux")]
+        crate::tabs::foreign::apply(&self.win().ui, self.settings.refuses_foreign_cookies());
         crate::reports::set_auto(self.settings.crash_reports);
         crate::stats::set_enabled(self.settings.usage_stats && self.settings.onboarded);
         if !self.settings.search_suggest {
@@ -2795,6 +2834,8 @@ impl App {
     }
 
     fn push_proxy(&self) {
+        // Прокси включили или выключили: звонки на сайтах прячут адрес только с ним.
+        self.sync_identity();
         self.send(&ToUi::Proxy(self.net.view()));
     }
 
@@ -2826,6 +2867,9 @@ impl App {
                 self.win_mut().fullscreen.page = None;
                 self.sync_fullscreen();
             }
+            // Страница вернулась из полноэкранного окна WebKit: поставить на место.
+            #[cfg(target_os = "macos")]
+            self.apply_layout();
             return;
         }
         let shown = match owner {
@@ -3102,7 +3146,8 @@ impl App {
         }
         // Resized приходит на каждый шаг перетаскивания рамки — шлём только перемену.
         let win = self.win();
-        if win.maximized != Some(win.window.is_maximized()) {
+        let state = (win.window.is_maximized(), win.window.fullscreen().is_some());
+        if win.sized != Some(state) {
             self.push_window_state();
         }
         self.redock_mini();
@@ -3173,9 +3218,13 @@ impl App {
 
     fn push_window_state(&mut self) {
         let win = self.win_mut();
-        let maximized = win.window.is_maximized();
-        win.maximized = Some(maximized);
-        self.send(&ToUi::Window { maximized });
+        let (maximized, fullscreen) =
+            (win.window.is_maximized(), win.window.fullscreen().is_some());
+        win.sized = Some((maximized, fullscreen));
+        self.send(&ToUi::Window {
+            maximized,
+            fullscreen,
+        });
     }
 
     fn find(&self, query: &str, backwards: bool) {
@@ -3619,7 +3668,8 @@ impl App {
             let tabs = self
                 .tabs
                 .in_window(win.id)
-                .map(|t| TabView {
+                .map(|t| (t, crate::adblock::who(t.id)))
+                .map(|(t, (who, who_all))| TabView {
                     id: t.id,
                     title: &t.title,
                     url: &t.url,
@@ -3636,6 +3686,8 @@ impl App {
                     volume: t.volume,
                     zoom: crate::tabs::zoom::percent(t.zoom),
                     blocked: crate::adblock::blocked(t.id),
+                    who,
+                    who_all,
                     ads_blocked: !crate::adblock::site_allowed(&t.url),
                     watch: crate::tabs::shield::seen(t.id),
                     shielded: self.shielded(&t.url),
@@ -3747,8 +3799,9 @@ impl App {
         }
         #[cfg(target_os = "linux")]
         tab_webview::apply_theme_globally(theme);
-        #[cfg(not(any(windows, target_os = "linux")))]
-        let _ = theme;
+        // Тему сайтам WebKit берёт из вида окон программы.
+        #[cfg(target_os = "macos")]
+        crate::mac::window::set_theme(matches!(theme, wry::Theme::Dark));
     }
 
     fn page_bg(&self) -> RGBA {
@@ -3809,6 +3862,8 @@ fn build_window(
             .with_inner_size(PhysicalSize::new(p.w, p.h)),
         None => builder,
     };
+    #[cfg(target_os = "macos")]
+    let builder = crate::mac::window::style(builder);
     #[cfg(windows)]
     let builder = {
         use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows};
@@ -3883,6 +3938,11 @@ fn build_ui(
             .with_browser_extensions_enabled(!crate::net::tor_on())
             .with_profile_name(ui::PROFILE)
     };
+    #[cfg(target_os = "macos")]
+    let builder = wry::WebViewBuilderExtDarwin::with_data_store_identifier(
+        builder,
+        crate::mac::store_id(crate::mac::Store::Ui),
+    );
     let builder = tab_webview::styled(builder, look);
     // На Linux обработчик загрузок общий для всех webview, а путь выбирает первый
     // зарегистрированный — интерфейс создаётся раньше вкладок.

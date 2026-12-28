@@ -150,12 +150,13 @@ impl Sampler {
 
     /// Раскладывает процессы `tree` (Bastion первым) по вкладкам и частям браузера.
     /// `engine` — ответы движка: главный процесс окружения → его процессы;
-    /// `owners` — (главный процесс окружения, главный фрейм) → чья страница.
+    /// `owners` — (главный процесс окружения, главный фрейм) → чьи страницы: на Mac
+    /// вместо фрейма процесс, а его могут делить несколько вкладок.
     pub fn measure(
         &mut self,
         tree: &[Proc],
         engine: &[(u32, Vec<EngineProc>)],
-        owners: &HashMap<(u32, u32), Owner>,
+        owners: &HashMap<(u32, u32), Vec<Owner>>,
         now: Instant,
     ) -> View {
         let cpus = os::cpus();
@@ -203,10 +204,10 @@ impl Sampler {
                     Kind::Renderer => {
                         let mut who: Vec<Owner> = Vec::new();
                         for root in &proc.roots {
-                            if let Some(&owner) = owners.get(&(*browser, *root))
-                                && !who.contains(&owner)
-                            {
-                                who.push(owner);
+                            for owner in owners.get(&(*browser, *root)).into_iter().flatten() {
+                                if !who.contains(owner) {
+                                    who.push(*owner);
+                                }
                             }
                         }
                         if who.is_empty() {
@@ -279,9 +280,15 @@ impl Sampler {
 }
 
 /// Процесс, о котором движок не рассказал: WebKitGTK (Linux) или потомок без роли.
-/// В `/proc/<pid>/stat` имя обрезано до 15 букв.
+/// В `/proc/<pid>/stat` имя обрезано до 15 букв. На Mac у процессов WebKit имя службы.
 fn by_name(name: &str) -> Part {
-    if name.starts_with("WebKitWebProces") {
+    if let Some(service) = name.strip_prefix("com.apple.WebKit.") {
+        match service {
+            s if s.starts_with("WebContent") => Part::Pages,
+            s if s.starts_with("GPU") => Part::Gpu,
+            _ => Part::Utility,
+        }
+    } else if name.starts_with("WebKitWebProces") {
         Part::Pages
     } else if name.starts_with("WebKitNetwork") {
         Part::Utility
@@ -352,10 +359,10 @@ mod tests {
             ],
         )];
         let owners = HashMap::from([
-            ((10, 701), Owner::Tab(7)),
-            ((10, 801), Owner::Tab(8)),
-            ((10, 901), Owner::Tab(9)),
-            ((10, 1), Owner::Ui),
+            ((10, 701), vec![Owner::Tab(7)]),
+            ((10, 801), vec![Owner::Tab(8)]),
+            ((10, 901), vec![Owner::Tab(9)]),
+            ((10, 1), vec![Owner::Ui]),
         ]);
         let mut sampler = Sampler::default();
         let view = sampler.measure(&tree, &engine, &owners, Instant::now());
@@ -388,6 +395,21 @@ mod tests {
         let sum: u64 = view.tabs.iter().map(|t| t.usage.memory).sum::<u64>()
             + view.parts.iter().map(|p| p.usage.memory).sum::<u64>();
         assert_eq!(sum, view.total.memory);
+    }
+
+    /// WebKit на Mac: две вкладки в одном процессе — у обеих по половине.
+    #[test]
+    fn tabs_of_one_process_share_it() {
+        let tree = [p(1, 0, 1, 0, ""), p(2, 1, 90, 0, "")];
+        let engine = [(1, vec![r(2, Kind::Renderer, &[2])])];
+        let owners = HashMap::from([((1, 2), vec![Owner::Tab(7), Owner::Tab(8)])]);
+        let view = Sampler::default().measure(&tree, &engine, &owners, Instant::now());
+        let tabs: Vec<_> = view
+            .tabs
+            .iter()
+            .map(|t| (t.id, t.usage.memory, t.shared))
+            .collect();
+        assert_eq!(tabs, [(7, 45 * MB, true), (8, 45 * MB, true)]);
     }
 
     #[test]

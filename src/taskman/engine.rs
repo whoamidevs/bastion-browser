@@ -3,7 +3,8 @@
 //! У каждого окружения WebView2 свой главный процесс, видеокарта, службы и процессы
 //! страниц. Окружение говорит, фреймы каких страниц живут в каждом процессе
 //! страниц; поднявшись от фрейма к главному фрейму страницы, находим её webview.
-//! WebKitGTK такого не сообщает: на Linux процессы делятся только по имени.
+//! WebKitGTK такого не сообщает: на Linux процессы делятся только по имени. WebKit на Mac
+//! говорит, в каком процессе страница, и отвечает сразу.
 
 use wry::WebView;
 
@@ -196,17 +197,44 @@ unsafe fn roots(
     out
 }
 
-#[cfg(not(windows))]
+/// Главного процесса у WebKit на Mac нет: его дело делает сам Bastion.
+#[cfg(target_os = "macos")]
+pub fn browser_pid(_webview: &WebView) -> Option<u32> {
+    Some(std::process::id())
+}
+
+/// На Mac вместо номера главного фрейма — процесс страницы: WebKit говорит только его.
+#[cfg(target_os = "macos")]
+pub fn main_frame(webview: &WebView) -> Option<u32> {
+    crate::mac::page_process(webview)
+}
+
+/// Процессы страниц этих webview; один процесс могут делить несколько.
+#[cfg(target_os = "macos")]
+pub fn pages<'a>(webviews: impl Iterator<Item = &'a WebView>) -> Vec<EngineProc> {
+    let mut pids: Vec<u32> = webviews.filter_map(main_frame).collect();
+    pids.sort_unstable();
+    pids.dedup();
+    pids.into_iter()
+        .map(|pid| EngineProc {
+            pid,
+            kind: Kind::Renderer,
+            roots: vec![pid],
+        })
+        .collect()
+}
+
+#[cfg(target_os = "linux")]
 pub fn browser_pid(_webview: &WebView) -> Option<u32> {
     None
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn main_frame(_webview: &WebView) -> Option<u32> {
     None
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub fn query(_webview: &WebView, _done: impl FnOnce(Option<Vec<EngineProc>>) + 'static) -> bool {
     false
 }

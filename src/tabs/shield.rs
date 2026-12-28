@@ -7,7 +7,10 @@
 //! - узнаёт известные программы записи действий ([`RECORDERS`]: Вебвизор, Hotjar,
 //!   Clarity…), незнакомую — по слежке за каждым изменением страницы, и чужой скрипт,
 //!   который слушает и мышь, и клавиатуру всей страницы;
-//! - отвечает подменёнными значениями, если так выбрано в настройках ([`Prefs`]).
+//! - отвечает подменёнными значениями, если так выбрано в настройках ([`Prefs`]);
+//! - скрывает мелкие приметы (скорость сети, раскладку, место на диске, точную версию
+//!   браузера) и передаёт просьбу не продавать данные (`navigator.globalPrivacyControl`,
+//!   заголовок `Sec-GPC` ставит `identity`).
 //!
 //! Сами программы записи не пускает в сеть блокировщик рекламы: их адреса — ещё один
 //! список его правил ([`recorder_rules`]).
@@ -19,8 +22,9 @@
 //! не виден. Сообщение может подделать и сам сайт: это только строки в окошке щита,
 //! и [`clean`] пропускает лишь известные виды и похожее на имя сайта.
 //!
-//! Чего нет: в воркерах сайта значения настоящие (скрипты документа туда не попадают),
-//! а перебор шрифтов скрипт только замечает.
+//! Воркеры: скрипты документа туда не попадают, поэтому в воркер из `blob:` (так их
+//! заводят скрипты отпечатков) `shield.js` подкладывает сам себя с готовыми ответами.
+//! Чего нет: в воркерах, загруженных по адресу, значения настоящие.
 //!
 //! Точность проверена на сотнях сайтов: `.github/site-check`.
 
@@ -37,7 +41,7 @@ const SCRIPT: &str = include_str!("shield.js");
 const MAX_MESSAGE: usize = 16 << 10;
 /// Больше строк о странице не помним.
 const MAX_ITEMS: usize = 40;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 const WORLD: &str = "bastion-shield";
 
 /// Программы записи действий на сайтах: движения мыши, щелчки, набранное, прокрутка.
@@ -159,6 +163,82 @@ const GPUS: &[(&str, &str)] = &[
     ),
 ];
 
+/// Шрифты, которые есть на любой Windows 10 и 11, и имена, которые ими подменяются.
+/// Остальные на компьютер поставил человек или его программы.
+const FONTS: &[&str] = &[
+    "arial",
+    "arial black",
+    "bahnschrift",
+    "calibri",
+    "calibri light",
+    "cambria",
+    "cambria math",
+    "candara",
+    "candara light",
+    "comic sans ms",
+    "consolas",
+    "constantia",
+    "corbel",
+    "corbel light",
+    "courier",
+    "courier new",
+    "ebrima",
+    "franklin gothic medium",
+    "gabriola",
+    "gadugi",
+    "georgia",
+    "helvetica",
+    "impact",
+    "ink free",
+    "javanese text",
+    "leelawadee ui",
+    "lucida console",
+    "lucida sans unicode",
+    "malgun gothic",
+    "marlett",
+    "microsoft himalaya",
+    "microsoft jhenghei",
+    "microsoft new tai lue",
+    "microsoft phagspa",
+    "microsoft sans serif",
+    "microsoft tai le",
+    "microsoft yahei",
+    "microsoft yi baiti",
+    "mingliu-extb",
+    "mongolian baiti",
+    "ms gothic",
+    "ms pgothic",
+    "ms ui gothic",
+    "mv boli",
+    "myanmar text",
+    "nirmala ui",
+    "nsimsun",
+    "palatino linotype",
+    "segoe mdl2 assets",
+    "segoe print",
+    "segoe script",
+    "segoe ui",
+    "segoe ui emoji",
+    "segoe ui historic",
+    "segoe ui light",
+    "segoe ui semibold",
+    "segoe ui semilight",
+    "segoe ui symbol",
+    "simsun",
+    "simsun-extb",
+    "sylfaen",
+    "symbol",
+    "tahoma",
+    "times",
+    "times new roman",
+    "trebuchet ms",
+    "verdana",
+    "webdings",
+    "wingdings",
+    "yu gothic",
+    "yu gothic ui",
+];
+
 /// Что отвечать на чтение рисунка и звука.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -254,6 +334,9 @@ pub struct Prefs {
     pub language: String,
     /// Убрать у страниц WebRTC.
     pub no_webrtc: bool,
+    /// Звонки — только через серверы сайта и прокси: мимо прокси страница узнала бы
+    /// настоящий адрес.
+    pub hide_ip: bool,
     /// Не говорить сайту, что человек ушёл на другую вкладку.
     pub stay: bool,
     /// Не давать скриптам чужих сайтов слушать мышь и клавиатуру всей страницы.
@@ -262,6 +345,12 @@ pub struct Prefs {
     pub no_replay: bool,
     /// Не показывать список установленных голосов.
     pub no_voices: bool,
+    /// Просить не продавать данные: Global Privacy Control.
+    pub gpc: bool,
+    /// Скрывать мелкие приметы: тип сети, раскладку, место на диске, точную версию браузера.
+    pub traits: bool,
+    /// Скрывать шрифты, которых нет у большинства.
+    pub fonts: bool,
     /// Сайты, на которых защита молчит (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -299,8 +388,13 @@ impl Prefs {
     /// Язык для заголовка запросов со страницы `page`. `None` — настоящий.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn language_for(&self, page: &str) -> Option<&str> {
-        (self.enabled && !self.language.is_empty() && !super::sleep::site_kept(&self.sites, page))
-            .then_some(self.language.as_str())
+        (!self.language.is_empty() && self.covers(page)).then_some(self.language.as_str())
+    }
+
+    /// Защита действует на странице `page`.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn covers(&self, page: &str) -> bool {
+        self.enabled && !super::sleep::site_kept(&self.sites, page)
     }
 }
 
@@ -371,7 +465,7 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
     };
     let config = serde_json::json!({
         "seed": secret().seed,
-        "channel": if cfg!(target_os = "linux") { secret().channel.as_str() } else { "" },
+        "channel": if cfg!(windows) { "" } else { secret().channel.as_str() },
         "tz": zone,
         "zones": ZONES,
         "lang": prefs.language,
@@ -381,10 +475,15 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
         "machine": prefs.machine,
         "gpus": GPUS,
         "rtc": prefs.no_webrtc,
+        "ip": prefs.hide_ip,
         "stay": prefs.stay,
         "deaf": prefs.deaf,
         "replay": prefs.no_replay,
         "voices": prefs.no_voices,
+        "gpc": prefs.gpc,
+        "traits": prefs.traits,
+        "fonts": prefs.fonts,
+        "common": if prefs.fonts { FONTS } else { &[] },
         "sites": prefs.sites,
         "skip": SKIP,
         "recorders": RECORDERS,
@@ -405,7 +504,8 @@ pub struct Item {
 
 const KINDS: &[&str] = &[
     "record", "replay", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device",
-    "battery", "screen", "lang", "rtc", "voices", "media", "browser",
+    "battery", "screen", "lang", "rtc", "voices", "media", "browser", "net", "keys", "disk",
+    "apps",
 ];
 
 #[derive(Default)]
@@ -546,7 +646,25 @@ pub fn install(webview: &wry::WebView, tab: TabId) {
     });
 }
 
-#[cfg(not(target_os = "linux"))]
+/// macOS: канал тот же, что на Linux, — из изолированного мира.
+#[cfg(target_os = "macos")]
+pub fn install(webview: &wry::WebView, tab: TabId) {
+    use crate::mac::hooks;
+
+    let relay = format!(
+        "document.addEventListener('{}', (e) => webkit.messageHandlers.bastionShield.postMessage(String(e.detail)));",
+        secret().channel
+    );
+    hooks::script(webview, "shield", &relay, false, Some(WORLD));
+    hooks::listen(webview, "bastionShield", Some(WORLD), move |message| {
+        if let Some(text) = hooks::text(message) {
+            on_message(tab, &text);
+        }
+    });
+    hooks::hooks(webview).on(hooks::On::Committed, move |_| reset(tab));
+}
+
+#[cfg(windows)]
 pub fn install(_webview: &wry::WebView, _tab: TabId) {}
 
 #[cfg(test)]

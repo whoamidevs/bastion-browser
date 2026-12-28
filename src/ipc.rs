@@ -269,6 +269,22 @@ pub struct SettingsIn {
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub shield_allowed: Option<Vec<String>>,
     #[serde(default)]
+    pub shield_counters: Option<bool>,
+    #[serde(default)]
+    pub shield_telemetry: Option<bool>,
+    #[serde(default)]
+    pub shield_beacons: Option<bool>,
+    #[serde(default)]
+    pub shield_gpc: Option<bool>,
+    #[serde(default)]
+    pub shield_cookies: Option<bool>,
+    #[serde(default)]
+    pub shield_traits: Option<bool>,
+    #[serde(default)]
+    pub shield_fonts: Option<bool>,
+    #[serde(default)]
+    pub shield_stats: Option<bool>,
+    #[serde(default)]
     pub shield_replay: Option<bool>,
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub shield_ignore: Option<Vec<String>>,
@@ -296,6 +312,8 @@ pub struct SettingsIn {
     pub shield_language: Option<String>,
     #[serde(default)]
     pub shield_webrtc: Option<bool>,
+    #[serde(default)]
+    pub shield_ip: Option<bool>,
     #[serde(default)]
     pub shield_stay: Option<bool>,
     #[serde(default)]
@@ -521,6 +539,15 @@ pub enum UiCmd {
     /// Cookie сайта — из буфера обмена в профиль.
     CookiesPaste {
         site: String,
+    },
+    /// Удалить cookie сайта; без `site` — сайта активной вкладки, и она обновится.
+    CookiesDelete {
+        #[serde(default)]
+        site: Option<String>,
+    },
+    /// Все входы на сайты (cookie) из Firefox или Zen — в профиль вкладок.
+    CookiesFrom {
+        browser: crate::storage::import::Browser,
     },
     #[cfg(windows)]
     ExtensionsList,
@@ -977,6 +1004,11 @@ pub enum UiCmd {
     ShieldSite {
         on: bool,
     },
+    /// Кто следил за всё время; `clear` — сначала стереть.
+    ShieldWatchers {
+        #[serde(default)]
+        clear: bool,
+    },
     /// Сайт — в исключения защиты (вписали в настройках) или из них.
     ShieldAllow {
         site: String,
@@ -1383,7 +1415,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
             short(container, 32, "password_id")?;
             short(entry, 32, "password_id")?;
         }
-        UiCmd::CookiesCopy { site } | UiCmd::CookiesPaste { site } => short(site, 2048, "site")?,
+        UiCmd::CookiesCopy { site }
+        | UiCmd::CookiesPaste { site }
+        | UiCmd::CookiesDelete { site: Some(site) } => short(site, 2048, "site")?,
         UiCmd::PasswordCopy { text } => short(text, 4096, "password")?,
         UiCmd::TranslatePrefs { prefs } if !prefs.is_valid() => {
             return Err(IpcError::Invalid("translate"));
@@ -1530,8 +1564,11 @@ pub struct TabView<'a> {
     pub volume: u8,
     /// Масштаб страницы в процентах (100 — без масштаба).
     pub zoom: u16,
-    /// Заблокировано рекламы на странице.
+    /// Заблокировано на странице: реклама и слежка.
     pub blocked: u32,
+    /// Чьих запросов больше всего и сколько всего компаний.
+    pub who: Vec<crate::adblock::Who>,
+    pub who_all: usize,
     /// Реклама на сайте вкладки блокируется (не выключена вовсе и не для этого сайта).
     pub ads_blocked: bool,
     /// Что замечено защитой от слежки на странице.
@@ -1722,12 +1759,14 @@ pub enum ToUi<'a> {
     Toast {
         text: &'a str,
     },
-    /// Чем кончилось копирование или вставка cookie (без самих cookie).
+    /// Чем кончилось копирование, вставка или удаление cookie (без самих cookie).
     CookiesDone {
         text: &'a str,
     },
     Window {
         maximized: bool,
+        /// macOS: окно в своём полноэкранном пространстве (зелёная кнопка).
+        fullscreen: bool,
     },
     System {
         status: crate::system::Status,
@@ -1797,7 +1836,11 @@ pub enum ToUi<'a> {
         id: u64,
         count: u32,
         total: u64,
+        who: Vec<crate::adblock::Who>,
+        who_all: usize,
     },
+    /// Кто следил за всё время (ответ на `UiCmd::ShieldWatchers`).
+    Watchers(crate::adblock::Watchers),
     /// Прокси вкладок: кнопка на панели и её окошко.
     Proxy(crate::net::View<'a>),
     /// Список изменений для «Что нового»; `error` — не удалось скачать.
@@ -2115,6 +2158,12 @@ mod tests {
             cmd,
             Ok(UiCmd::Import {
                 browser: crate::storage::import::Browser::OperaGx
+            })
+        ));
+        assert!(matches!(
+            parse(r#"{"cmd":"cookies_from","browser":"firefox"}"#),
+            Ok(UiCmd::CookiesFrom {
+                browser: crate::storage::import::Browser::Firefox
             })
         ));
         assert!(parse(r#"{"cmd":"import","browser":"netscape"}"#).is_err());

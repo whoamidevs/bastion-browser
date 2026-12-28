@@ -35,6 +35,8 @@ pub enum UserEvent {
     Warp(crate::net::WarpEvent),
     /// Движок ответил, какие cookie лежат в профиле (`app::cookies`).
     Cookies(crate::app::cookies::Answer),
+    /// Входы на сайты прочитаны из Firefox (выполняется в фоновом потоке).
+    CookiesFrom(crate::app::cookies::Read),
     TabTitle(TabId, String),
     /// Страница вкладки получила фокус (по ней щёлкнули): вторая половина разделённого
     /// вида становится активной (`tabs::split::watch`).
@@ -45,8 +47,11 @@ pub enum UserEvent {
         url: String,
     },
     /// Во вкладке начался переход (Windows: `NavigationStarting`) — раньше, чем `TabLoad`.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     TabNavigating(TabId),
+    /// Переход кончился без новой страницы: ошибка, отмена, загрузка файла (macOS).
+    #[cfg(target_os = "macos")]
+    TabStopped(TabId),
     /// Сайт попросил открыть новое окно (`target=_blank`, `window.open`).
     OpenTab {
         url: String,
@@ -80,6 +85,7 @@ pub enum UserEvent {
         background: bool,
     },
     /// Масштаб страницы: WebView2 поменял его сам или Ctrl+колёсико на Linux.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     TabZoom(TabId, crate::tabs::zoom::Event),
     /// Страница вкладки начала или перестала играть звук.
     TabAudio {
@@ -123,7 +129,7 @@ pub enum UserEvent {
     /// Загрузка файла началась, продвинулась или закончилась.
     Download(DownloadEvent),
     /// Пора сверить идущие загрузки с их файлами (Windows, `downloads::poll`).
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     DownloadsPoll,
     /// «Удалить файлы» на странице загрузок: какие файлы ушли в корзину (фоновый поток).
     DownloadsTrashed(Vec<(crate::downloads::DownloadId, bool)>),
@@ -211,7 +217,7 @@ pub enum UserEvent {
     Answers,
     /// Linux: процесс попросили завершиться (SIGTERM при выключении компьютера, Ctrl+C
     /// в терминале) — закрыться как по крестику, сохранив вкладки.
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg_attr(windows, allow(dead_code))]
     Quit,
     /// Windows: умер браузерный процесс WebView2 — окно и вкладки мертвы,
     /// Bastion перезапускается и восстанавливает вкладки (issue #17).

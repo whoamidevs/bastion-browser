@@ -37,8 +37,12 @@ jobs:
     needs: check
     uses: ./.github/workflows/windows-installer.yml
 
+  mac:
+    needs: check
+    uses: ./.github/workflows/macos-dmg.yml
+
   publish:
-    needs: [check, build]
+    needs: [check, build, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,17 +55,25 @@ jobs:
         with:
           name: Bastion-Setup-x64
           path: files
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: Bastion-macOS
+          path: mac
       - name: Публикация
         run: |
           cd files
-          sha256sum Bastion-Setup-x64.exe Bastion-windows-x64.exe > SHA256SUMS.txt
+          dmg="Bastion-${TAG#v}-macOS.dmg"
+          mv "../mac/$dmg" .
+          sha256sum Bastion-Setup-x64.exe Bastion-windows-x64.exe "$dmg" > SHA256SUMS.txt
           cat SHA256SUMS.txt
           {
             awk -v head="## ${TAG#v} — " 'index($0, "## ") == 1 { on = index($0, head) == 1; next } on' ../CHANGELOG.md
             echo
             echo "**Скачать для Windows 10 и 11:** \`Bastion-Setup-x64.exe\`. Он же обновляет любую прежнюю версию. \`Bastion-windows-x64.exe\` нужен для обновления с версии 0.8.3 и старше."
             echo
+            echo "**Скачать для Mac (macOS 14 и новее):** \`$dmg\`. Подписи Apple пока нет: первый запуск разрешите в «Системные настройки → Конфиденциальность и безопасность»."
+            echo
             echo "Установщик пока без цифровой подписи, поэтому SmartScreen может предупредить о неизвестном издателе. Сборку проверил Microsoft Defender, сверить файл можно по \`SHA256SUMS.txt\`."
           } > ../notes.md
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Bastion ${TAG#v}" --notes-file ../notes.md --latest \
-            Bastion-Setup-x64.exe Bastion-windows-x64.exe SHA256SUMS.txt
+            Bastion-Setup-x64.exe Bastion-windows-x64.exe "$dmg" SHA256SUMS.txt

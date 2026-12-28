@@ -21,8 +21,11 @@ impl App {
         let Some(id) = self.active() else {
             return;
         };
+        let (who, who_all) = crate::adblock::who(id);
         self.send(&ToUi::Blocked {
             id,
+            who,
+            who_all,
             count: crate::adblock::blocked(id),
             total: self.adblock.view(&self.settings.adblock()).total,
         });

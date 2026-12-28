@@ -1,5 +1,5 @@
 'use strict';
-// Блокировка рекламы: щит в адресной строке со счётчиком заблокированного на
+// Блокировка рекламы и слежки: щит в адресной строке со счётчиком заблокированного на
 // странице, окошко по клику на него («Блокировать на этом сайте») и блок «Реклама»
 // в Настройки → Безопасность. Блокирует и считает Rust (src/adblock), сюда приходят
 // его состояние (adblock) и счёт страницы (blocked); обратно — команды adblock_*.
@@ -57,7 +57,7 @@ function createAdblock(ax) {
       btn.innerHTML = `${icon('shield')}${n ? `<b class="ab-n">${n > 99 ? '99+' : n}</b>` : ''}${spy ? '<i class="ab-spy"></i>' : ''}`;
     }
     const title = (!on ? `Реклама на ${host} не блокируется`
-      : n ? `Заблокировано рекламы на странице: ${num(n)}` : V.enabled ? 'Блокировка рекламы' : 'Защита от слежки')
+      : n ? `Заблокировано рекламы и слежки на странице: ${num(n)}` : V.enabled ? 'Блокировка рекламы и слежки' : 'Защита от слежки')
       + (spy ? '. Сайт следит за вами: нажмите, чтобы посмотреть' : '');
     if (btn.title !== title) btn.title = title;
     if (cardOpen()) fillCard();
@@ -90,8 +90,10 @@ function createAdblock(ax) {
   function buildCard() {
     card.innerHTML = `<div class="trp-head"><span class="trp-ic" id="abcIc">${icon('shield')}</span>
         <span class="trp-t"><b id="abcHead"></b><small id="abcSub"></small></span></div>
+      <p class="ab-who" id="abcWho" hidden></p>
       <label class="trp-row ab-row" id="abcRow"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
       <div class="sh-box" id="abcWatch"></div>
+      ${cookieBtnHtml()}
       <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Реклама</button><button class="lnk" data-ab-act="shield">${icon('eyeOff')}Слежка</button></div>`;
   }
 
@@ -104,6 +106,14 @@ function createAdblock(ax) {
     const n = Number(t.blocked || 0);
     const set = (id, text) => { const el = $('#' + id, card); if (el && el.textContent !== text) el.textContent = text; };
     $('#abcRow', card).hidden = !V.enabled;
+    // Кого остановили: растёт вместе со счётом, пока страница работает.
+    const who = V.enabled && on ? ax.shield.whoLine(t) : '';
+    const whoBox = $('#abcWho', card);
+    if (whoBox.textContent !== who) {
+      whoBox.textContent = who;
+      whoBox.hidden = !who;
+      if (cardOpen()) { place(); sendHole(holeRect()); }
+    }
     if (!V.enabled) {
       set('abcHead', 'Блокировка рекламы выключена');
       set('abcSub', 'Включить можно в настройках');
@@ -111,7 +121,7 @@ function createAdblock(ax) {
       return;
     }
     set('abcHead', on
-      ? (n ? `${num(n)} ${plural(n, 'запрос заблокирован', 'запроса заблокировано', 'запросов заблокировано')}` : 'Рекламы на странице не найдено')
+      ? (n ? `${num(n)} ${plural(n, 'запрос заблокирован', 'запроса заблокировано', 'запросов заблокировано')}` : 'Рекламы и слежки не найдено')
       : 'Реклама не блокируется');
     set('abcSub', on
       ? `${num(V.total)} за всё время${V.ready ? '' : ' · списки ещё загружаются'}`
@@ -186,6 +196,8 @@ function createAdblock(ax) {
     closeCard();
   });
   card.addEventListener('click', (e) => {
+    const del = e.target.closest('button[data-ck-del]');
+    if (del) { cookieBtnClick(del, ax.send, closeCard); return; }
     const b = e.target.closest('button[data-ab-act]');
     if (b && b.dataset.abAct === 'settings') { closeCard(); ax.openSettings('security'); }
     if (b && b.dataset.abAct === 'shield') { closeCard(); ax.openSettings('shield'); }
@@ -213,7 +225,7 @@ function createAdblock(ax) {
       <div class="card">
         ${row('Блокировать рекламу', '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
         ${row('Скрывать окошки «Примите cookie»', '<span id="abCookNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock_cookies">', 'data-kw="cookie куки кукис согласие окошки баннер gdpr уведомление"')}
-        ${row('Обновлять списки фильтров', 'Раз в 4 дня Bastion скачивает свежие EasyList и RuAdList с easylist-downloads.adblockplus.org и EasyList Cookie с secure.fanboy.co.nz — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Bastion', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
+        ${row('Обновлять списки фильтров', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и его список счётчиков с easylist-downloads.adblockplus.org и EasyList Cookie с secure.fanboy.co.nz — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Bastion', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
         <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>Списки</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">Проверить</button></span></div>
       </div>
       <h4>Сайты без блокировки</h4>
@@ -272,7 +284,7 @@ function createAdblock(ax) {
   // Счёт страницы: приходит чаще состояния вкладок, меняет только щит.
   function onBlocked(m) {
     const t = ax.tabs().find((x) => x.id === m.id);
-    if (t) t.blocked = m.count;
+    if (t) Object.assign(t, { blocked: m.count, who: m.who, who_all: m.who_all });
     V.total = m.total;
     if (m.id === ax.activeTab()?.id) renderOmni(t);
   }

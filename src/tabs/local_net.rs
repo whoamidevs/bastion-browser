@@ -7,6 +7,9 @@
 //! вкладки, так что и фрейм внутри неё запрет не обойдёт. Переходы самой вкладки
 //! (набрали адрес роутера, сеть отеля перенаправила на 10.0.0.1) не запрещаются.
 //!
+//! macOS: правила блокировки WebKit (`platform` ниже): те же пространства, записанные
+//! шаблонами адресов.
+//!
 //! Linux: правило в расширении веб-процесса (`webext.c`, те же случаи в его тесте).
 //! Windows: WebView2 сам такие запросы не запрещает — его политика Local Network Access
 //! «Allow» даже с включённой функцией Chromium (проверено на WebView2 158), поэтому
@@ -276,8 +279,132 @@ mod platform {
     }
 }
 
+/// macOS: свой список правил WebKit. Он собран один раз на все вкладки; первая страница
+/// самого первого запуска может открыться, пока он компилируется (миллисекунды).
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::cell::{Cell, RefCell};
+
+    use objc2::rc::{Retained, Weak};
+    use objc2_web_kit::{WKContentRuleList, WKWebView};
+
+    use crate::mac::{self, rules};
+
+    /// Имя в хранилище; поменялись правила — другое число, старое WebKit не возьмёт.
+    const ID: &str = "bastion-local-net-1";
+
+    thread_local! {
+        static LIST: RefCell<Option<Retained<WKContentRuleList>>> = const { RefCell::new(None) };
+        static STARTED: Cell<bool> = const { Cell::new(false) };
+        /// Webview, которые ждут, пока список прочитается.
+        static WAITING: RefCell<Vec<Weak<WKWebView>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn install(webview: &wry::WebView) {
+        let view = mac::raw(webview);
+        if LIST
+            .with_borrow(|list| list.as_ref().map(|list| rules::set(&view, list, true)))
+            .is_some()
+        {
+            return;
+        }
+        WAITING.with_borrow_mut(|w| w.push(Weak::from_retained(&view)));
+        if STARTED.replace(true) {
+            return;
+        }
+        let dir = mac::rules_dir();
+        rules::find(&dir.clone(), ID, move |list| match list {
+            Some(list) => ready(list),
+            None => rules::compile(&dir, ID, &super::webkit_rules(), |result| match result {
+                Ok(list) => ready(list),
+                Err(err) => eprintln!("запрет на локальную сеть не встал: {err}"),
+            }),
+        });
+    }
+
+    fn ready(list: Retained<WKContentRuleList>) {
+        for view in WAITING.take().iter().filter_map(Weak::load) {
+            rules::set(&view, &list, true);
+        }
+        LIST.set(Some(list));
+    }
+}
+
+/// Правила для WebKit (JSON): те же, что [`crosses_into_local`]. Его шаблоны не знают
+/// «или», поэтому каждый вид адреса — отдельным правилом.
+#[cfg(any(target_os = "macos", test))]
+fn webkit_rules() -> String {
+    /// Хвост адреса IPv4 после первых чисел.
+    const N: &str = "[0-9]+";
+    let host = |pattern: &str| format!("^[a-z]+://([^/?#]*@)?{pattern}[:/]");
+    let loopback: Vec<String> = [
+        "localhost\\.?".to_owned(),
+        "[^/?#:]*\\.localhost\\.?".to_owned(),
+        format!("127\\.{N}\\.{N}\\.{N}"),
+        format!("0\\.{N}\\.{N}\\.{N}"),
+        "\\[::1?\\]".to_owned(),
+        // IPv4 внутри IPv6: внешние адреса так не пишут, запрещаем целиком.
+        "\\[::ffff:[^/]*\\]".to_owned(),
+    ]
+    .iter()
+    .map(|p| host(p))
+    .collect();
+    let mut private = vec![
+        // Имя без точки: `http://router/`.
+        host("[^/?#:.@\\[]+"),
+        host("[^/?#:]*\\.local\\.?"),
+        host("\\[f[cd][^/]*\\]"),
+        host("\\[fe[89a-f][^/]*\\]"),
+        host(&format!("10\\.{N}\\.{N}\\.{N}")),
+    ];
+    for two in [
+        "172\\.1[6-9]",
+        "172\\.2[0-9]",
+        "172\\.3[01]",
+        "192\\.168",
+        "169\\.254",
+        "100\\.6[4-9]",
+        "100\\.[7-9][0-9]",
+        "100\\.1[01][0-9]",
+        "100\\.12[0-7]",
+    ] {
+        private.push(host(&format!("{two}\\.{N}\\.{N}")));
+    }
+    // Не сайт (файл с диска, пустая вкладка) — не трогаем.
+    let own = ["^about:", "^file:", "^bastion:"].map(String::from);
+    let near: Vec<String> = own.iter().chain(&loopback).cloned().collect();
+    let around: Vec<String> = near.iter().chain(&private).cloned().collect();
+    let mut rules = Vec::new();
+    for (targets, allowed) in [(&loopback, &near), (&private, &around)] {
+        for target in targets {
+            // Переход самой вкладки не запрещаем, а страницу во фрейме — да.
+            rules.push(serde_json::json!({
+                "trigger": {
+                    "url-filter": target,
+                    "unless-top-url": allowed,
+                    "resource-type": [
+                        "image", "style-sheet", "script", "font", "raw", "svg-document", "media",
+                        "fetch", "websocket", "ping", "other"
+                    ],
+                },
+                "action": { "type": "block" },
+            }));
+            rules.push(serde_json::json!({
+                "trigger": {
+                    "url-filter": target,
+                    "unless-top-url": allowed,
+                    "resource-type": ["document"],
+                    "load-context": ["child-frame"],
+                },
+                "action": { "type": "block" },
+            }));
+        }
+    }
+    serde_json::Value::Array(rules).to_string()
+}
+
 /// Linux: правило — в расширении веб-процесса (`webext.c`).
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod platform {
     pub fn install(_webview: &wry::WebView) {}
 }
@@ -386,5 +513,52 @@ mod tests {
             "https://localhostfoo.com/"
         ));
         assert_eq!(space_of("https://evil.example/@user"), Some(Space::Public));
+    }
+
+    /// Правила WebKit — те же, что у [`crosses_into_local`]: сверяем шаблоны с функцией.
+    #[test]
+    fn webkit_rules_match() {
+        let rules: Vec<serde_json::Value> =
+            serde_json::from_str(&webkit_rules()).unwrap_or_default();
+        assert!(rules.len() > 30);
+        let fits = |pattern: &serde_json::Value, url: &str| {
+            let pattern = format!("(?i){}", pattern.as_str().unwrap_or("^$"));
+            regex::Regex::new(&pattern).is_ok_and(|r| r.is_match(url))
+        };
+        for (page, target) in [
+            ("https://evil.example/", "http://127.0.0.1:18906/secret"),
+            ("https://evil.example/", "http://api.localhost./"),
+            ("https://evil.example/", "http://[::1]:631/"),
+            ("https://evil.example/", "http://192.168.0.1/apply.cgi"),
+            ("https://evil.example/", "http://172.31.0.1/"),
+            ("https://evil.example/", "http://172.32.0.1/"),
+            ("https://evil.example/", "http://100.100.1.1/"),
+            ("https://evil.example/", "http://100.128.0.1/"),
+            ("https://evil.example/", "http://[fd00::1]/"),
+            ("https://evil.example/", "http://printer.local/"),
+            ("https://evil.example/", "http://router/"),
+            ("https://evil.example/", "ws://127.0.0.1:9222/devtools"),
+            ("https://evil.example/", "http://a@b@192.168.0.1/"),
+            ("https://evil.example/", "https://10.example.com/x"),
+            ("https://evil.example/", "https://localhost.example.com/"),
+            ("https://evil.example/", "http://[2001:db8::1]/"),
+            ("https://evil.example/", "https://cdn.example/router/"),
+            ("http://192.168.0.113:18905/a", "http://127.0.0.1:18906/"),
+            ("http://192.168.0.1/", "http://10.0.0.5/"),
+            ("http://localhost:3000/", "http://192.168.0.1/"),
+            ("file:///home/u/a.html", "http://127.0.0.1/"),
+        ] {
+            let blocked = rules.iter().map(|r| &r["trigger"]).any(|t| {
+                fits(&t["url-filter"], target)
+                    && !t["unless-top-url"]
+                        .as_array()
+                        .is_some_and(|tops| tops.iter().any(|top| fits(top, page)))
+            });
+            assert_eq!(
+                blocked,
+                crosses_into_local(page, target),
+                "{page} → {target}"
+            );
+        }
     }
 }

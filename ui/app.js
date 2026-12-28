@@ -121,10 +121,57 @@
   const FAV_COLORS = ['#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#D4537E', '#BA7517', '#639922', '#534AB7'];
 
   // ---------- состояние ----------
+  // Mac: кнопки окна — родные, а место под них в полосе оставляет `.app.mac` (styles.css).
+  const MAC = /^Mac/.test(navigator.platform);
+  $('#app').classList.toggle('mac', MAC);
+  // Курсор macOS гаснет и загорается плавно: пока пустое поле в фокусе, WebKit перерисовывает
+  // окно каждый кадр, а на новой вкладке поле в фокусе всегда. Через REST_MS без мыши и клавиш
+  // поле становится «только для чтения»: фокус на месте, курсор стоит. Первое же нажатие
+  // возвращает всё до того, как буква дойдёт до поля. Не меньше 15 секунд: эмодзи и диктовка
+  // вставляют текст без нажатий, и быстро засыпать полю нельзя.
+  function restCaret() {
+    const REST_MS = 15000;
+    // Только поиск новой вкладки: другим полям потеря фокуса закрывает правку.
+    const field = $('#ntInput');
+    let rest = null;
+    let timer = 0;
+    let own = false;
+    // Одного `readOnly` мало: курсор WebKit гасит и заводит, только когда поле получает фокус.
+    // Фокус уходит и возвращается сразу же, выделение остаётся на месте.
+    const refocus = (el) => {
+      own = true;
+      el.blur();
+      el.focus({ preventScroll: true });
+      own = false;
+    };
+    const still = (el) => {
+      if (document.activeElement !== el || el.value || el.readOnly || !document.hasFocus()) return;
+      rest = el;
+      el.readOnly = true;
+      el.classList.add('caret-rest');
+      refocus(el);
+    };
+    const wake = () => {
+      if (own) return;
+      clearTimeout(timer);
+      const el = document.activeElement;
+      if (rest) {
+        const was = rest;
+        rest = null;
+        was.readOnly = false;
+        was.classList.remove('caret-rest');
+        if (was === el) refocus(was);
+      }
+      if (el === field) timer = setTimeout(still, REST_MS, el);
+    };
+    for (const type of ['keydown', 'pointermove', 'pointerdown', 'focusin', 'focusout', 'input', 'paste']) addEventListener(type, wake, true);
+    wake();
+  }
+  if (MAC) restCaret();
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, tor_mode: 'auto', tor_bridges: '', tor_stop: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, shield: true, shield_recorders: true, shield_allowed: [], shield_replay: false, shield_ignore: [], shield_dot: true, shield_timezone: '', shield_canvas: 'default', shield_audio: null, shield_gpu: 0, shield_cores: 8, shield_memory: 8, shield_screen: '1920x1080', shield_voices: false, shield_device: 'default', shield_language: '', shield_webrtc: false, shield_stay: false, shield_deaf: false, search_suggest: true, helper_ai: true, discord: true, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, tor_mode: 'auto', tor_bridges: '', tor_stop: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, shield: true, shield_recorders: true, shield_allowed: [], shield_counters: true, shield_telemetry: true, shield_beacons: false, shield_gpc: true, shield_cookies: true, shield_traits: true, shield_fonts: false, shield_ip: true, shield_stats: true, shield_replay: false, shield_ignore: [], shield_dot: true, shield_timezone: '', shield_canvas: 'default', shield_audio: null, shield_gpu: 0, shield_cores: 8, shield_memory: 8, shield_screen: '1920x1080', shield_voices: false, shield_device: 'default', shield_language: '', shield_webrtc: false, shield_stay: false, shield_deaf: false, search_suggest: true, helper_ai: true, discord: true, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   // Мини-приложения (ui/webapps.js): создаются ниже, а снимок и раскладка о них спрашивают.
@@ -362,7 +409,7 @@
   // ---------- локальный менеджер паролей (ui/passwords.js) ----------
   const pw = createPasswords({ esc, send, setOverlay, whenVisible: (cb) => snap.whenVisible(cb), overlayOpen: () => overlayReasons.size > 0, copyText: (t) => copyText(t), toast: (t) => toast(t), activeTab: () => activeTab(), isPage, favHtml: (u) => favHtml(u), openSettings: (s) => openSettings(s) });
   // ---------- защита от слежки (ui/shield.js) ----------
-  const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync() });
+  const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), windows: () => SYS.platform === 'windows', mac: () => SYS.platform === 'macos' });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
   const ab = createAdblock({ esc, send, shield: sh, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
 
@@ -860,6 +907,15 @@
         shield: B.shield !== false,
         shield_recorders: B.shield_recorders !== false,
         shield_allowed: B.shield_allowed || [],
+        shield_counters: B.shield_counters !== false,
+        shield_telemetry: B.shield_telemetry !== false,
+        shield_beacons: !!B.shield_beacons,
+        shield_gpc: B.shield_gpc !== false,
+        shield_cookies: B.shield_cookies !== false,
+        shield_traits: B.shield_traits !== false,
+        shield_fonts: !!B.shield_fonts,
+        shield_ip: B.shield_ip !== false,
+        shield_stats: B.shield_stats !== false,
         shield_replay: !!B.shield_replay,
         shield_ignore: B.shield_ignore || [],
         shield_dot: B.shield_dot !== false,
@@ -2256,8 +2312,10 @@
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
     const edge = e.target.closest('[data-edge]');
-    if (edge) { send({ cmd: 'resize_window', dir: edge.dataset.edge }); return; }
-    if (!e.target.closest('[data-drag]') || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
+    if (edge && !MAC) { send({ cmd: 'resize_window', dir: edge.dataset.edge }); return; }
+    // Mac: полоса под кнопками окна, когда панель снизу или откреплена (styles.css), двигает окно.
+    const strip = MAC && e.clientY < 30 && e.target.classList.contains('main');
+    if ((!strip && !e.target.closest('[data-drag]')) || e.target.closest('button,input,textarea,select,.tab,.omni,[data-nodrag]')) return;
     send(e.detail === 2 ? { cmd: 'window', action: 'maximize' } : { cmd: 'window', action: 'drag' });
   });
   $('#wc').addEventListener('click', (e) => {
@@ -2298,6 +2356,8 @@
 
   // ---------- горячие клавиши (когда фокус в интерфейсе) ----------
   function keyAction(e) {
+    // На Mac сочетания (с ⌘) ловит само приложение раньше интерфейса: src/mac/keys.rs.
+    if (MAC) return null;
     // AltGr на Windows приходит как Ctrl+Alt: это ввод символа (# { [ @ ł), а не сочетание.
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.getModifierState('AltGraph');
     const c = e.code;
@@ -2621,7 +2681,7 @@
     settings(m) {
       const s = m.settings || {};
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, tor_mode: s.tor_mode || 'auto', tor_bridges: s.tor_bridges || '', tor_stop: !!s.tor_stop, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, shield: s.shield !== false, shield_recorders: s.shield_recorders !== false, shield_allowed: s.shield_allowed || [], shield_replay: !!s.shield_replay, shield_ignore: s.shield_ignore || [], shield_dot: s.shield_dot !== false, shield_audio: s.shield_audio || null, shield_gpu: s.shield_gpu || 0, shield_cores: s.shield_cores || 8, shield_memory: s.shield_memory || 8, shield_screen: s.shield_screen || '1920x1080', shield_voices: !!s.shield_voices, shield_timezone: s.shield_timezone || '', shield_canvas: s.shield_canvas || 'default', shield_device: s.shield_device || 'default', shield_language: s.shield_language || '', shield_webrtc: !!s.shield_webrtc, shield_stay: !!s.shield_stay, shield_deaf: !!s.shield_deaf, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, tor_mode: s.tor_mode || 'auto', tor_bridges: s.tor_bridges || '', tor_stop: !!s.tor_stop, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, shield: s.shield !== false, shield_recorders: s.shield_recorders !== false, shield_allowed: s.shield_allowed || [], shield_counters: s.shield_counters !== false, shield_telemetry: s.shield_telemetry !== false, shield_beacons: !!s.shield_beacons, shield_gpc: s.shield_gpc !== false, shield_cookies: s.shield_cookies !== false, shield_traits: s.shield_traits !== false, shield_fonts: !!s.shield_fonts, shield_ip: s.shield_ip !== false, shield_stats: s.shield_stats !== false, shield_replay: !!s.shield_replay, shield_ignore: s.shield_ignore || [], shield_dot: s.shield_dot !== false, shield_audio: s.shield_audio || null, shield_gpu: s.shield_gpu || 0, shield_cores: s.shield_cores || 8, shield_memory: s.shield_memory || 8, shield_screen: s.shield_screen || '1920x1080', shield_voices: !!s.shield_voices, shield_timezone: s.shield_timezone || '', shield_canvas: s.shield_canvas || 'default', shield_device: s.shield_device || 'default', shield_language: s.shield_language || '', shield_webrtc: !!s.shield_webrtc, shield_stay: !!s.shield_stay, shield_deaf: !!s.shield_deaf, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
       wa.onSettings(s);
       applyAppearance();
@@ -2718,6 +2778,7 @@
     window(m) {
       S.maximized = !!m.maximized;
       app.classList.toggle('max', S.maximized);
+      app.classList.toggle('mac-full', MAC && !!m.fullscreen);
       $('[data-win=maximize]').title = S.maximized ? 'Восстановить' : 'Развернуть';
       renderCaps();
     },
@@ -2750,6 +2811,7 @@
     password_sources(m) { pw.onSources(m); },
     adblock(m) { ab.onState(m); },
     shield(m) { sh.onState(m); },
+    watchers(m) { sh.onWatchers(m); },
     watched(m) { ab.onWatched(m); },
     discord(m) { panels.onDiscord(m); },
     blocked(m) { ab.onBlocked(m); },
