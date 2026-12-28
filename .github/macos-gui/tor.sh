@@ -26,10 +26,16 @@ lsof -nP -iTCP -iUDP > "$out/lsof.txt" 2>/dev/null
 # Наружу соединены только tor и мосты.
 grep -iE '^(bastion|com\.apple|WebKit)' "$out/lsof.txt" | grep -- '->' | grep -v -E '127\.0\.0\.1|\[::1\]' > "$out/direct.txt"
 sudo pkill tcpdump; sleep 1
-log show --last 4m --info --debug --style compact --predicate '(process CONTAINS[c] "SafeBrowsing") OR (eventMessage CONTAINS[c] "safebrowsing")' 2>/dev/null | cut -c1-400 | head -400 > "$out/safebrowsing.txt"
 ! grep -qiE 'utechka|torproject' "$out/dns.txt"; need $? "у DNS не спрашивали имена сайтов ($(grep -ciE 'utechka|torproject' "$out/dns.txt"))"
 grep -iE 'utechka|torproject' "$out/dns.txt" | head -5
-! grep -q 'safebrowsing' "$out/dns.txt"; need $? "адреса не проверялись на серверах Apple мимо Tor"
+# Проверка адресов Apple. Её служба общая на всю систему и ходит в сеть и сама по себе, поэтому
+# смотрим не на DNS, а на то, просил ли её Bastion: каждая просьба есть в журнале системы.
+asked() { sudo log show --last 5m --info --style compact --predicate "processID == $1 AND subsystem == 'com.apple.Safari.SafeBrowsing'" | grep SafeBrowsing; }
+asked $pid > "$out/safebrowsing.txt"; [ ! -s "$out/safebrowsing.txt" ]; need $? "Bastion не проверял адреса на серверах Apple мимо Tor"
+head -5 "$out/safebrowsing.txt"
+# Страница с включённой проверкой в журнал попадает: значит, пустой журнал выше не случайность.
+swiftc .github/macos-gui/safebrowsing.swift -o "$RUNNER_TEMP/safebrowsing"
+"$RUNNER_TEMP/safebrowsing" & on=$!; wait $on; asked $on > "$out/safebrowsing-on.txt"; [ -s "$out/safebrowsing-on.txt" ]; need $? "журнал показывает такие проверки"
 cat "$out/direct.txt"
 kill $pid; sleep 22;  # tor смотрит, жив ли Bastion, раз в 15 секунд
  ! pgrep -f Resources/tor/tor; need $? 'tor закрылся вместе с браузером'
