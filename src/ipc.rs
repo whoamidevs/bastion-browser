@@ -184,6 +184,9 @@ pub struct SettingsIn {
     pub force_dark: bool,
     #[serde(default = "yes")]
     pub check_updates: bool,
+    /// Предлагать новую версию при запуске. Нет поля — не менять.
+    #[serde(default)]
+    pub offer_updates: Option<bool>,
     /// Убирать метки слежки из адресов. Нет поля — не менять.
     #[serde(default)]
     pub strip_tracking: Option<bool>,
@@ -940,6 +943,8 @@ pub enum UiCmd {
     UpdateCheck,
     /// «Обновить»: скачать новую версию и перезапуститься.
     UpdateInstall,
+    /// Окошко с предложением обновиться открылось: за этот запуск больше не предлагать.
+    UpdateOffered,
     /// «Отправить заявку» на бету: как связаться и пара слов о себе.
     BetaApply {
         contact: String,
@@ -1813,6 +1818,8 @@ pub enum ToUi<'a> {
         height: f64,
     },
     Update(crate::update::View),
+    /// Предложить обновление окошком: новую версию нашла проверка при запуске.
+    UpdateOffer,
     /// Блокировка рекламы: настройки, списки, счётчик за всё время.
     Adblock(crate::adblock::View<'a>),
     /// Статус в Discord: подключён ли.
@@ -2194,6 +2201,10 @@ mod tests {
         assert!(matches!(
             parse(r#"{"cmd":"update_install"}"#),
             Ok(UiCmd::UpdateInstall)
+        ));
+        assert!(matches!(
+            parse(r#"{"cmd":"update_offered"}"#),
+            Ok(UiCmd::UpdateOffered)
         ));
         assert!(matches!(
             parse(r#"{"cmd":"update_notes","which":"next"}"#),

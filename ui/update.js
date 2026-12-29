@@ -22,6 +22,12 @@ function createUpdate(ax) {
   let which = 'next';
   // Ответы Rust по ключу `next|версия` или `current|версия`: за сеанс список не меняется.
   const notes = new Map();
+  // Rust нашёл новую версию при запуске: предложить её окошком, как только ничего не мешает.
+  let offer = false;
+  let offerTimer;
+  // Окошко открылось само: щелчок по странице его не закроет, пока человек не ответит.
+  let auto = false;
+  let openedAt = 0;
   // «Что нового» после обновления уже открывали — кнопка в панели больше не нужна.
   let freshSeen = false;
 
@@ -249,6 +255,8 @@ function createUpdate(ax) {
   function open(v = 'main', w = 'next') {
     if (!U || (v === 'main' && !U.latest)) return;
     if (isOpen()) { if (v !== view || w !== which) show(v, w); return; }
+    auto = false;
+    openedAt = performance.now();
     setView(v, w);
     shape = '';
     renderPanel();
@@ -273,6 +281,9 @@ function createUpdate(ax) {
   document.addEventListener('mousedown', (e) => {
     if (isOpen() && !e.target.closest('#upp,#updBtn')) close();
   }, true);
+  // Страница под окошком живая: щелчок по ней закрывает его, как список загрузок. Только
+  // что открытое (фокус ещё мечется), открывшееся само и идущее обновление не трогаем.
+  addEventListener('blur', () => { if (isOpen() && !auto && !busy() && performance.now() - openedAt > 400) close(); });
   addEventListener('resize', () => { if (isOpen()) position(); });
 
   panel.addEventListener('click', (e) => {
@@ -295,6 +306,25 @@ function createUpdate(ax) {
     }
   });
 
+  // ---------- предложение при запуске ----------
+  function onOffer() {
+    offer = true;
+    // Состояние с номером версии приходит следом. Сначала пусть окно дорисуется.
+    clearTimeout(offerTimer);
+    offerTimer = setTimeout(tryOffer, ax.ms(600) + 200);
+  }
+  function tryOffer() {
+    if (!offer) return;
+    // Уже открыли сами, нажали «Позже» или обновляются — предлагать нечего.
+    if (isOpen() || !U?.latest || later === U.latest || busy()) { offer = false; return; }
+    // Приветствие, подсказки адресной строки, меню — подождём, пока закроются.
+    if (ax.blocked()) { offerTimer = setTimeout(tryOffer, 1000); return; }
+    offer = false;
+    open();
+    auto = true;
+    ax.send({ cmd: 'update_offered' });
+  }
+
   // ---------- сообщения из Rust ----------
   function onState(m) {
     U = m;
@@ -306,7 +336,7 @@ function createUpdate(ax) {
       if (m.latest) ax.toast(`Доступна Bastion ${m.latest}`);
       else if (m.checked === 'failed') ax.toast(`Не удалось проверить: ${m.check_error}`);
       else ax.toast(`У вас последняя версия — ${m.current}`);
-    } else if (m.latest && m.latest !== announced && later !== m.latest) {
+    } else if (m.latest && m.latest !== announced && later !== m.latest && !offer) {
       ax.toast(`Вышла Bastion ${m.latest}`);
     }
     if (m.latest) announced = m.latest;
@@ -345,5 +375,5 @@ function createUpdate(ax) {
     if (what === 'install') ax.send({ cmd: 'update_install' });
   }
 
-  return { open: openFromSettings, openNotes, openSoon, close, isOpen, reposition, onState, onNotes, state };
+  return { open: openFromSettings, openNotes, openSoon, close, isOpen, reposition, onState, onOffer, onNotes, state };
 }

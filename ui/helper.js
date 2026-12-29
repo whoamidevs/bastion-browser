@@ -237,6 +237,7 @@ function createHelper(ax, h) {
     'bkey:newtab_frequent': { w: 'частые сайты плитки новая вкладка экспресс панель' },
     'bkey:discord': { w: 'discord дискорд rpc rich presence статус активность играет', pri: 1, t: 'Статус в Discord' },
     'bkey:check_updates': { w: 'обновления автообновление' },
+    'bkey:offer_updates': { w: 'обновления окошко запуск предлагать новая версия' },
     'bkey:usage_stats': { w: 'статистика телеметрия' },
     'bkey:crash_reports': { w: 'отчеты ошибки вылеты' },
     import: { w: 'импорт перенести переехать закладки chrome edge firefox yandex opera brave vivaldi', pri: 1 },

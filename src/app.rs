@@ -660,6 +660,9 @@ impl App {
                     self.enter(win);
                     self.show_window();
                 }
+                // Первая проверка обновлений — через пару секунд после запуска, а не с
+                // первым тиком: новую версию предлагаем, пока человек только зашёл.
+                self.updater.tick(self.settings.check_updates, &self.events);
             }
             UserEvent::Snapshot(event) => {
                 #[cfg(windows)]
@@ -787,6 +790,7 @@ impl App {
                 self.push_adblock();
                 self.push_shield();
                 self.push_discord();
+                self.push_update_offer();
                 self.push_update(false);
                 self.push_answers(false);
                 // Бета-сборка без доступа к бете — назад на выпуск (сообщение уже увидят).
@@ -1294,6 +1298,7 @@ impl App {
                     self.push_update(false);
                 }
             }
+            UiCmd::UpdateOffered => self.updater.offered(),
             UiCmd::UpdateNotes { which } => self.updater.notes(which, &self.events),
             UiCmd::BetaApply { contact, about } => {
                 crate::update::beta::apply(&contact, &about, false, &self.events);
@@ -3621,6 +3626,7 @@ impl App {
         match event {
             UpdateEvent::Checked(latest, beta) => {
                 let manual = self.updater.on_checked(latest, beta);
+                self.push_update_offer();
                 self.push_update(manual);
             }
             UpdateEvent::Beta(result, apply) => self.on_beta(result, apply),
@@ -3652,6 +3658,14 @@ impl App {
             }
         }
         Flow::Continue
+    }
+
+    /// Предложить найденную при запуске версию окошком — в одном окне. Уходит раньше
+    /// состояния обновлений: тогда интерфейс не покажет ещё и уведомление о ней.
+    fn push_update_offer(&self) {
+        if self.settings.offer_updates && self.updater.offers() {
+            self.send(&ToUi::UpdateOffer);
+        }
     }
 
     fn push_update(&self, manual: bool) {
