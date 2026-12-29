@@ -7,7 +7,7 @@ _English version below._
 ## Что Bastion отправляет сам
 
 **Проверка обновлений** — на GitHub (`github.com`).
-- Когда: раз в 6 часов.
+- Когда: при запуске и раз в 6 часов.
 - Что: обычный запрос страницы последнего выпуска; в заголовке `User-Agent` — версия Bastion. Обновление скачивается только после нажатия «Обновить».
 - Bastion из Microsoft Store этого запроса не делает: его обновляет сам магазин.
 - Выключить: «Проверять автоматически».
@@ -90,7 +90,7 @@ Pages, history, bookmarks, passwords and cookies stay on your computer. The pass
 
 **Sent automatically:**
 - **Search suggestions** to the chosen search engine (DuckDuckGo by default) while you type in the address bar or the new-tab search, before you press Enter: the typed text (up to 120 characters) and the same `User-Agent` as the tabs, no cookies. Input that looks like a site address is never sent; a custom search URL gets no suggestions. Switch: «Подсказки поисковой системы» in Settings → Search and AI. Your own past searches from history are suggested offline either way.
-- **Update checks** to GitHub, every 6 hours; the `User-Agent` header carries the Bastion version. Switch: «Проверять автоматически» (check automatically).
+- **Update checks** to GitHub, at start and every 6 hours; the `User-Agent` header carries the Bastion version. Switch: «Проверять автоматически» (check automatically).
 - **Ad and tracker filter lists** from the EasyList list server (`easylist-downloads.adblockplus.org`, fallback for EasyList and EasyPrivacy `easylist.to`) and the EasyList Cookie server (`secure.fanboy.co.nz`), every 4 days (first check 20 seconds after start, retry in an hour on failure) and on «Проверить» in Settings → Security: plain downloads of `easylist.txt`, `advblock.txt` (RuAdList), `easyprivacy.txt` and `cntblock.txt` (counters; not downloaded when «Счётчики и сбор статистики» is off) and `fanboy-cookiemonster_ubo.txt` (cookie notices; fallback `fanboy-cookiemonster.txt`; not downloaded when hiding them is off) with the Bastion version in `User-Agent` and `If-Modified-Since` so an unchanged list is not downloaded again. Nothing about you, your tabs or the sites you open is sent: Bastion decides what to block locally. Switch: «Обновлять списки фильтров» in Settings → Security; when off, the lists built into Bastion are used (they update with Bastion). Ad blocking itself («Блокировать рекламу») sends nothing.
 - **A request not to sell your data** to every site you open: the `Sec-GPC: 1` header ([Global Privacy Control](https://globalprivacycontrol.org/)). It says nothing about you. Switch: «Просить не продавать данные» in Settings → Слежка.
 

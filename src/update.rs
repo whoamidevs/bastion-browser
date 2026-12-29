@@ -60,6 +60,10 @@ const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 const EVERY_BETA: Duration = Duration::from_secs(30 * 60);
 /// Повтор после неудачной проверки (например, не было сети).
 const RETRY: Duration = Duration::from_secs(30 * 60);
+/// Первая проверка после запуска не удалась: сеть часто поднимается позже Bastion
+/// (автозапуск, Wi-Fi, Tor), поэтому первые попытки повторяем чаще.
+const RETRY_SOON: Duration = Duration::from_secs(60);
+const SOON_TRIES: u32 = 5;
 /// Пре-релиз с бета-версиями и файл с номером последней из них
 /// (первая строка — версия, вторая — коммит).
 const BETA_TAG: &str = "beta";
@@ -174,6 +178,7 @@ impl How {
                 "aur" => return Self::Aur,
                 "manual" => return Self::Manual,
                 "store" => return Self::Store,
+                "in_place" => return Self::InPlace,
                 _ => {}
             }
         }
@@ -360,6 +365,11 @@ pub struct Updater {
     updated_from: Option<Version>,
     /// Бета-сборка возвращается на выпуск.
     rollback: bool,
+    /// Неудачные проверки подряд с запуска; `None` — хотя бы одна уже удалась.
+    start_failures: Option<u32>,
+    /// Новую версию нашла первая проверка после запуска, а окошко с предложением
+    /// ещё не открывалось.
+    offer: bool,
 }
 
 impl Updater {
@@ -377,7 +387,20 @@ impl Updater {
             beta: false,
             updated_from: None,
             rollback: false,
+            start_failures: Some(0),
+            offer: false,
         }
+    }
+
+    /// Пора предложить обновление окошком: один раз за запуск, сразу после него.
+    /// О версии, вышедшей позже, скажут уведомление и кнопка — работу не прерываем.
+    pub fn offers(&self) -> bool {
+        self.offer && self.latest.is_some() && self.phase == Phase::Idle
+    }
+
+    /// Окошко с предложением открылось.
+    pub fn offered(&mut self) {
+        self.offer = false;
     }
 
     /// Профиль до этого запуска открывала более старая версия.
@@ -488,9 +511,17 @@ impl Updater {
                 self.checked = Checked::Ok;
                 self.check_error.clear();
                 self.latest = (version > Version::current()).then_some(version);
+                if self.start_failures.take().is_some() {
+                    // На «Проверить» в настройках ответит сама строка настроек.
+                    self.offer = self.latest.is_some() && !self.manual;
+                }
             }
             Err(error) => {
-                self.next_check = Instant::now() + RETRY;
+                let soon = self.start_failures.as_mut().is_some_and(|n| {
+                    *n += 1;
+                    *n <= SOON_TRIES
+                });
+                self.next_check = Instant::now() + if soon { RETRY_SOON } else { RETRY };
                 self.checked = Checked::Failed;
                 self.check_error = error;
             }
@@ -1378,6 +1409,49 @@ mod tests {
         up.on_checked(Ok(beta(9, 9, 9, 1)), false);
         assert!(up.next_check > Instant::now() + Duration::from_secs(60));
         assert_eq!(up.latest, None);
+    }
+
+    /// Предлагаем один раз за запуск и только то, что нашла первая удачная проверка.
+    #[test]
+    fn offers_once_per_launch() {
+        let new = Ok(v(9, 9, 9));
+        let mut up = Updater::new();
+        up.on_checked(Err("нет связи с GitHub".into()), false);
+        assert!(!up.offers());
+        up.on_checked(new.clone(), false);
+        assert!(up.offers());
+        up.offered();
+        up.on_checked(new.clone(), false);
+        assert!(!up.offers());
+
+        // При запуске новой версии не было — позже окошко работу не прервёт.
+        let mut up = Updater::new();
+        up.on_checked(Ok(Version::current()), false);
+        up.on_checked(new.clone(), false);
+        assert!(!up.offers());
+        assert!(up.latest.is_some());
+
+        // «Проверить» в настройках нажали раньше.
+        let mut up = Updater::new();
+        up.manual = true;
+        assert!(up.on_checked(new, false));
+        assert!(!up.offers());
+    }
+
+    /// Сети при запуске ещё нет: сначала повторяем раз в минуту, потом раз в полчаса.
+    #[test]
+    fn first_check_retries_soon() {
+        let mut up = Updater::new();
+        let soon = |up: &Updater| up.next_check <= Instant::now() + RETRY_SOON;
+        for _ in 0..SOON_TRIES {
+            up.on_checked(Err("нет связи с GitHub".into()), false);
+            assert!(soon(&up));
+        }
+        up.on_checked(Err("нет связи с GitHub".into()), false);
+        assert!(!soon(&up));
+        up.on_checked(Ok(Version::current()), false);
+        up.on_checked(Err("нет связи с GitHub".into()), false);
+        assert!(!soon(&up));
     }
 
     /// Пустое устройство для `curl --output` есть на самом деле (однажды путь

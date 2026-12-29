@@ -142,6 +142,9 @@ pub struct Settings {
     pub force_dark: bool,
     /// Узнавать у GitHub о новых версиях (раз в несколько часов).
     pub check_updates: bool,
+    /// Новую версию, найденную при запуске, предлагать окошком. Выключено — только
+    /// кнопка на панели и уведомление.
+    pub offer_updates: bool,
     /// Следить и за бета-версиями (каждый коммит в main, до выпуска версии).
     /// `None` — ещё не решали: бета-версия при первом запуске включает их сама,
     /// и копия остаётся в этом канале, даже если потом поставят обычный выпуск.
@@ -293,6 +296,7 @@ impl Default for Settings {
             onboarded: false,
             force_dark: false,
             check_updates: true,
+            offer_updates: true,
             beta: None,
             gpu: crate::system::gpu::Gpu::Auto,
             ui_cpu: false,
@@ -431,6 +435,9 @@ impl Settings {
         self.onboarded |= incoming.onboarded;
         self.force_dark = incoming.force_dark;
         self.check_updates = incoming.check_updates;
+        if let Some(on) = incoming.offer_updates {
+            self.offer_updates = on;
+        }
         // Интерфейс без этого переключателя поле не шлёт — тогда не трогаем.
         if let Some(on) = incoming.strip_tracking {
             self.strip_tracking = on;
