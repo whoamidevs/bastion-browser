@@ -484,6 +484,11 @@ input,textarea,select{font:inherit;color:inherit}
 .wk-fav .fav{width:44px;height:44px;border-radius:13px;font-size:18px}
 .wk-fav .fav .i{width:22px;height:22px}
 .wk-name{max-width:min(460px,100%);color:var(--t1);font-size:calc(var(--fs)*1.2);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;border-radius:inherit}
+.wk-shot[hidden]{display:none}
+.content.zz .sleeping.shot{animation:none;overflow:hidden}
+.sleeping.shot .wk-fav,.sleeping.shot .wk-name{display:none}
+.sleeping.shot .wk-note{position:absolute;bottom:20px;padding:7px 14px;border-radius:99px;background:color-mix(in oklab,var(--s1) 88%,transparent);color:var(--t1)}
 .wk-note{display:flex;align-items:center;gap:6px;animation:pulse calc(1.6s*var(--k)) ease-in-out infinite}
 
 /* ---------- панель ИИ ---------- */

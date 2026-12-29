@@ -311,6 +311,7 @@ impl App {
             .and_then(|win| self.wins.iter().find(|w| w.id == win))
             .is_some_and(|w| w.minimized);
         let shown = (self.tabs.is_shown(id) && !minimized)
+            || self.is_leaving(id)
             || self.mini.as_ref().is_some_and(|s| s.id == id);
         tab_webview::set_background(webview, !shown && !tab.sound.on());
     }
