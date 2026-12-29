@@ -2492,6 +2492,9 @@
     // Шаг приветствия «Сделайте Bastion своим»: правим саму новую вкладку и панель, они видны рядом.
     // Bastion открыли ссылкой — новой вкладки на экране нет: откроем её, правка начнётся в ней.
     guide: newtab.guide,
+    // Функции с кнопками на панели (ui/features.js).
+    bar: { list: () => barList(), set: (list) => setBar(list), usual: () => barDerived(DEFAULTS) },
+    warp: wp,
     barReady: bk.ready,
     needNewtab(then) { wantGuide = then; if (then) send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),

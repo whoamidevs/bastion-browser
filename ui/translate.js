@@ -216,5 +216,13 @@ function createTranslate(ax) {
     renderBtn();
   }
 
-  return { render, onState, onSettings, sectionHtml, syncSheet, isOpen, close, debug: (arg) => { debug = arg || 'go'; } };
+  // Галка «Перевод страниц» в «Функциях» (ui/features.js) — та же «Предлагать перевод».
+  const offered = () => P.offer !== false;
+  function setOffer(on) {
+    if (on === offered()) return;
+    P.offer = on;
+    sendPrefs();
+  }
+
+  return { render, offered, setOffer, onState, onSettings, sectionHtml, syncSheet, isOpen, close, debug: (arg) => { debug = arg || 'go'; } };
 }

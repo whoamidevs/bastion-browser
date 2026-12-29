@@ -138,6 +138,7 @@ function createPanels(ax) {
 
   const SECTIONS = [
     { id: 'helper', icon: 'chat', title: 'Помощник', desc: 'Скажите своими словами — найду и поменяю настройку.' },
+    { id: 'features', icon: 'spark', title: 'Функции', desc: 'Что включено и чьи кнопки есть на панели.' },
     { id: 'look', icon: 'palette', title: 'Внешний вид', desc: 'Тема, цвета и шрифт. Всё меняется сразу.' },
     { id: 'layout', icon: 'layout', title: 'Раскладка', desc: 'Где живут вкладки и сколько воздуха вокруг.' },
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
@@ -174,6 +175,8 @@ function createPanels(ax) {
   let built = false;
   let section = 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
+  // Функции одной галкой: раздел «Функции» и шаг приветствия (ui/features.js).
+  const feat = createFeatures(ax);
   const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
   // Сколько памяти берёт каждая функция: подписи в строках и список в «Памяти» (ui/memcost.js).
   const mem = createMemCost(ax, { sheet, jump: (el) => helper.showRow(el, show) });
@@ -409,6 +412,10 @@ function createPanels(ax) {
             </details>
           </div>
         </div>`,
+      features: `
+        ${feat.tiles()}
+        <div class="note">${icon('sliders')}<span>Выключите лишнее — и его кнопки не будет на панели. Подробные настройки остаются в своих разделах, панель ИИ и без кнопки открывается по Ctrl+K, а сохранённые пароли никуда не денутся.</span></div>
+        <div class="card">${row('Tor, WARP и прокси', 'Скрывают ваш адрес от сайтов. Щит на панели появляется, когда они включены', '<button class="btn" data-sec="proxy">Открыть</button>')}</div>`,
       proxy: `
         <div class="card">
           <label class="srow" data-kw="включить выключить tor тор анонимность скрыть ip адрес луковая сеть"><span class="sl"><b>Tor</b><small id="torStatus" role="status"></small></span><input type="checkbox" class="tg" id="torSwitch"></label>
@@ -566,6 +573,7 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
+    if (s.id === 'features') feat.sync(sheet);
     if (s.id === 'look') syncLook(sheet);
     if (s.id === 'proxy') syncProxy(sheet);
     if (s.id === 'helper') helper.opened();
@@ -575,7 +583,7 @@ function createPanels(ax) {
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
   function filter(q) {
     q = q.trim().toLowerCase();
-    if (!q) { $$('.srow,.card,h4,.lcards,.presets,.pvw,.note,.krow,.about', sheet).forEach((e) => e.classList.remove('miss')); show(section); return; }
+    if (!q) { $$('.srow,.card,h4,.lcards,.presets,.fns,.pvw,.note,.krow,.about', sheet).forEach((e) => e.classList.remove('miss')); show(section); return; }
     sheet.classList.add('searching');
     $('#secTitle').textContent = 'Поиск';
     $('#secDesc').textContent = `«${q}»`;
@@ -589,7 +597,7 @@ function createPanels(ax) {
       // Кроме точного куска текста — по смыслу: «реклама», «тёмную тему», «вкладки сбоку».
       $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q) || helper.fits(r, q); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
       $$('.card', sec).forEach((c) => c.classList.toggle('miss', !$$('.srow:not(.miss),.krow:not(.miss)', c).length && !c.textContent.toLowerCase().includes(q)));
-      $$('h4,.lcards,.presets,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
+      $$('h4,.lcards,.presets,.fns,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
       if (!hit && sec.querySelector('.hero-card')?.textContent.toLowerCase().includes(q)) { hit = true; sec.querySelector('.hero-card').classList.remove('miss'); }
       sec.hidden = !hit;
       any ||= hit;
@@ -598,8 +606,8 @@ function createPanels(ax) {
   }
 
   function sync() {
-    if (built) { syncScope(sheet); renderMsgs(); }
-    if (onb.classList.contains('on')) { syncScope(onb); syncMine(); }
+    if (built) { syncScope(sheet); feat.sync(sheet); renderMsgs(); }
+    if (onb.classList.contains('on')) { syncScope(onb); feat.sync(onb); syncMine(); syncDone(); }
     const ds = document.getElementById('dsBtn');
     if (ds) {
       const name = searchEngineName(ax.B);
@@ -1279,6 +1287,7 @@ function createPanels(ax) {
   function onInput(e) {
     const el = e.target;
     if (el.id === 'wpFile') return;
+    if (feat.onInput(el)) return;
     if (el.id === 'torSwitch') { ax.send({ cmd: 'tor', on: el.checked }); return; }
     if (el.id === 'pxSwitch') {
       if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
@@ -1684,6 +1693,8 @@ function createPanels(ax) {
   function onProxy(m) {
     PX = { ...PX, ...m };
     syncProxy(sheet);
+    // Можно ли включить WARP, становится известно отсюда.
+    if (onbBuilt) feat.sync(onb);
   }
   const TOR_NOTE = {
     auto: 'Сначала напрямую, а если Tor заблокирован — через встроенные мосты Snowflake и obfs4',
@@ -2084,7 +2095,7 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'mine', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'mine', 'funcs', 'data', 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
   // Шаг «mine»: виджеты и фон новой вкладки (ui/widgets.js) и готовые панели (ui/barkit.js).
@@ -2123,6 +2134,12 @@ function createPanels(ax) {
             <button class="btn ghost" id="onbMineUndo" title="Отменить последнее" aria-label="Отменить последнее">${icon('undo')}</button></div>
           <div class="onb-mbody" id="onbMine"><div class="onb-mbar" id="onbMineBar" hidden></div></div>
         </section>
+        <section class="step onb-funcs" data-step="funcs">
+          <h2>Какие функции включить?</h2>
+          <p class="lead">Выключите лишнее — и его кнопки не будет возле адресной строки. Вернуть можно в «Настройки → Функции».</p>
+          ${feat.tiles()}
+          ${feat.netTiles()}
+        </section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
           <h2 id="onbImpTitle">Перенести из другого браузера?</h2>
@@ -2131,14 +2148,6 @@ function createPanels(ax) {
           <div class="onb-list" id="onbImpList"><span>${icon('check')}Закладки со всеми папками</span><span>${icon('check')}История — для подсказок и плиток</span><span class="muted">${icon('lock')}Пароли и входы — нет: браузеры не отдают их другим программам</span></div>
           <div class="onb-result" id="onbImport"></div>
           <div class="onb-actions"><button class="btn primary big" data-act="import" id="onbImpBtn">Перенести</button><button class="btn ghost big" data-onb="next" id="onbImpSkip">Пропустить</button></div>
-        </section>
-        <section class="step" data-step="ai">
-          <div class="step-ic">${icon('sparkles')}</div>
-          <h2>Поиск и ИИ</h2>
-          <p class="lead">Запрос из адресной строки уходит в <span class="se-name">DuckDuckGo</span>, а рядом сразу отвечает Google AI Mode. Поисковую систему можно сменить в настройках.</p>
-          <div class="card onb-cardw">
-            ${row('Двойной поиск', 'Можно переключать кнопкой ✦ в адресной строке', toggle('data-bkey', 'double_search'))}
-          </div>
         </section>
         <section class="step" data-step="system">
           <div class="step-ic">${icon('monitor')}</div>
@@ -2165,6 +2174,7 @@ function createPanels(ax) {
           <div class="done-mark">${icon('check')}</div>
           <h2>Готово</h2>
           <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Виджеты и фон — кнопка «Настроить» на новой вкладке.</p>
+          <p class="onb-small onb-net" id="onbNet" hidden></p>
           <div class="onb-actions"><button class="btn primary big" data-onb="finish">Начать пользоваться</button></div>
         </section>
       </div>
@@ -2188,17 +2198,21 @@ function createPanels(ax) {
       if (b.id === 'onbMineUndo') { (mine === 'bar' ? ax.barReady : ax.guide).undo(); syncMine(); return; }
       // Список виджетов и фонов обслуживает ui/widgets.js.
       if (b.closest('.nte-side')) return;
+      if (/^warp-(terms|privacy)$/.test(b.dataset.act || '')) ax.toast('Страница ждёт во вкладке — откроется после приветствия');
       onClick(e);
     });
   }
 
-  function dock(on) {
-    if (on === docked) return;
-    docked = on;
+  // Приветствие у края окна, а рядом — сам браузер: видно, что меняется.
+  function aside(on) {
     onb.classList.toggle('dock', on);
     document.documentElement.classList.toggle('onb-dock', on);
     // Панель браузера здесь — только показать, как она выглядит.
     for (const id of ['row1', 'row2', 'side', 'bmbar']) document.getElementById(id).inert = on;
+  }
+  function dock(on) {
+    if (on === docked) return;
+    docked = on;
     if (!on) { ax.needNewtab(null); ax.guide.start(null); return; }
     mine = 'widgets';
     startMine();
@@ -2233,8 +2247,13 @@ function createPanels(ax) {
     const nav = $('.onb-nav', onb);
     nav.classList.toggle('hide', step === 0 || step === STEPS.length - 1);
     $('[data-onb=back]', nav).style.visibility = step > 1 ? 'visible' : 'hidden';
+    aside(['mine', 'funcs'].includes(STEPS[step]));
     dock(STEPS[step] === 'mine');
+    if (STEPS[step] === 'funcs') feat.keep();
+    $('.onb-card', onb).scrollTop = 0;
     syncScope(onb);
+    feat.sync(onb);
+    syncDone();
     syncOnbSystem();
     syncOnbImport();
   }
@@ -2250,7 +2269,13 @@ function createPanels(ax) {
     ax.B.onboarded = true;
     ax.saveSettings(true);
     ax.setOverlay('onb', false);
-    setTimeout(() => { onb.classList.remove('on', 'leaving'); }, ax.ms(450) + 30);
+    setTimeout(() => { onb.classList.remove('on', 'leaving'); feat.finish(); }, ax.ms(450) + 30);
+  }
+  // Выбрали WARP или Tor — предупреждаем о перезапуске до последней кнопки.
+  function syncDone() {
+    const net = feat.net();
+    $('#onbNet').hidden = !net;
+    $('#onbNet').textContent = net === 'tor' ? 'Сейчас Bastion перезапустится и подключится к Tor.' : 'Сейчас Bastion подготовит WARP и один раз перезапустится.';
   }
 
   function syncOnbSystem() {

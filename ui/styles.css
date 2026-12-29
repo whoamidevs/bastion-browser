@@ -1771,3 +1771,24 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 /* Поле, в котором давно не печатают: родной курсор остановлен (см. restCaret в app.js),
    на его месте такая же черта. */
 .caret-rest{background:linear-gradient(currentColor,currentColor) left center/1.5px 1.2em no-repeat content-box!important}
+
+/* ---------- функции: шаг приветствия и раздел настроек (ui/features.js) ---------- */
+.fns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;text-align:left}
+.fn{display:flex;align-items:center;gap:11px;min-width:0;padding:10px 12px;border-radius:calc(var(--r) + 2px);background:var(--s1);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;transition:background-color var(--d1)}
+.fn:hover{background:var(--s2)}
+.fn[hidden],.fn-net[hidden]{display:none}
+.fn-ic{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:9px;background:var(--s2);color:var(--t3);transition:background-color var(--d2),color var(--d2)}
+.fn-ic .i{width:18px;height:18px}
+.fn:has(.tg:checked) .fn-ic{background:color-mix(in oklab,var(--acc) 16%,transparent);color:var(--acc)}
+.fn-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.fn-t b{font-weight:500;color:var(--t1)}
+.fn-t small{color:var(--t3);font-size:12px;line-height:1.35}
+.fn-net h5{margin:16px 4px 8px;font-size:12.5px;font-weight:500;color:var(--t2);text-align:left}
+.fn-note{margin:10px 4px 0;font-size:12px;line-height:1.45;color:var(--t3);text-align:left}
+.fns+.note{margin-top:14px}
+.onb-net{margin:0 0 16px}
+@media (max-width:620px){.fns{grid-template-columns:minmax(0,1fr)}}
+.onb-funcs.on{height:100%;overflow:hidden auto;padding:0 4px 8px}
+.onb-funcs h2{margin:0 0 6px;font-size:22px}
+.onb-funcs .lead{margin:0 0 14px;font-size:12.5px;line-height:1.5}
+.onb-funcs .fns{grid-template-columns:minmax(0,1fr)}

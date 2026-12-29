@@ -356,6 +356,21 @@ function createWarp(ax) {
     if (cardOpen()) requestAnimationFrame(() => { place(); sendHole(holeRect()); });
   });
 
+  // WARP выбрали в приветствии: то же, что «Включить WARP» в окошке, и видно, как идёт установка.
+  const canStart = () => V.supported && V.kind === 'warp' && !V.env;
+  function start() {
+    if (!canStart()) return;
+    ax.keepBtn(true);
+    if (V.ready) {
+      if (!V.on) { V = { ...V, on: true, state: 'connecting' }; ax.send({ cmd: 'proxy', on: true }); }
+    } else {
+      V = { ...V, state: 'installing', step: 'download', error: null };
+      ax.send({ cmd: 'proxy_setup' });
+    }
+    renderBtn();
+    if (!btn.hidden) openCard();
+  }
+
   function onState(m) {
     const was = V.state;
     V = {
@@ -377,5 +392,5 @@ function createWarp(ax) {
   }
 
   renderBtn();
-  return { onState, onLog, close, switchTor, isOpen: cardOpen, sync: renderBtn };
+  return { onState, onLog, close, switchTor, canStart, start, isOpen: cardOpen, sync: renderBtn };
 }

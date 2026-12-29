@@ -5,7 +5,7 @@
 .bk-ln{flex:none;width:1px;height:16px;margin:0 6px;align-self:center;background:color-mix(in oklab,var(--t3) 45%,transparent)}
 
 /* ---------- кнопки, спрятанные в адресной строке ---------- */
-[data-bk-hide~=ab] #abBtn,[data-bk-hide~=tr] #trBtn,[data-bk-hide~=awake] #awakeBtn,[data-bk-hide~=star] #starBtn,[data-bk-hide~=ds] #dsBtn{display:none}
+[data-bk-hide~=ab] #abBtn,[data-bk-hide~=tr] #trBtn,[data-bk-hide~=awake] #awakeBtn,[data-bk-hide~=pw] #pwBtn,[data-bk-hide~=star] #starBtn,[data-bk-hide~=ds] #dsBtn{display:none}
 
 /* ---------- размер ---------- */
 .app[data-bk-size=s]{--bk-bar:34px;--bk-tab:26px;--bk-ib:24px;--bk-ic:15px;--bk-om:26px}
