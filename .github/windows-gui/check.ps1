@@ -83,10 +83,17 @@ try {
   Need ($app.WaitForExit(15000)) 'браузер закрылся сам'
   Start-Sleep 3
   $app = Start-Process $Exe -PassThru
-  Start-Sleep 12
-  $r = Rect $app
-  $b = Shot $r "$Out\10-restored.png"
-  $p = Share $b 'ff00ff' 0.3 0.6 250 500; Need ($p -gt 0.95) "вкладка вернулась после перезапуска ($p)"
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  # На странице нет текста, и «Просыпается…» закрывает её до 8 с; сам WebView2 на этой машине
+  # иногда запускается на 5 с дольше. Поэтому ждём страницу, а не снимаем через 12 с.
+  do {
+    Start-Sleep 2
+    $r = Rect $app
+    if ($r.Rt - $r.L -lt 300) { $p = 0; continue }
+    $b = Shot $r "$Out\10-restored.png"
+    $p = Share $b 'ff00ff' 0.3 0.6 250 500
+  } while ($p -le 0.95 -and $clock.Elapsed.TotalSeconds -lt 30)
+  Need ($p -gt 0.95) "вкладка вернулась после перезапуска ($p, $([int]$clock.Elapsed.TotalSeconds) с)"
 } finally {
   Stop-Process -Id $app.Id, $web.Id -Force -ErrorAction SilentlyContinue
 }
