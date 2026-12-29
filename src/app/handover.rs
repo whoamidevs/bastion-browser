@@ -50,7 +50,7 @@ pub(super) enum Page {
     /// Вкладка открыта: страницу спрячем.
     Tab(TabId),
     /// Вкладку закрыли: страницу уничтожим.
-    Closed(WebView),
+    Closed(Box<WebView>),
 }
 
 /// Прежняя страница окна поверх новой.
@@ -120,7 +120,7 @@ impl App {
     fn leaving_webview<'a>(&'a self, page: &'a Page) -> Option<&'a WebView> {
         match page {
             Page::Tab(id) => self.tabs.get(*id).and_then(|t| t.webview.as_ref()),
-            Page::Closed(webview) => Some(webview),
+            Page::Closed(webview) => Some(webview.as_ref()),
         }
     }
 

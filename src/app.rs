@@ -1646,7 +1646,7 @@ impl App {
         let prev = self.active().filter(|&p| p != id);
         // Прежняя страница — на экране, пока не нарисуется новая (см. `app/handover.rs`).
         let leaving = match self.lingering.take() {
-            Some(closed) => Some(handover::Page::Closed(closed)),
+            Some(closed) => Some(handover::Page::Closed(Box::new(closed))),
             None => prev
                 .filter(|&p| self.can_linger(p))
                 .map(handover::Page::Tab),
