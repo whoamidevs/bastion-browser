@@ -188,6 +188,9 @@ expect_used = "deny"
 # в отладочной сборке и тестах он (с regex) собирается оптимизированным.
 [profile.dev.package.adblock]
 opt-level = 3
+# С отладочными проверками движок на каждом запросе проходит весь указатель правил (is_sorted):
+# время росло бы вместе со списками, а в выпуске этого нет.
+debug-assertions = false
 [profile.dev.package.regex]
 opt-level = 3
 [profile.dev.package.regex-automata]
