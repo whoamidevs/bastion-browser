@@ -21,11 +21,12 @@ impl Which {
     /// Стирать ли данные имени `host` (`m.example.com`, `.example.com`).
     pub fn takes(&self, host: &str) -> bool {
         let host = host.trim_start_matches('.').to_ascii_lowercase();
+        let host = host.split(':').next().unwrap_or_default();
         // Имя без точки — не сайт из интернета: свои страницы Bastion, localhost.
         if !host.contains('.') || host == "bastion.localhost" {
             return false;
         }
-        let site = crate::adblock::domain::site(&host);
+        let site = crate::adblock::domain::site(host);
         match self {
             Self::Only(sites) => sites.contains(site),
             Self::Except(sites) => !sites.contains(site),

@@ -46,7 +46,7 @@ pub(super) struct State {
     dirty: bool,
 }
 
-/// Имя сервера и сайт страницы; свои страницы, localhost и IP — `None`.
+/// Имя сервера (с портом, если он особый) и сайт страницы; свои страницы, localhost и IP — `None`.
 fn names(url: &str) -> Option<(String, String)> {
     let url = url::Url::parse(url).ok()?;
     let (url::Host::Domain(host), "http" | "https") = (url.host()?, url.scheme()) else {
@@ -57,6 +57,11 @@ fn names(url: &str) -> Option<(String, String)> {
         return None;
     }
     let site = domain::site(&host).to_owned();
+    // У сайта на особом порту хранилище своё.
+    let host = match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host,
+    };
     Some((host, site))
 }
 
@@ -334,6 +339,7 @@ mod tests {
             "https://m.news.example/b",
             "https://bank.example/",
             "https://open.example/",
+            "http://m.news.example:8080/",
             "bastion://settings",
             "http://localhost:3000/",
             "http://192.168.0.1/",
@@ -350,7 +356,11 @@ mod tests {
         assert_eq!(due.len(), 1);
         assert_eq!(
             due.get("news.example"),
-            Some(&set(&["www.news.example", "m.news.example"]))
+            Some(&set(&[
+                "www.news.example",
+                "m.news.example",
+                "m.news.example:8080"
+            ]))
         );
         assert!(state.due(&open, &kept, start + GRACE * 3).is_empty());
         assert_eq!(state.seen.len(), 1);

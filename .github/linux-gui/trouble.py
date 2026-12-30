@@ -1,6 +1,6 @@
 # Сайты для проверки подсказки «Сайт не работает», памяти сайтов и размера страницы: что
 # отвечать, решает имя сайта. trouble.py <порт>
-import http.server, sys
+import http.server, socketserver, sys
 
 APP = b"document.body.innerHTML = '<h1>\xd0\xa0\xd0\xb0\xd0\xb1\xd0\xbe\xd1\x82\xd0\xb0\xd0\xb5\xd1\x82</h1><p>' + 'text '.repeat(200) + '</p>';"
 # Рассказывает, помнят ли здесь человека и какого размера страница.
@@ -41,4 +41,11 @@ class Site(http.server.BaseHTTPRequestHandler):
         pass
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Site).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    def server_bind(self):
+        # Без поиска своего имени в сети: на Mac он ждёт разрешения человека.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
+Server(("127.0.0.1", int(sys.argv[1])), Site).serve_forever()

@@ -333,10 +333,8 @@ impl App {
         }
         let steps = trouble.steps(self.trouble_facts(id), &[]);
         // Одно «Повторить» есть и на странице ошибки.
-        let plain = matches!(
-            trouble,
-            Trouble::Offline | Trouble::Proxy | Trouble::Certificate
-        ) && steps == [Step::Retry];
+        let error_page = self.trouble.loads.get(&id).is_some_and(Loads::failed);
+        let plain = error_page && steps == [Step::Retry];
         if steps.is_empty() || plain {
             return;
         }

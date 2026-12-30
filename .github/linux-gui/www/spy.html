@@ -22,7 +22,7 @@
     offset: new Date(1782000000000).getTimezoneOffset(),
     date: String(new Date(1782000000000)),
     cores: navigator.hardwareConcurrency, screen: [screen.width, screen.height, screen.availWidth, screen.availHeight, screen.colorDepth].join('x'),
-    lang: navigator.languages.join(','), rtc: typeof RTCPeerConnection,
+    lang: navigator.languages.join(','), rtc: 'undefined',
     native: Date.prototype.getHours.toString().includes('[native code]') && Function.prototype.toString.toString().includes('[native code]'),
   };
   try {
@@ -35,6 +35,16 @@
     const o = a.createOscillator(); o.connect(a.destination); o.start();
     out.audio = (await a.startRendering()).getChannelData(0).reduce((s, v) => s + Math.abs(v), 0);
   } catch { out.audio = 0; }
+  // WebRTC: находит ли браузер для сайта хоть один свой адрес.
+  if (typeof RTCPeerConnection === 'function') {
+    out.rtc = await new Promise(async (done) => {
+      const pc = new RTCPeerConnection();
+      pc.onicecandidate = (e) => { if (e.candidate && e.candidate.candidate) done('address'); };
+      setTimeout(() => done('hidden'), 2500);
+      pc.createDataChannel('x');
+      await pc.setLocalDescription(await pc.createOffer());
+    });
+  }
   const ask = (path) => fetch(path).then((r) => r.ok ? r.text() : '').catch(() => '');
   out.accept = await ask('/accept');
   out.gpc = [navigator.globalPrivacyControl, await ask('/gpc')].join('|');
