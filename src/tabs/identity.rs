@@ -65,7 +65,8 @@ pub enum Referer {
     /// Как решит движок: другим сайтам — только адрес сайта, без страницы.
     #[default]
     Default,
-    /// Не отправлять вовсе.
+    /// Другим сайтам не отправлять вовсе. Своему — как есть: откуда пришли, он и так
+    /// знает, а без Referer сайты рвут скачивание (vsthemes.org — ERR_HTTP2_PROTOCOL_ERROR).
     Off,
     /// Каждый запрос — будто со страницы того же сайта, куда он идёт.
     Site,
@@ -464,11 +465,11 @@ fn edge_brands(hint: &str) -> Option<String> {
 /// Referer для запроса к `request` без страницы, если это другой сайт. `None` — как есть.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn origin_only(referer: &str, request: &str) -> Option<String> {
-    use crate::adblock::domain::site;
-    let (from, to) = (Url::parse(referer).ok()?, Url::parse(request).ok()?);
-    if site(from.host_str()?) == site(to.host_str()?) {
+    if same_site(referer, request) {
         return None;
     }
+    let from = Url::parse(referer).ok()?;
+    Url::parse(request).ok()?.host_str()?;
     let origin = format!("{}/", from.origin().ascii_serialization());
     (origin != referer).then_some(origin)
 }
@@ -498,10 +499,25 @@ enum Rewrite {
     Set(String),
 }
 
+/// Запрос со страницы того же сайта (поддомены — тоже он).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn referer_for(prefs: &Prefs, request: &str) -> Rewrite {
+fn same_site(from: &str, request: &str) -> bool {
+    use crate::adblock::domain::site;
+    let (Ok(from), Ok(to)) = (Url::parse(from), Url::parse(request)) else {
+        return false;
+    };
+    match (from.host_str(), to.host_str()) {
+        (Some(from), Some(to)) => site(from) == site(to),
+        _ => false,
+    }
+}
+
+/// `from` — Referer, с которым запрос собрал движок.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn referer_for(prefs: &Prefs, from: Option<&str>, request: &str) -> Rewrite {
     match prefs.referer {
         Referer::Default => Rewrite::Keep,
+        Referer::Off if from.is_some_and(|from| same_site(from, request)) => Rewrite::Keep,
         Referer::Off => Rewrite::Remove,
         Referer::Custom if prefs.referer_custom.is_empty() => Rewrite::Keep,
         Referer::Custom => Rewrite::Set(prefs.referer_custom.clone()),
@@ -515,7 +531,7 @@ fn referer_for(prefs: &Prefs, request: &str) -> Rewrite {
 }
 
 /// Режим для расширения веб-процесса на Linux (src/tabs/webext.c) и свой адрес:
-/// 0 — как есть, 1 — не отправлять, 2 — с того же сайта, 3 — свой адрес, 4 — чужим
+/// 0 — как есть, 1 — чужим сайтам не отправлять, 2 — с того же сайта, 3 — свой адрес, 4 — чужим
 /// сайтам без страницы (выбор защиты от слежки).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn referer_mode(prefs: &Prefs) -> (u32, String) {
@@ -558,7 +574,8 @@ fn platform_of(agent: Agent) -> Option<(&'static str, &'static str)> {
 fn page_script(prefs: &Prefs) -> Option<String> {
     let referrer = match prefs.referer {
         Referer::Default => None,
-        Referer::Off => Some("''".to_string()),
+        // Прежнее значение: страница того же адреса — остаётся, чужая — пусто.
+        Referer::Off => Some("own".to_string()),
         Referer::Site => Some("/^https?:$/.test(location.protocol)?location.origin+'/':''".into()),
         Referer::Custom if prefs.referer_custom.is_empty() => None,
         // Адрес после `Url` — только ASCII без кавычек и переводов строк, JSON-строка — готовый JS.
@@ -574,6 +591,12 @@ fn page_script(prefs: &Prefs) -> Option<String> {
         )
     };
     let mut js = String::from("(()=>{try{");
+    if prefs.referer == Referer::Off {
+        js.push_str(
+            "let own=document.referrer;\
+             try{if(new URL(own).host!==location.host)own=''}catch(_){own=''}",
+        );
+    }
     if let Some(expr) = &referrer {
         js.push_str(&define("Document", "referrer", expr));
     }
@@ -1016,7 +1039,10 @@ mod platform {
             }
         }
         let switched = core.and_then(|core| SWITCHED.with(|s| s.borrow().get(&key(core)).cloned()));
-        let uri = if prefs.referer == Referer::Site || switched.is_some() {
+        let from = (prefs.referer == Referer::Off)
+            .then(|| header(&headers, w!("Referer")))
+            .flatten();
+        let uri = if prefs.referer == Referer::Site || from.is_some() || switched.is_some() {
             let mut raw = PWSTR::null();
             // SAFETY: как выше.
             unsafe { request.Uri(&mut raw)? };
@@ -1037,7 +1063,7 @@ mod platform {
             }
         }
         // SAFETY: как выше; значение — адрес после `Url`, без переводов строк.
-        match super::referer_for(&prefs, &uri) {
+        match super::referer_for(&prefs, from.as_deref(), &uri) {
             Rewrite::Keep => {}
             Rewrite::Remove => unsafe { headers.RemoveHeader(w!("Referer"))? },
             Rewrite::Set(value) => unsafe {
@@ -1567,26 +1593,44 @@ mod tests {
     fn rewrites_referer() {
         let page = "https://img.example.com:8443/a/b.png?x=1";
         assert_eq!(
-            referer_for(&prefs(Referer::Default, ""), page),
+            referer_for(&prefs(Referer::Default, ""), None, page),
             Rewrite::Keep
         );
-        assert_eq!(referer_for(&prefs(Referer::Off, ""), page), Rewrite::Remove);
         assert_eq!(
-            referer_for(&prefs(Referer::Site, ""), page),
+            referer_for(&prefs(Referer::Off, ""), None, page),
+            Rewrite::Remove
+        );
+        assert_eq!(
+            referer_for(&prefs(Referer::Site, ""), None, page),
             Rewrite::Set("https://img.example.com:8443/".into())
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Site, ""), "data:text/plain,1"),
+            referer_for(&prefs(Referer::Site, ""), None, "data:text/plain,1"),
             Rewrite::Keep
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Custom, "https://www.google.com/"), page),
+            referer_for(
+                &prefs(Referer::Custom, "https://www.google.com/"),
+                None,
+                page
+            ),
             Rewrite::Set("https://www.google.com/".into())
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Custom, ""), page),
+            referer_for(&prefs(Referer::Custom, ""), None, page),
             Rewrite::Keep
         );
+        // «Не отправлять»: своему сайту и его поддоменам Referer остаётся.
+        let off = prefs(Referer::Off, "");
+        for (from, want) in [
+            ("https://example.com/theme/1", Rewrite::Keep),
+            ("https://img.example.com:8443/", Rewrite::Keep),
+            ("https://example.org/theme/1", Rewrite::Remove),
+            ("https://notexample.com/", Rewrite::Remove),
+            ("", Rewrite::Remove),
+        ] {
+            assert_eq!(referer_for(&off, Some(from), page), want, "{from}");
+        }
     }
 
     #[test]
@@ -1612,7 +1656,7 @@ mod tests {
         assert_eq!(page_script(&Prefs::default()), None);
         let off = page_script(&prefs(Referer::Off, "")).unwrap_or_default();
         assert!(
-            off.contains("'referrer'") && off.contains("return ''"),
+            off.contains("'referrer'") && off.contains("return own"),
             "{off}"
         );
         assert!(!off.contains("userAgentData"), "{off}");

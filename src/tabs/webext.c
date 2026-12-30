@@ -318,7 +318,10 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
             soup_message_headers_replace(headers, "Referer", site);
         g_free(site);
     } else if (how == OFF) {
-        soup_message_headers_remove(headers, "Referer");
+        /* Своему сайту — как есть: без Referer сайты рвут скачивание. */
+        const gchar *from = soup_message_headers_get_one(headers, "Referer");
+        if (from && !same_site(from, webkit_uri_request_get_uri(request)))
+            soup_message_headers_remove(headers, "Referer");
     } else if (how == CUSTOM) {
         soup_message_headers_replace(headers, "Referer", custom);
     } else {
