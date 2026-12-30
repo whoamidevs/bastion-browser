@@ -77,6 +77,29 @@ const files = {
     pc.close();
     return [found.length > 0, c.iceTransportPolicy, bare, c.iceServers.flatMap((v) => v.urls).map((u) => u.replace(host + ':' + port, 'h')).join(' ')].join('|');
   };`,
+  // Сайт проверяет, не подменены ли функции браузера: спрашивает их текст из чистого фрейма,
+  // наследует от них класс, портит им прототип, смотрит стек ошибки и ровность заливки.
+  'https://lie.test/': '<meta charset="utf-8"><body><script src="https://lie.test/s.js"></script>',
+  'https://lie.test/s.js': `window.lies = () => {
+    const f = document.createElement('iframe'); document.body.append(f);
+    const text = f.contentWindow.Function.prototype.toString;
+    const got = [];
+    const get = (o, k) => Object.getOwnPropertyDescriptor(o, k).get;
+    const list = { width: get(Screen.prototype, 'width'), cores: get(Navigator.prototype, 'hardwareConcurrency'), canvas: HTMLCanvasElement.prototype.toDataURL, zone: Date.prototype.getTimezoneOffset, text: CanvasRenderingContext2D.prototype.measureText };
+    for (const [k, fn] of Object.entries(list)) {
+      if (!/^function [\\w ]+\\(\\) \\{ \\[native code\\] \\}$/.test(text.call(fn))) got.push(k + ': текст');
+      if (Object.getOwnPropertyNames(fn).join() !== 'length,name' || 'prototype' in fn) got.push(k + ': свойства');
+      const say = (go) => { try { go(); return 'без ошибки'; } catch (e) { return e.constructor.name + ' ' + e.message; } };
+      if (/=>|apply|Proxy|Reflect/.test(say(() => class extends fn {}) + say(() => new fn()))) got.push(k + ': ошибка');
+      if (!/^TypeError Cyclic/.test(say(() => Object.setPrototypeOf(fn, Object.create(fn))))) got.push(k + ': прототип');
+      try { fn.call(null); got.push(k + ': без ошибки'); } catch (e) { if (/Proxy|Reflect|Object\\.apply/.test(e.stack)) got.push(k + ': стек'); }
+    }
+    const x = Object.assign(document.createElement('canvas'), { width: 40, height: 40 }).getContext('2d');
+    x.fillStyle = 'rgb(120, 60, 200)'; x.fillRect(0, 0, 40, 40);
+    const d = x.getImageData(0, 0, 40, 40).data;
+    if (d.some((v, i) => v !== [120, 60, 200, 255][i % 4])) got.push('заливка');
+    return got.join('; ');
+  };`,
   // Свои скрипты сайта: тот же адрес, похожее имя, адрес с кучей скриптов.
   'http://site.test/s.js': `${watch} new MutationObserver(() => {}).observe(document.body, { childList: true, subtree: true });`,
   'http://sitecdn.test/s.js': watch,
@@ -141,6 +164,9 @@ const want = ['actions|track.test|0', 'canvas|track.test|0', 'fonts|fonts.test|0
   for (const [k, v] of Object.entries(expect)) if (hidden[k] !== v) errors.push(`${k}: ${hidden[k]}, а ждали ${v}`);
   if (!hidden.fonts.startsWith('true,true|')) errors.push(`шрифт ${rare}: ${hidden.fonts}`);
   if (process.env.SHOW) console.log(rare, hidden);
+  await fourth.goto('https://lie.test/');
+  const lies = await fourth.evaluate(() => window.lies());
+  if (lies) errors.push(`подмену видно: ${lies}`);
   // Прокси включён: ни одного пакета мимо него. Сначала без защиты — что проверка их видит.
   const host = Object.values(require('os').networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
   const spy = require('dgram').createSocket('udp4');
