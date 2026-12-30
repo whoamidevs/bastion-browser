@@ -1474,6 +1474,7 @@ impl App {
             _ if hotkey.is_page_tool() => self.page_hotkey(hotkey),
             Hotkey::Reload | Hotkey::Back | Hotkey::Forward => {
                 let Some(id) = active else { return Ok(()) };
+                self.trouble_by_hand(id);
                 let Some(tab) = self.tabs.get(id) else {
                     return Ok(());
                 };

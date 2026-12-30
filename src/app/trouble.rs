@@ -172,6 +172,13 @@ impl App {
         }
     }
 
+    /// Человек сам обновляет страницу или идёт назад и вперёд.
+    pub(super) fn trouble_by_hand(&mut self, id: TabId) {
+        if let Some(loads) = self.trouble.loads.get_mut(&id) {
+            loads.by_hand();
+        }
+    }
+
     pub(super) fn trouble_gone(&mut self, id: TabId) {
         self.trouble.loads.remove(&id);
         self.trouble.cases.remove(&id);

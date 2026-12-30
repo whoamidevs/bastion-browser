@@ -2109,6 +2109,8 @@ impl ToUi<'_> {
             | Self::Discord { .. }
             | Self::Blocked { .. }
             | Self::Shield { .. }
+            | Self::Trouble { .. }
+            | Self::Face { .. }
             | Self::Watched { .. }
             | Self::Proxy(_)
             | Self::Translate(_)

@@ -1277,25 +1277,26 @@ mod tests {
     }
 
     #[test]
-    fn old_shield_levels() {
-        let read = |json: &str| serde_json::from_str::<Stored>(json).unwrap().settings();
+    fn old_shield_levels() -> serde_json::Result<()> {
+        let read = |json: &str| Ok(serde_json::from_str::<Stored>(json)?.settings());
         let max = read(
             r#"{"shield_timezone":"UTC","shield_traits":true,"shield_fonts":true,"shield_beacons":true,
             "shield_webrtc":true,"shield_stay":true,"shield_replay":true,"shield_voices":true}"#,
-        );
+        )?;
         assert_eq!(max.shield_trail, shield::Trail::Week);
         assert_eq!(max.shield_window, shield::Window::Hide);
         let watch = r#"{"shield_traits":false,"shield_fonts":false,"shield_beacons":false,
             "shield_webrtc":false,"shield_stay":false,"shield_replay":false,"shield_voices":false"#;
-        let old = read(&format!("{watch}}}"));
+        let old = read(&format!("{watch}}}"))?;
         assert_eq!(old.shield_window, shield::Window::Real);
         assert_eq!(old.shield_trail, shield::Trail::Keep);
         assert!(!old.shield_origin && !old.shield_edge);
         // Новый файл — выбор человека, его не меняем.
-        let new = read(&format!(r#"{watch},"shield_trail":"week"}}"#));
+        let new = read(&format!(r#"{watch},"shield_trail":"week"}}"#))?;
         assert_eq!(new.shield_trail, shield::Trail::Week);
         assert_eq!(new.shield_window, shield::Window::Hide);
         // Обычные настройки остаются обычными.
-        assert_eq!(read("{}").shield_trail, shield::Trail::Trackers);
+        assert_eq!(read("{}")?.shield_trail, shield::Trail::Trackers);
+        Ok(())
     }
 }

@@ -58,6 +58,7 @@ impl App {
 
     /// Перезагрузка; `hard` — без кэша. Спящая вкладка просто просыпается.
     pub(super) fn reload_tab_with(&mut self, id: TabId, hard: bool) {
+        self.trouble_by_hand(id);
         let Some(tab) = self.tabs.get(id) else {
             return;
         };

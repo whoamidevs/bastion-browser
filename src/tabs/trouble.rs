@@ -285,6 +285,11 @@ impl Loads {
         self.recent.len() == LOOP
     }
 
+    /// Человек сам обновляет страницу: это не хождение по кругу.
+    pub fn by_hand(&mut self) {
+        self.recent.clear();
+    }
+
     /// Страница не открылась.
     pub fn fail(&mut self, now: Instant) {
         self.failed = Some((now, self.load));
@@ -438,6 +443,12 @@ mod tests {
         assert!(loads.started("https://a.example/?n=2", at(4)));
         // Уже сказали — второй раз не говорим.
         assert!(!loads.started("https://a.example/", at(5)));
+        // Человек сам жмёт «Обновить».
+        let mut hand = Loads::default();
+        for s in 0..9 {
+            hand.by_hand();
+            assert!(!hand.started("https://a.example/", at(s)));
+        }
         let mut calm = Loads::default();
         for s in 0..9 {
             assert!(!calm.started("https://a.example/", at(s * 10)));
