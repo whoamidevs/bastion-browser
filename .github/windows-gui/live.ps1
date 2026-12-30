@@ -6,6 +6,23 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\gui.ps1"
 Add-Type 'using System; using System.Runtime.InteropServices; public static class V {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, [Out] int[] r);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  delegate bool Cb(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Cb f, IntPtr l);
+  // Само окно: MainWindowHandle, взятый до его появления, остаётся служебным.
+  public static IntPtr Main(int id) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      var r = new int[4];
+      if (pid == id && IsWindowVisible(h) && GetWindowRect(h, r) && r[2] - r[0] > 300) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int id);
   [DllImport("kernel32.dll")] static extern bool QueryProcessCycleTime(IntPtr h, out ulong cycles);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
@@ -80,8 +97,7 @@ function Try-Live($name, $look) {
   $app = Start-Process $Exe -PassThru
   try {
     Start-Sleep 15
-    [void](Rect $app)
-    [void][W]::SetForegroundWindow($app.MainWindowHandle)
+    [void][W]::SetForegroundWindow([V]::Main($app.Id))
     Start-Sleep 2
     $m = Moves $name
     Need ($m -gt 0.001) "${name}: движется ($m)"
@@ -100,8 +116,11 @@ function Try-Live($name, $look) {
     Stop-Process -Id $full.Id -Force; Start-Sleep 3
     $m = Moves "$name-back"
     Need ($m -gt 0.001) "${name}: снова видно — движется ($m)"
-    [void][V]::ShowWindow($app.MainWindowHandle, 6)
+    $h = [V]::Main($app.Id)
+    [void][V]::ShowWindow($h, 6)
     Start-Sleep 3
+    (Shot $r "$Out\$name-min.png").Dispose()
+    Need ([V]::IsIconic($h)) "${name}: свернулось"
     $min = Busy 4 'свёрнуто'
     Write-Host "::notice::${name}: миллионов тактов за 4 с — открыто $open, закрыто чужим окном $hidden, свёрнуто $min"
     Need ($open -gt 200) "${name}: видно, что открытое тратит процессор"
