@@ -81,8 +81,9 @@ python3 "$here/../linux-gui/trouble.py" 8012 > "$out/trouble.log" 2>&1 &
 trouble=$!
 BASTION_PROFILE="$RUNNER_TEMP/trouble"; mkdir -p "$BASTION_PROFILE"
 echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false,"shield_window":"even","shield_trail":"day","shield_forget":true,"shield_remember":["keep.localhost"]}' > "$BASTION_PROFILE/settings.json"
-start "http://good.localhost:8012/"
-said() { grep -q -h "$1" "$out"/bastion-*.{err,log}; }
+trouble_log="$out/bastion-$n"
+start "http://good.localhost:8012/"; sleep 8
+said() { grep -q -h "$1" "$trouble_log".{err,log}; }
 need() { local what=$1; shift; if "$@"; then echo "ok $what"; else echo "!!! $what" | tee -a "$out/fail.txt"; fi; }
 for _ in $(seq 90); do said "правила WebKit \(прочитаны\|скомпилированы\)" && break; sleep 1; done
 go "http://blank.localhost:8012/" 14; shot trouble-blank; need "пустая страница замечена" said "взгляд 1: Some(Blank)"
