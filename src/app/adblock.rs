@@ -41,6 +41,8 @@ impl App {
         if self.adblock.set_prefs(&self.settings.adblock()) {
             self.push_state();
         }
+        // Реклама YouTube — скриптом страницы (`tabs::youtube`): он тоже следует выбору.
+        self.sync_identity();
         self.push_adblock();
     }
 

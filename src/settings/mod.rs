@@ -12,7 +12,7 @@ use crate::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
         shield::{self, Canvas, Device},
-        sleep, sponsor,
+        sleep, sponsor, youtube,
     },
     web_apps::{self, WebApp},
 };
@@ -806,6 +806,7 @@ impl Settings {
             } else {
                 Vec::new()
             },
+            youtube_ads: youtube::blocks(self.adblock, &self.adblock_sites),
         }
     }
 
