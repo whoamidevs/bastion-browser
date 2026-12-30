@@ -1555,6 +1555,8 @@ pub struct TabView<'a> {
     pub sleeping: bool,
     /// Страница просыпается: вместо неё видна заглушка.
     pub waking: bool,
+    /// Картинка страницы для этой заглушки, если страницу успели снять.
+    pub shot: Option<String>,
     pub ai: bool,
     pub bookmarked: bool,
     /// «Не усыплять» у самой вкладки (кнопка в адресной строке).

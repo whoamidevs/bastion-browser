@@ -1,7 +1,8 @@
-name: Быстрый поиск и входы из Firefox на Windows
+name: Быстрый поиск, смена вкладок и входы из Firefox на Windows
 
 # Настоящий Bastion на Windows: окошко быстрого поиска (Ctrl+Shift+A) видно поверх
-# страницы, а после Esc страница на месте; входы из пробного профиля Firefox доходят
+# страницы, а после Esc страница на месте; при закрытии и
+# переключении вкладок не мелькает тёмный фон (съёмка экрана подряд); входы из пробного профиля Firefox доходят
 # до сайта. Снимки экрана — в артефакте.
 on:
   workflow_dispatch:
@@ -12,6 +13,8 @@ on:
       - src/tabs/thumbs.rs
       - src/tabs/snapshot.rs
       - src/app/overview.rs
+      - src/app/handover.rs
+      - src/app/waking.rs
       - src/tabs/zoom.rs
       - src/tabs/cookies.rs
       - src/app/cookies.rs
@@ -38,6 +41,10 @@ jobs:
         if: always()
         shell: pwsh
         run: .github/windows-gui/overview.ps1 "$env:RUNNER_TEMP\overview"
+      - name: Вкладки без чёрного кадра
+        if: always()
+        shell: pwsh
+        run: .github/windows-gui/flash.ps1 (Resolve-Path target\debug\bastion.exe) "$env:RUNNER_TEMP\flash"
       - name: Входы из Firefox
         if: always()
         shell: pwsh
@@ -51,6 +58,8 @@ jobs:
             ${{ runner.temp }}/quick/*.log
             ${{ runner.temp }}/overview/*.png
             ${{ runner.temp }}/overview/*.log
+            ${{ runner.temp }}/flash/*.png
+            ${{ runner.temp }}/flash/*.log
             ${{ runner.temp }}/firefox/*.png
             ${{ runner.temp }}/firefox/*.log
           retention-days: 14

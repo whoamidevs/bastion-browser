@@ -1633,6 +1633,8 @@
     const zz = !!t && !own && (!!t.sleeping || !!t.waking);
     c.classList.toggle('zz', zz);
     if (zz) renderWaking(t);
+    // По этой метке Rust узнаёт, что интерфейс уже показывает эту вкладку (src/app/handover.rs).
+    document.documentElement.dataset.shown = String(S.active);
     newtab.render(nt, S.topSites);
     Live.show(nt);
     if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
@@ -1811,6 +1813,11 @@
     const fav = $('#wakeFav');
     const key = parseUrl(t.url)?.origin || t.url;
     if (fav.dataset.key !== key) { fav.dataset.key = key; fav.innerHTML = favHtml(t.url); }
+    // Вместо тёмного экрана — страница, какой её видели в последний раз.
+    const shot = $('#wakeShot');
+    if ((shot.getAttribute('src') || '') !== (t.shot || '')) t.shot ? shot.src = t.shot : shot.removeAttribute('src');
+    shot.hidden = !t.shot;
+    $('#sleeping').classList.toggle('shot', !!t.shot);
     $('#wakeName').textContent = t.title || parseUrl(t.url)?.hostname.replace(/^www\./, '') || t.url;
   }
 

@@ -210,13 +210,14 @@ function createIsland(ax) {
       : d ? `dl:${d.id}:${m.run.length}` : state;
     if (r.dataset.k !== right) {
       r.dataset.k = right;
+      // «Свернуть» — перед значком: он выезжает при наведении и не сдвигает «играть».
       r.innerHTML = buttons ? videoButtons(m)
         : d ? dlButtons(m)
-        : (state === 'ring' ? ring(pct(m.run))
+        : fold() + (state === 'ring' ? ring(pct(m.run))
           : state === 'ok' ? `<span class="isl-ok">${icon('check')}</span>`
           : state === 'pip' ? `<span class="isl-st" title="Видео в окне">${icon('pip')}</span>`
           : state === 'paused' ? btn('toggle', 'play', 'Играть')
-          : state === 'eq' ? eq : '') + fold();
+          : state === 'eq' ? eq : '');
       // Кнопки видео пришли на смену значку (или ушли), пока чёлка раздаётся или
       // сужается: появляются по одной, а не разом.
       if (!!buttons !== hadButtons) {

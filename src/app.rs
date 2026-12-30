@@ -11,6 +11,7 @@ mod discord;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
+mod handover;
 mod history_page;
 mod newtab_tiles;
 mod overview;
@@ -143,6 +144,11 @@ pub struct App {
     /// перестаёт сообщать о загрузке и не может её завершить, поэтому держим
     /// его скрытым, пока загрузка не закончится.
     parked: Vec<(TabId, WebView)>,
+    /// Прежние страницы окон: ещё на экране, пока под ними рисуются новые (`app/handover.rs`).
+    leaving: Vec<handover::Leaving>,
+    leaving_token: u64,
+    /// Страница только что закрытой вкладки — для `activate`.
+    lingering: Option<WebView>,
     /// Окружение вкладок инкогнито, пока открыто хоть одно окно инкогнито.
     incognito: Option<tab_webview::Incognito>,
     /// Окно, где лежит спрятанный webview окружения инкогнито.
@@ -421,6 +427,9 @@ impl App {
         let mut app = Self {
             tabs: TabStore::default(),
             parked: Vec::new(),
+            leaving: Vec::new(),
+            leaving_token: 0,
+            lingering: None,
             incognito: None,
             incognito_win: 0,
             ai,
@@ -687,6 +696,7 @@ impl App {
                     self.settings_left();
                 }
             }
+            UserEvent::Drawn(token) => self.on_drawn(token),
             UserEvent::Waking(id, event) => self.on_waking(id, event),
             UserEvent::AppLink(event) => self.on_app_link(event),
             UserEvent::Passwords(event) => self.password_event(*event),
@@ -1634,11 +1644,21 @@ impl App {
         // спрячет `apply_layout`.
         let side = self.tabs.partner(id);
         let prev = self.active().filter(|&p| p != id);
+        // Прежняя страница — на экране, пока не нарисуется новая (см. `app/handover.rs`).
+        let leaving = match self.lingering.take() {
+            Some(closed) => Some(handover::Page::Closed(Box::new(closed))),
+            None => prev
+                .filter(|&p| self.can_linger(p))
+                .map(handover::Page::Tab),
+        };
+        let leaving = leaving.filter(|_| side.is_none());
+        let held = leaving.is_some();
         if let Some(prev) = prev
             && let Some(tab) = self.tabs.get_mut(prev)
         {
             tab.last_active = Instant::now();
             if side != Some(prev)
+                && !held
                 && let Some(webview) = &tab.webview
             {
                 let _ = webview.set_visible(false);
@@ -1650,13 +1670,21 @@ impl App {
             self.mini_finish(side);
         }
         self.tabs.set_active(id);
+        match leaving {
+            Some(page) => self.begin_handover(page, id),
+            None => self.end_handover(win),
+        }
         self.close_app_link_unless(id);
         // Запросы уснувших страниц устарели: проснувшаяся спросит заново.
         self.prune_permission_asks();
-        if self.tabs.get(id).is_some_and(|t| t.is_sleeping())
-            && let Err(err) = self.wake(id)
-        {
-            eprintln!("не удалось разбудить вкладку: {err:#}");
+        let fresh = self.tabs.get(id).is_some_and(|t| t.is_sleeping());
+        if fresh {
+            if let Err(err) = self.wake(id) {
+                eprintln!("не удалось разбудить вкладку: {err:#}");
+            }
+            if held {
+                self.keep_leaving_on_top();
+            }
         }
         let mut internal = false;
         for (shown, active) in [(Some(id), true), (side, false)] {
@@ -1695,6 +1723,13 @@ impl App {
         self.limit_live_tabs();
         self.session_dirty = true;
         self.push_state();
+        if held {
+            self.await_drawn(id);
+            // Страницу, созданную под прежней, движок показал без клавиатуры.
+            if fresh {
+                self.focus_active_page();
+            }
+        }
         for shown in std::iter::once(id).chain(side) {
             self.thumb_soon(shown);
         }
@@ -1750,7 +1785,9 @@ impl App {
             id,
             url: &url,
             bounds,
-            visible: (shown || side) && !covered && !waking,
+            // Новое окно движка встаёт поверх всех: пока на экране прежняя страница, его
+            // покажет `apply_layout`, уже под ней.
+            visible: (shown || side) && !covered && !waking && !self.has_leaving(),
             focus: shown,
             look: self.look(),
             ai,
@@ -1953,11 +1990,16 @@ impl App {
             self.leave_settings();
         }
         self.park_if_busy(id);
-        let closed = self.tabs.remove(id, remember);
+        let linger = self.can_linger(id);
+        let mut closed = self.tabs.remove(id, remember);
+        if linger {
+            self.lingering = closed.as_mut().and_then(|t| t.webview.take());
+        }
         self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
         drop(closed);
         self.session_dirty = true;
         if self.tabs.count(win) == 0 {
+            self.lingering = None;
             // Как в Chrome: последняя вкладка закрывает окно. Последнее окно закрывается
             // тем же путём, что и по кнопке ×: `shutdown` сохранит пустую сессию
             // (следующий запуск начнётся с новой вкладки) и список загрузок.
@@ -1980,6 +2022,7 @@ impl App {
             }
             self.push_state();
         }
+        self.lingering = None;
         if !self.quit {
             self.enter(back);
         }
@@ -2940,6 +2983,7 @@ impl App {
     /// не видно (переключили или закрыли вкладку, спрятали панель ИИ), выходит
     /// из полного экрана: окно не должно остаться без рамки и без интерфейса.
     fn sync_fullscreen(&mut self) {
+        self.end_handover(self.cur);
         let visible = match self.win().fullscreen.page {
             Some(Owner::Tab(id)) => {
                 self.active() == Some(id) && self.tabs.get(id).is_some_and(|t| t.webview.is_some())
@@ -3075,6 +3119,9 @@ impl App {
             self.close_extension_popup();
         }
         self.win_mut().overlay = open;
+        if open {
+            self.end_handover(self.cur);
+        }
         if open
             && let Some(show) = &self.mini
             && self.tabs.win_of(show.id) == Some(self.cur)
@@ -3690,6 +3737,10 @@ impl App {
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
                     waking: t.is_waking(),
+                    shot: ((t.is_sleeping() || t.is_waking()) && self.tabs.is_active(t.id))
+                        .then(|| crate::tabs::thumbs::view(t.id, &t.url))
+                        .flatten()
+                        .map(|v| v.src),
                     ai: t.ai,
                     bookmarked: self.bookmarks.contains(&t.url),
                     no_sleep: t.no_sleep,

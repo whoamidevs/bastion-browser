@@ -484,6 +484,11 @@ input,textarea,select{font:inherit;color:inherit}
 .wk-fav .fav{width:44px;height:44px;border-radius:13px;font-size:18px}
 .wk-fav .fav .i{width:22px;height:22px}
 .wk-name{max-width:min(460px,100%);color:var(--t1);font-size:calc(var(--fs)*1.2);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;border-radius:inherit}
+.wk-shot[hidden]{display:none}
+.content.zz .sleeping.shot{animation:none;overflow:hidden}
+.sleeping.shot .wk-fav,.sleeping.shot .wk-name{display:none}
+.sleeping.shot .wk-note{position:absolute;bottom:20px;padding:7px 14px;border-radius:99px;background:color-mix(in oklab,var(--s1) 88%,transparent);color:var(--t1)}
 .wk-note{display:flex;align-items:center;gap:6px;animation:pulse calc(1.6s*var(--k)) ease-in-out infinite}
 
 /* ---------- панель ИИ ---------- */
@@ -1415,11 +1420,13 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .isl-r .ib .i{width:14px;height:14px}
 .isl-r .ib:hover{background:#262626;color:#fff}
 .isl-r .isl-ring{margin-right:6px}
-.isl-c{position:absolute;left:0;right:0;top:0;height:30px;display:flex;align-items:center;gap:9px;padding:0 12px 0 7px;transition:opacity calc(160ms*var(--k)),height calc(300ms*var(--k)) var(--e)}
+.isl-c{position:absolute;left:0;right:0;top:0;height:30px;display:flex;align-items:center;gap:9px;padding:0 10px;transition:opacity calc(160ms*var(--k)),height calc(300ms*var(--k)) var(--e)}
 .isl.open .isl-c{opacity:0;pointer-events:none}
 .isl-l{display:grid;place-items:center;width:18px;height:18px;flex:none}
 .isl-l .fav{width:18px;height:18px}
-.isl-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8b8b8;font-size:12px;text-align:center}
+.isl-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#b8b8b8;font-size:12px;text-align:center;
+  /* По высоте строка стоит по заглавным буквам: в Segoe UI они ниже середины строки на пиксель. */
+  text-box:trim-both cap alphabetic;padding:4px 0}
 .isl-r{display:flex;align-items:center;gap:1px;height:24px;flex:none;color:#b8b8b8}
 .isl-r>.i{width:15px;height:15px}
 .isl-eq{display:flex;align-items:center;gap:2px;height:14px}
@@ -1476,9 +1483,15 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .isl.panel.open{width:var(--pw);height:var(--oh);border-radius:12px}
 .isl.panel.mini,.isl.panel.mini:hover{width:var(--pw);height:6px;border-radius:3px}
 .isl.panel.mini:hover{height:10px}
-/* Свернуть — только при наведении, справа в чёлке. */
-.isl-fold{opacity:0;transition:opacity var(--d1)}
-.isl:hover .isl-fold,.isl.vid .isl-fold,.isl.wide .isl-fold{opacity:1}
+/* Свернуть — только при наведении, перед значком справа. */
+.isl-fold{opacity:0;transition:opacity var(--d1),width var(--d1) var(--e),margin var(--d1) var(--e)}
+.isl:hover .isl-fold,.isl-fold:focus-visible,.isl.vid .isl-fold,.isl.wide .isl-fold{opacity:1}
+/* Пока её не видно, места она не занимает: иначе справа в чёлке пусто и она кривая. */
+.isl:not(.vid):not(.wide):not(:hover) .isl-fold:not(:focus-visible){width:0;margin-right:-1px;overflow:hidden}
+.isl:not(.vid):not(.wide) .isl-fold{margin-right:5px}
+/* Поля кнопки вокруг значка — за счёт поля чёлки: значок так же далеко от края, как слева. */
+.isl-r>.ib:last-child{margin-right:-5px}
+.isl:not(.vid):not(.wide) .isl-r>.ib:last-child{margin-left:-5px}
 .isl-st{display:grid;place-items:center;color:#b8b8b8;margin-right:2px}
 .isl-st .i{width:15px;height:15px}
 .isl.vid .isl-r,.isl .isl-r:has(.isl-fold){display:flex;align-items:center;gap:1px;width:auto;height:24px}

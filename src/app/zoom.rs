@@ -261,6 +261,7 @@ impl App {
     /// закрывает и окна интерфейса — вырезов нет.
     pub(super) fn sync_holes(&mut self) {
         let mut pages: Vec<(TabId, Vec<zoom::Hole>)> = Vec::new();
+        let mut leaving: Vec<(WinId, Vec<zoom::Hole>)> = Vec::new();
         let mut ai: Vec<zoom::Hole> = Vec::new();
         let mut webapp: Vec<zoom::Hole> = Vec::new();
         for w in &self.wins {
@@ -274,6 +275,7 @@ impl App {
                 cuts.push(bubble);
             }
             if cuts.is_empty() {
+                leaving.push((w.id, Vec::new()));
                 continue;
             }
             // WebView2 режет окно в физических пикселях, GTK — в логических.
@@ -287,6 +289,9 @@ impl App {
                     .filter_map(|&(rect, radius)| zoom::hole(rect, radius, area, scale))
                     .collect()
             };
+            if let Some(rect) = w.content {
+                leaving.push((w.id, cut(logical_area(rect, w))));
+            }
             // Страница активной вкладки, в разделённом виде — обе половины, каждая
             // со своего места.
             let places = w
@@ -326,6 +331,9 @@ impl App {
                 zoom::set_holes(webview, &holes);
                 self.zoom.holed.push(id);
             }
+        }
+        for (win, holes) in leaving {
+            self.cut_leaving(win, &holes);
         }
         if (self.zoom.ai_holed || !ai.is_empty())
             && let Some(webview) = &self.ai.webview
