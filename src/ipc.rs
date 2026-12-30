@@ -2628,6 +2628,7 @@ mod tests {
             })
         ));
         // Только известные кнопки.
+        assert!(parse(r#"{"cmd":"media","id":3,"action":"pause"}"#).is_ok());
         assert!(parse(r#"{"cmd":"media","id":3,"action":"eval"}"#).is_err());
         assert!(parse(r#"{"cmd":"media"}"#).is_err());
     }
