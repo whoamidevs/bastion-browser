@@ -2242,6 +2242,7 @@ function createPanels(ax) {
             ${row('Проверять обновления', 'При запуске и раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="onbUpdRow"')}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
             ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Пропуск рекламы в роликах YouTube', 'Открытая база SponsorBlock подсказывает, где реклама. Ей уходят 4 знака хеша, общие для многих роликов, а не номер вашего', toggle('data-bkey', 'sponsor'))}
             ${row('Статус в Discord', 'Если запущен Discord, друзья увидят в вашем профиле, что открыт Bastion. Сайты он не показывает', toggle('data-bkey', 'discord'))}
           </div>
           <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>

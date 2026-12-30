@@ -15,6 +15,18 @@ function createAdblock(ax) {
   let V = { enabled: true, updates: true, cookies: true, sites: [], lists: [], checked: 0, checking: false, error: null, total: 0, ready: false };
   let cardTab = null;
 
+  // Что пропускать в роликах YouTube (те же виды — в src/tabs/sponsor.rs).
+  const SKIPS = [
+    ['sponsor', 'Реклама', 'Автор рекламирует чужой товар или сервис за деньги'],
+    ['selfpromo', 'Самореклама', 'Свои товары, курсы, платная подписка, благодарности спонсорам'],
+    ['interaction', 'Просьбы подписаться', '«Поставьте лайк, подпишитесь, нажмите колокольчик»'],
+    ['intro', 'Заставки', 'Заставка или пауза, где ничего не происходит'],
+    ['outro', 'Концовки', 'Титры и плашки с другими роликами в конце'],
+    ['preview', 'Анонсы и повторы', 'Что будет дальше в ролике или что было в прошлом'],
+    ['music_offtopic', 'Не музыка в клипах', 'Разговоры и сценки в музыкальных клипах'],
+    ['filler', 'Отступления', 'Шутки и рассказы не по теме. Пропускается много'],
+  ];
+
   const num = (n) => Number(n || 0).toLocaleString('ru-RU');
   const hostOf = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } };
   const plural = (n, one, few, many) => {
@@ -225,6 +237,9 @@ function createAdblock(ax) {
       <div class="card">
         ${row('Блокировать рекламу', '<span id="abNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock">', 'data-kw="реклама блокировка блокировщик adblock баннеры ublock фильтры"')}
         ${row('Скрывать окошки «Примите cookie»', '<span id="abCookNote"></span>', '<input type="checkbox" class="tg" data-bkey="adblock_cookies">', 'data-kw="cookie куки кукис согласие окошки баннер gdpr уведомление"')}
+        ${row('Пропускать рекламу внутри роликов YouTube', '<span id="abSkipNote"></span>', '<input type="checkbox" class="tg" data-bkey="sponsor">', 'data-kw="youtube ютуб ютьюб спонсор sponsorblock реклама вставки интеграции пропуск перемотка видео ролик"')}
+        <div class="srow col" id="abSkipRow" data-kw="youtube ютуб sponsorblock что пропускать самореклама заставка концовка подписаться лайк анонс"><span class="sl"><b>Что пропускать</b><small>С птичкой — перематывается само. В плеере видно, что пропущено, и есть кнопка «Вернуть»</small></span><span class="chips" role="group" aria-label="Что пропускать в роликах">${SKIPS.map(([id, name, hint]) =>
+          `<button class="chip" role="checkbox" data-ab-skip="${id}" title="${esc(hint)}">${icon('check')}<span>${name}</span></button>`).join('')}</span></div>
         ${row('Обновлять списки фильтров', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и его список счётчиков с easylist-downloads.adblockplus.org и EasyList Cookie с secure.fanboy.co.nz — только сами списки, ничего о вас. Выключите — останутся списки, встроенные в Bastion', '<input type="checkbox" class="tg" data-bkey="adblock_updates">', 'data-kw="списки фильтров easylist ruadlist обновление реклама"')}
         <div class="srow" data-kw="списки фильтров easylist ruadlist версия проверить"><span class="sl"><b>Списки</b><small id="abLists"></small></span><span class="sc"><button class="btn" data-ab-act="update" id="abUpd">Проверить</button></span></div>
       </div>
@@ -246,6 +261,16 @@ function createAdblock(ax) {
     $('#abCookNote', sheet).textContent = V.enabled
       ? 'Окошко просто не показывается: сайт не получает ни согласия, ни отказа. Если без ответа он не работает — выключите блокировку на нём щитом в адресной строке'
       : 'Работает вместе с блокировкой рекламы — сейчас она выключена';
+    const skip = ax.B.sponsor !== false;
+    const skips = ax.B.sponsor_kinds || [];
+    $('#abSkipNote', sheet).textContent = skip && !skips.length ? 'Не выбрано, что пропускать'
+      : 'Где она, отмечают зрители в открытой базе SponsorBlock (sponsor.ajay.app). Базе уходит не номер ролика, а 4 знака его хеша, общие для многих роликов. На открытых страницах — после обновления';
+    $('#abSkipRow', sheet).hidden = !skip;
+    sheet.querySelectorAll('[data-ab-skip]').forEach((b) => {
+      const on = skips.includes(b.dataset.abSkip);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+    });
     const lists = (V.lists || []).map((l) => `${l.title}${listDate(l) ? ` от ${listDate(l)}` : ''}`).join(', ');
     $('#abLists', sheet).textContent = V.checking ? 'Проверяем…'
       : V.error ? `${lists ? `${lists} · ` : ''}${V.error}`
@@ -266,6 +291,14 @@ function createAdblock(ax) {
   sheet.addEventListener('click', (e) => {
     const forget = e.target.closest('[data-ab-forget]');
     if (forget) { ax.send({ cmd: 'adblock_forget', site: forget.dataset.abForget }); return; }
+    const skip = e.target.closest('[data-ab-skip]')?.dataset.abSkip;
+    if (skip) {
+      const list = ax.B.sponsor_kinds || [];
+      ax.B.sponsor_kinds = list.includes(skip) ? list.filter((k) => k !== skip) : [...list, skip];
+      ax.saveSettings();
+      ax.refresh();
+      return;
+    }
     const b = e.target.closest('[data-ab-act]');
     if (!b || !sheet.contains(b)) return;
     if (b.dataset.abAct === 'update') ax.send({ cmd: 'adblock_update' });
