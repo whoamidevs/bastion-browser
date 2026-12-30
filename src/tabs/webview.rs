@@ -425,7 +425,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
     crate::reports::watch(webview, crate::reports::Source::Tab);
-    super::error_page::install(webview);
+    super::error_page::install(webview, Some((id, events.clone())));
     #[cfg(windows)]
     crate::app::extensions::history::listen(webview, id, spec.url, events);
     if spec.muted {

@@ -377,11 +377,58 @@ impl Default for Settings {
     }
 }
 
+/// Файл настроек: по нему видно, писал ли его Bastion без сроков жизни меток.
+struct Stored(Settings, bool);
+
+impl<'de> Deserialize<'de> for Stored {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let file = serde_json::Value::deserialize(from)?;
+        let old = file.get("shield_trail").is_none();
+        let settings = serde_json::from_value(file).map_err(serde::de::Error::custom)?;
+        Ok(Self(settings, old))
+    }
+}
+
+impl Stored {
+    fn settings(self) -> Settings {
+        let Self(mut settings, old) = self;
+        if old {
+            settings.keep_shield_level();
+        }
+        settings
+    }
+}
+
 impl Settings {
     pub fn load(paths: &storage::Paths) -> Self {
-        storage::read_json::<Settings>(&paths.root.join(FILE))
-            .map(Settings::sanitized)
+        storage::read_json::<Stored>(&paths.root.join(FILE))
+            .map(|stored| stored.settings().sanitized())
             .unwrap_or_default()
+    }
+
+    /// Файл написан Bastion, где уровней защиты было меньше настроек, чем теперь: у кого
+    /// стоял «Максимум» или «Только замечать», тому и новое — как на этом уровне.
+    fn keep_shield_level(&mut self) {
+        let plain = self.shield_canvas == shield::Canvas::Default
+            && self.shield_device == shield::Device::Default
+            && self.shield_timezone.is_empty();
+        let all = [
+            self.shield_traits,
+            self.shield_fonts,
+            self.shield_beacons,
+            self.shield_webrtc,
+            self.shield_stay,
+            self.shield_replay,
+            self.shield_voices,
+        ];
+        if self.shield_timezone == "UTC" && all.iter().all(|on| *on) {
+            self.shield_trail = shield::Trail::Week;
+        } else if plain && !all.contains(&true) && !self.shield_deaf {
+            self.shield_window = shield::Window::Real;
+            self.shield_trail = shield::Trail::Keep;
+            self.shield_origin = false;
+            self.shield_edge = false;
+        }
     }
 
     pub fn save(&self, paths: &storage::Paths) -> anyhow::Result<()> {
@@ -1227,5 +1274,28 @@ mod tests {
             "адрес своего прокси хранится и при WARP"
         );
         Ok(())
+    }
+
+    #[test]
+    fn old_shield_levels() {
+        let read = |json: &str| serde_json::from_str::<Stored>(json).unwrap().settings();
+        let max = read(
+            r#"{"shield_timezone":"UTC","shield_traits":true,"shield_fonts":true,"shield_beacons":true,
+            "shield_webrtc":true,"shield_stay":true,"shield_replay":true,"shield_voices":true}"#,
+        );
+        assert_eq!(max.shield_trail, shield::Trail::Week);
+        assert_eq!(max.shield_window, shield::Window::Hide);
+        let watch = r#"{"shield_traits":false,"shield_fonts":false,"shield_beacons":false,
+            "shield_webrtc":false,"shield_stay":false,"shield_replay":false,"shield_voices":false"#;
+        let old = read(&format!("{watch}}}"));
+        assert_eq!(old.shield_window, shield::Window::Real);
+        assert_eq!(old.shield_trail, shield::Trail::Keep);
+        assert!(!old.shield_origin && !old.shield_edge);
+        // Новый файл — выбор человека, его не меняем.
+        let new = read(&format!(r#"{watch},"shield_trail":"week"}}"#));
+        assert_eq!(new.shield_trail, shield::Trail::Week);
+        assert_eq!(new.shield_window, shield::Window::Hide);
+        // Обычные настройки остаются обычными.
+        assert_eq!(read("{}").shield_trail, shield::Trail::Trackers);
     }
 }

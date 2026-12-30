@@ -27,6 +27,16 @@ pub enum UserEvent {
     Adblock(crate::adblock::Event),
     /// Защита от слежки заметила новое на странице вкладки (или страница сменилась).
     Shield(TabId),
+    /// Сайт не открылся или сломался (`app::trouble`).
+    Trouble(crate::tabs::trouble::Event),
+    /// Что видит страница вкладки (`page`) и что видно без защиты.
+    Face {
+        id: TabId,
+        page: bool,
+        raw: String,
+    },
+    /// Данные сайтов стёрты: личность сменилась (`app::forget`).
+    NewFace,
     #[cfg(windows)]
     Extensions(crate::app::extensions::Event),
     /// Прокси вкладок перестал или снова начал отвечать (`net::relay`).

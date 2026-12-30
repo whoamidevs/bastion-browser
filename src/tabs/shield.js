@@ -202,8 +202,11 @@
   };
   const hostIn = (url) => { const m = /^https?:\/\/([^\s/:)?#]+)/.exec(url || ''); return m ? m[1].toLowerCase() : here.hostname || top; };
   const asked = new Set();
+  // «Что сайт видит обо мне» (face.js) спрашивает то же, что и сайты: это не слежка.
+  let hushed = false;
+  if (doc) apply(listen, win, [C.relay, (e) => { const d = e.detail; if (d && d.n === 'hush') hushed = !!d.a[0]; }, true]);
   const note = (kind, hid) => {
-    if (!doc) return;
+    if (!doc || hushed) return;
     const key = hid ? kind : `${kind}!`;
     if (asked.has(key)) return;
     asked.add(key);

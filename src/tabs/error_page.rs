@@ -310,20 +310,81 @@ fn shorten(text: &str, max: usize) -> String {
     }
 }
 
-/// Разбор `load-failed` у webview вкладки или панели ИИ. Ставить сразу после сборки.
-#[cfg(target_os = "linux")]
-pub fn install(webview: &wry::WebView) {
-    platform::install(webview);
+/// Кому сказать, что страница вкладки не открылась (у панели ИИ — никому).
+pub type Report = Option<(
+    super::TabId,
+    tao::event_loop::EventLoopProxy<crate::events::UserEvent>,
+)>;
+
+fn tell(report: &Report, kind: Kind) {
+    if let Some((tab, events)) = report {
+        let _ = events.send_event(crate::events::UserEvent::Trouble(
+            super::trouble::Event::Failed { tab: *tab, kind },
+        ));
+    }
 }
 
-/// WebView2 показывает свою страницу ошибки.
+/// Разбор `load-failed` у webview вкладки или панели ИИ. Ставить сразу после сборки.
+#[cfg(target_os = "linux")]
+pub fn install(webview: &wry::WebView, report: Report) {
+    platform::install(webview, report);
+}
+
+/// WebView2 показывает свою страницу ошибки, от нас — только подсказка, что сделать.
 #[cfg(windows)]
-pub fn install(_webview: &wry::WebView) {}
+pub fn install(webview: &wry::WebView, report: Report) {
+    use webview2_com::NavigationCompletedEventHandler;
+    use windows_core::BOOL;
+    use wry::WebViewExtWindows;
+
+    if report.is_none() {
+        return;
+    }
+    let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut done = BOOL::default();
+        let mut status = Default::default();
+        // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
+        unsafe {
+            args.IsSuccess(&mut done)?;
+            args.WebErrorStatus(&mut status)?;
+        }
+        if !done.as_bool()
+            && let Some(kind) = classify_edge(status.0)
+        {
+            tell(&report, kind);
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: ядро webview живёт столько же, сколько сам webview.
+    let result = unsafe {
+        webview
+            .webview()
+            .add_NavigationCompleted(&handler, &mut token)
+    };
+    if let Err(err) = result {
+        eprintln!("сбои страниц не отслеживаются: {err}");
+    }
+}
+
+/// `COREWEBVIEW2_WEB_ERROR_STATUS`. Коды HTTP (404), отмена и вход — не сбой сети.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn classify_edge(status: i32) -> Option<Kind> {
+    Some(match status {
+        1..=5 => Kind::Certificate,
+        7 => Kind::Timeout,
+        6 | 8..=12 | 15 => Kind::Offline,
+        13 => Kind::Dns,
+        18 => Kind::Proxy,
+        _ => return None,
+    })
+}
 
 /// WebKit на Mac при сбое оставляет прежнюю страницу или пустоту: показываем свою.
 #[cfg(target_os = "macos")]
-pub fn install(webview: &wry::WebView) {
-    mac::install(webview);
+pub fn install(webview: &wry::WebView, report: Report) {
+    mac::install(webview, report);
 }
 
 /// Коды `NSURLErrorDomain` (Foundation, `NSURLError.h`).
@@ -356,18 +417,18 @@ mod mac {
     use objc2_foundation::{NSString, NSTimer, NSURL, NSURLRequest};
     use objc2_web_kit::WKWebView;
 
-    use super::{Retries, classify_mac, page};
+    use super::{Report, Retries, classify_mac, page, tell};
     use crate::mac::hooks::{Failure, On};
 
-    pub fn install(webview: &wry::WebView) {
+    pub fn install(webview: &wry::WebView, report: Report) {
         let hooks = crate::mac::hooks(webview);
         let retries = Rc::new(RefCell::new(Retries::default()));
         let state = retries.clone();
         hooks.on(On::Started, move |_| state.borrow_mut().started());
-        hooks.on_fail(move |view, error| failed(view, error, &retries));
+        hooks.on_fail(move |view, error| failed(view, error, &retries, &report));
     }
 
-    fn failed(view: &WKWebView, error: &Failure, retries: &Rc<RefCell<Retries>>) {
+    fn failed(view: &WKWebView, error: &Failure, retries: &Rc<RefCell<Retries>>, report: &Report) {
         let Some(failure) = classify_mac(&error.domain, error.code) else {
             return;
         };
@@ -396,6 +457,7 @@ mod mac {
             }
         );
         let Some((delay, load)) = retry else {
+            tell(report, failure.kind);
             show(
                 view,
                 &page(failure.kind, &error.url, &error.message),
@@ -466,7 +528,7 @@ mod platform {
     };
     use wry::WebViewExtUnix;
 
-    use super::{Domain, Retries, classify, page};
+    use super::{Domain, Report, Retries, classify, page, tell};
 
     /// Домен и код ошибки.
     fn split(error: &glib::Error) -> (Domain, i32) {
@@ -486,7 +548,7 @@ mod platform {
         .unwrap_or((Domain::Other, 0))
     }
 
-    pub fn install(webview: &wry::WebView) {
+    pub fn install(webview: &wry::WebView, report: Report) {
         let view = webview.webview();
         let retries = Rc::new(RefCell::new(Retries::default()));
         let state = retries.clone();
@@ -530,6 +592,7 @@ mod platform {
                         "страница не открылась: {:?} ({domain:?} {code})",
                         failure.kind
                     );
+                    tell(&report, failure.kind);
                     // Адрес документа — сам сайт (`base_uri`): так `location.reload()`
                     // у «Повторить» грузит его, а не `about:blank`.
                     let html = page(failure.kind, uri, error.message());
@@ -608,6 +671,17 @@ mod tests {
 
     fn kind(domain: Domain, code: i32, message: &str) -> Option<(Kind, bool)> {
         classify(domain, code, message).map(|f| (f.kind, f.transient))
+    }
+
+    #[test]
+    fn edge_codes() {
+        assert_eq!(classify_edge(2), Some(Kind::Certificate));
+        assert_eq!(classify_edge(13), Some(Kind::Dns));
+        assert_eq!(classify_edge(12), Some(Kind::Offline));
+        // Код HTTP, отмена, непонятное, просьба войти.
+        for quiet in [0, 14, 16, 17, 99] {
+            assert_eq!(classify_edge(quiet), None, "{quiet}");
+        }
     }
 
     #[test]

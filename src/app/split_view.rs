@@ -13,6 +13,7 @@ use crate::{
     tabs::{
         TabId,
         omnibox::NEWTAB,
+        shield,
         split::{self, DEFAULT_RATIO},
         zoom::Area,
     },
@@ -31,7 +32,7 @@ impl App {
             return Vec::new();
         };
         let Some(pair) = self.tabs.shown_split(win.id) else {
-            return vec![(active, rect)];
+            return vec![(active, self.even(win, active, rect, framed))];
         };
         let scale = win.window.scale_factor();
         let at = rect.position.to_logical::<f64>(scale);
@@ -43,7 +44,48 @@ impl App {
             h: size.height,
         };
         let [left, right] = split::panes(area, pair.ratio, framed);
-        vec![(pair.left, to_rect(left)), (pair.right, to_rect(right))]
+        [(pair.left, left), (pair.right, right)]
+            .map(|(id, area)| (id, self.even(win, id, to_rect(area), framed)))
+            .into()
+    }
+
+    /// «Ровный размер страницы» (`shield::Window::Even`): страница чуть меньше своего
+    /// места и посередине, а её размер — один из немногих, общих для всех.
+    fn even(&self, win: &Win, id: TabId, rect: Rect, framed: bool) -> Rect {
+        let on = framed
+            && self.settings.shield_window == shield::Window::Even
+            && self
+                .tabs
+                .get(id)
+                .is_some_and(|tab| !tab.is_internal() && self.shielded(&tab.url));
+        if !on {
+            return rect;
+        }
+        let scale = win.window.scale_factor();
+        let at = rect.position.to_logical::<f64>(scale);
+        let size = rect.size.to_logical::<f64>(scale);
+        let (w, h) = shield::even_size(size.width, size.height);
+        to_rect(Area {
+            x: at.x + ((size.width - w) / 2.0).floor(),
+            y: at.y + ((size.height - h) / 2.0).floor(),
+            w,
+            h,
+        })
+    }
+
+    /// Ровный размер включили, выключили или страница сменила сайт: страницы всех окон —
+    /// на свои места. Обычно выбор другой, и делать нечего.
+    pub(super) fn sync_even(&mut self, was: shield::Window) {
+        if was != shield::Window::Even && self.settings.shield_window != shield::Window::Even {
+            return;
+        }
+        let back = self.cur;
+        for win in self.wins.iter().map(|w| w.id).collect::<Vec<_>>() {
+            self.enter(win);
+            self.apply_layout();
+            self.sync_holes();
+        }
+        self.enter(back);
     }
 
     /// «Открыть рядом с текущей вкладкой»: активная вкладка окна остаётся слева

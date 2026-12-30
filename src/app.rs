@@ -11,6 +11,7 @@ mod discord;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
+mod forget;
 mod history_page;
 mod newtab_tiles;
 mod overview;
@@ -24,6 +25,7 @@ mod tab_actions;
 mod tab_groups;
 mod task_manager;
 mod translation;
+pub(crate) mod trouble;
 mod waking;
 mod web_apps;
 mod windows;
@@ -259,6 +261,10 @@ pub struct App {
     launched_at: u64,
     /// Страница загрузок: повторы загрузок, которые ещё не начались.
     dl_page: downloads_page::State,
+    /// Сайты, которые не открылись или сломались: что замечено и что пробуем.
+    trouble: trouble::State,
+    /// Сайты, которые надо забыть после закрытия.
+    forget: forget::State,
 }
 
 impl App {
@@ -491,12 +497,15 @@ impl App {
             net,
             tasks: task_manager::State::default(),
             dl_page: downloads_page::State::default(),
+            trouble: trouble::State::default(),
+            forget: forget::State::default(),
             discord: crate::discord::Presence::default(),
             discord_state: crate::discord::State::default(),
             launched_at: crate::storage::now_secs(),
         };
         app.sync_tracking();
         app.sync_identity();
+        app.forget_load();
         app.tabs.set_spaces_enabled(app.spaces_setting());
         app.sync_overview_setting();
         app.restore_session(event_loop, session, open);
@@ -546,6 +555,9 @@ impl App {
             UserEvent::KeyboardOnWindow(_) => self.keyboard_from_window(),
             UserEvent::Adblock(event) => self.on_adblock(event),
             UserEvent::Shield(tab) => self.push_watched(tab),
+            UserEvent::Trouble(event) => self.on_trouble(event),
+            UserEvent::Face { id, page, raw } => self.on_face(id, page, &raw),
+            UserEvent::NewFace => self.face_changed(true),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
             UserEvent::Proxy(health) => self.on_proxy_health(health),
@@ -1323,6 +1335,10 @@ impl App {
             UiCmd::ShieldWatchers { clear } => self.shield_watchers(clear),
             UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
             UiCmd::ShieldForget { site } => self.shield_list(&site, false),
+            UiCmd::Trouble { act, step } => self.trouble_act(act, step),
+            UiCmd::ShieldRemember { site, on } => self.remember_site(&site, on),
+            UiCmd::ShieldFace => self.shield_face(),
+            UiCmd::ShieldNewFace { data } => self.new_face(data),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
             UiCmd::ForgetAppLink { site, scheme } => self.forget_app_link(&site, &scheme),
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
@@ -1696,6 +1712,7 @@ impl App {
         self.session_dirty = true;
         self.push_state();
         for shown in std::iter::once(id).chain(side) {
+            self.trouble_shown(shown);
             self.thumb_soon(shown);
         }
         // Вкладка, на которую перешли, могла ждать ответа на запрос разрешения.
@@ -1937,6 +1954,7 @@ impl App {
         let was_active = self.tabs.is_active(id);
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
+        self.trouble_gone(id);
         crate::adblock::forget(id);
         crate::tabs::thumbs::forget(id);
         // Закрытые настройки, история, диспетчер задач и загрузки возвращают туда,
@@ -2175,6 +2193,7 @@ impl App {
             }
         }
         self.session_dirty = true;
+        self.forget_seen(id);
         // Записанное посещение — и страницам расширений (`chrome.history.onVisited`).
         #[cfg(windows)]
         if !started {
@@ -2182,6 +2201,9 @@ impl App {
         }
         // Страница другого сайта — со своим масштабом.
         self.sync_page_zoom(id, started);
+        if started {
+            self.sync_even(self.settings.shield_window);
+        }
         if started {
             self.mirror_search(id, &prev);
         } else {
@@ -2192,6 +2214,12 @@ impl App {
         self.push_state();
         if !source {
             self.translate_load(id, started);
+            if started {
+                let url = self.tabs.get(id).map(|t| t.url.clone()).unwrap_or_default();
+                self.trouble_started(id, &url);
+            } else {
+                self.trouble_finished(id);
+            }
         }
     }
 
@@ -2589,6 +2617,7 @@ impl App {
         let sent_sites = incoming.no_sleep_sites.clone();
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
+        let old_window = self.settings.shield_window;
         self.settings.apply(incoming);
         #[cfg(target_os = "linux")]
         crate::tabs::foreign::apply(&self.win().ui, self.settings.refuses_foreign_cookies());
@@ -2621,6 +2650,7 @@ impl App {
         self.sync_tracking();
         self.sync_web_apps();
         self.sync_identity();
+        self.sync_even(old_window);
         if self.settings.proxy_choice() != old_choice {
             self.proxy_choice_changed();
         }
@@ -3276,6 +3306,7 @@ impl App {
         self.limit_live_tabs();
         self.prune_permission_asks();
         self.passwords_tick();
+        self.forget_tick();
         self.thumbs_tick();
         #[cfg(windows)]
         self.drop_idle_extension_host();

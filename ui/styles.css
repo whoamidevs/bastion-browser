@@ -1135,6 +1135,20 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .abc .pm-foot{justify-content:flex-start}
 .ck-del{width:calc(100% - 16px);margin:10px 8px 0}
 .ck-del.sure{background:color-mix(in oklab,#e0524d 20%,transparent);color:color-mix(in oklab,#e0524d 70%,var(--t1))}
+.ck-del+.ck-del,.ck-del+.sh-box[hidden]+.ck-del{margin-top:6px}
+.sh-face .btn.sure{background:color-mix(in oklab,#e0524d 20%,transparent);color:color-mix(in oklab,#e0524d 70%,var(--t1))}
+.sh-sees{max-height:300px}
+.sh-sees .sh-t small{white-space:normal;overflow-wrap:anywhere}
+/* «Сайт не работает»: что случилось и что можно сделать (ui/trouble.js). */
+.hlp .trp-head{align-items:flex-start}
+.hlp .trp-t{flex:1}
+.hlp .trp-t b,.hlp .trp-t small{line-height:1.38;overflow-wrap:anywhere}
+.hlp-step{width:100%;padding:8px 11px;border:0;text-align:left;font:inherit;cursor:pointer;transition:background-color var(--d1)}
+.hlp-step:hover{background:var(--s3)}
+.hlp-step span{display:flex;flex-direction:column;min-width:0}
+.hlp-step b{font-weight:550}
+.hlp-step small{color:var(--t3);line-height:1.35}
+.hlp .pm-foot{justify-content:flex-end}
 .ab-spy{position:absolute;right:1px;top:2px;width:7px;height:7px;border-radius:50%;background:#e5a03a;pointer-events:none;box-shadow:0 0 0 1.5px var(--s1)}
 /* Что замечено защитой от слежки (ui/shield.js) — под рекламой в том же окошке. */
 .abc>.sh-box{display:flex;flex-direction:column;flex:0 1 auto;min-height:0;margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}

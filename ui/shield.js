@@ -8,7 +8,7 @@ function createShield(ax) {
   const $ = (s, r = document) => r.querySelector(s);
   const { esc } = ax;
   const sheet = $('#sheet');
-  let V = { sites: [], tor: false, recorders: [] };
+  let V = { sites: [], tor: false, recorders: [], remember: [] };
   // Кто следил за всё время; null — ещё не спрашивали.
   let W = null;
 
@@ -16,13 +16,15 @@ function createShield(ax) {
   // Готовые наборы: что поменять. Остальные настройки раздела набор не трогает.
   const LEVELS = [
     { id: 'watch', name: 'Только замечать', note: 'Сайты видят настоящие данные, Bastion показывает, кто что спросил',
-      set: { shield_timezone: '', shield_canvas: 'default', shield_audio: 'default', shield_device: 'default', shield_traits: false, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false } },
-    { id: 'base', name: 'Обычная', note: 'Скрыто то, что сайтам не нужно: скорость сети, раскладка, место на диске, точная версия браузера. Остальное они видят, а Bastion показывает, кто что спросил. Ничего не ломает',
-      set: { shield_timezone: '', shield_canvas: 'default', shield_audio: 'default', shield_device: 'default', shield_traits: true, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false } },
+      set: { shield_timezone: '', shield_canvas: 'default', shield_audio: 'default', shield_device: 'default', shield_traits: false, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false, shield_edge: false, shield_window: 'real', shield_trail: 'keep', shield_origin: false } },
+    { id: 'base', name: 'Обычная', note: 'Скрыто то, что сайтам не нужно: что это Bastion, где стоит окно, скорость сети, раскладка, место на диске, точная версия браузера. Метки слежки живут до закрытия Bastion. Ничего не ломает',
+      set: { shield_timezone: '', shield_canvas: 'default', shield_audio: 'default', shield_device: 'default', shield_traits: true, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false, shield_edge: true, shield_window: 'hide', shield_trail: 'trackers', shield_origin: true } },
     { id: 'spoof', name: 'Подменять', note: 'Отпечаток картинок и звука свой на каждом сайте, компьютер — как у большинства. Почти ничего не ломает',
-      set: { shield_timezone: '', shield_canvas: 'noise', shield_audio: 'noise', shield_device: 'common', shield_traits: true, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false } },
+      set: { shield_timezone: '', shield_canvas: 'noise', shield_audio: 'noise', shield_device: 'common', shield_traits: true, shield_fonts: false, shield_beacons: false, shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_replay: false, shield_voices: false, shield_edge: true, shield_window: 'hide', shield_trail: 'trackers', shield_origin: true } },
     { id: 'max', name: 'Максимум', note: 'Ещё и пояс UTC, только обычные шрифты, никаких отчётов вдогонку, без WebRTC, списка голосов, записи страницы и слежки за уходом со вкладки. Не работают звонки на сайтах, время на них — по Гринвичу',
-      set: { shield_timezone: 'UTC', shield_canvas: 'noise', shield_audio: 'noise', shield_device: 'common', shield_traits: true, shield_fonts: true, shield_beacons: true, shield_webrtc: true, shield_stay: true, shield_deaf: false, shield_replay: true, shield_voices: true } },
+      set: { shield_timezone: 'UTC', shield_canvas: 'noise', shield_audio: 'noise', shield_device: 'common', shield_traits: true, shield_fonts: true, shield_beacons: true, shield_webrtc: true, shield_stay: true, shield_deaf: false, shield_replay: true, shield_voices: true, shield_edge: true, shield_window: 'hide', shield_trail: 'week', shield_origin: true } },
+    { id: 'ghost', name: 'Невидимка', note: 'Всё из «Максимума», а ещё страницы одного ровного размера, как в Tor Browser, метки живут не дольше дня, и сайт забывает вас, как только закрыта его последняя вкладка. На сайты придётся входить заново, нужные добавьте в «Не забывать»',
+      set: { shield_timezone: 'UTC', shield_canvas: 'noise', shield_audio: 'noise', shield_device: 'common', shield_traits: true, shield_fonts: true, shield_beacons: true, shield_webrtc: true, shield_stay: true, shield_deaf: false, shield_replay: true, shield_voices: true, shield_edge: true, shield_window: 'even', shield_trail: 'day', shield_origin: true, shield_forget: true } },
   ];
   const CANVAS = [
     { id: 'default', name: 'Как есть', note: 'Сайты читают нарисованное без изменений — по мелким отличиям узнают компьютер' },
@@ -33,6 +35,17 @@ function createShield(ax) {
     { id: 'default', name: 'Как есть', note: 'Сайты обрабатывают звук без изменений — по мелким отличиям узнают компьютер. Музыки и видео это не касается' },
     { id: 'noise', name: 'Менять незаметно', note: 'На слух не отличить, а отпечаток на каждом сайте свой' },
     { id: 'blank', name: 'Тишина', note: 'Вместо обработанного звука сайт получает тишину. Редакторы звука на сайтах работать не будут' },
+  ];
+  const WINDOW = [
+    { id: 'real', name: 'Как есть', note: 'Сайты видят, где на экране стоит окно и какого оно размера' },
+    { id: 'hide', name: 'Скрыть', note: 'Для сайтов окно всегда развёрнуто на весь экран. Размер самой страницы они знают: без него её не нарисовать' },
+    { id: 'even', name: 'Ровный размер', note: 'Ещё и страница одного из немногих ровных размеров, как в Tor Browser: по её размеру вас не отличить. По краям видны полоски' },
+  ];
+  const TRAIL = [
+    { id: 'keep', name: 'Как просит сайт', note: 'Метка, по которой вас узнают, может жить год и дольше' },
+    { id: 'trackers', name: 'До закрытия Bastion', note: 'Известные метки счётчиков и рекламы (_ga, _fbp, _ym_uid и другие) исчезают вместе с Bastion. Вход на сайты и их настройки остаются' },
+    { id: 'week', name: 'Неделя', note: 'Метки слежки исчезают вместе с Bastion, а всё остальное, что похоже на номер человека, через семь дней. На некоторые сайты придётся входить чаще' },
+    { id: 'day', name: 'День', note: 'То же, но через день' },
   ];
   const DEVICE = [
     { id: 'default', name: 'Как есть', note: 'Сайты видят настоящие видеокарту, процессор, память, батарею и экран' },
@@ -69,6 +82,7 @@ function createShield(ax) {
     device: ['Процессор и память', ''],
     battery: ['Заряд батареи', ''],
     screen: ['Размеры экрана', ''],
+    window: ['Место и размер окна', 'У каждого своё, особенно если окно не развёрнуто'],
     lang: ['Языки', ''],
     voices: ['Список голосов', 'Какие голоса для чтения вслух установлены'],
     media: ['Камеры и микрофоны', 'Сколько их, без доступа к ним'],
@@ -107,7 +121,30 @@ function createShield(ax) {
       return `<div class="sh-row" title="${esc(hint)}"><span class="sh-t"><b>${name}</b><small>${esc(who)}</small></span><span class="sh-tag${hid ? ' ok' : ''}">${tag}</span></div>`;
     }).join('') : '';
     return `<div class="sh-head">${icon('eyeOff')}<b>${head}</b></div>${rows ? `<div class="sh-list">${rows}</div>` : ''}
-      <label class="trp-row ab-row"><span class="pm-name"><span>Защищать от слежки на ${esc(host)}</span></span><input type="checkbox" class="tg" id="shSite"${on ? ' checked' : ''}></label>`;
+      <label class="trp-row ab-row"><span class="pm-name"><span>Защищать от слежки на ${esc(host)}</span></span><input type="checkbox" class="tg" id="shSite"${on ? ' checked' : ''}></label>
+      ${ax.B.shield_forget ? `<label class="trp-row ab-row"><span class="pm-name"><span>Не забывать ${esc(host)}</span></span><input type="checkbox" class="tg" id="shKeepSite"${keeps(host) ? ' checked' : ''}></label>` : ''}`;
+  }
+  const keptBy = (host) => V.remember.find((s) => host === s || host.endsWith(`.${s}`));
+  const keeps = (host) => !!keptBy(host);
+  const keep = (host, on) => ax.send({ cmd: 'shield_remember', site: on ? host : keptBy(host) || host, on });
+
+  // ---------- что сайт видит обо мне ----------
+  // Ответы страницы и ответы без защиты (src/tabs/face.js): разница — это подмена.
+  const FACE = [
+    ['browser', 'Браузер'], ['system', 'Система'], ['langs', 'Языки'], ['zone', 'Часовой пояс'], ['screen', 'Экран'], ['window', 'Окно'], ['page', 'Размер страницы'],
+    ['cpu', 'Ядер процессора'], ['memory', 'Память, ГБ'], ['gpu', 'Видеокарта'], ['canvas', 'Отпечаток картинки'], ['net', 'Сеть'], ['voices', 'Голосов для чтения'], ['from', 'Откуда вы пришли'],
+  ];
+  function faceHtml(sees, real, via) {
+    const line = (name, value, hid, tag) => `<div class="sh-row"><span class="sh-t"><b>${name}</b><small title="${esc(value)}">${esc(value)}</small></span><span class="sh-tag${hid ? ' ok' : ''}">${tag}</span></div>`;
+    const ip = { tor: 'адрес Tor', warp: 'адрес Cloudflare', custom: 'адрес вашего прокси' }[via];
+    const rows = FACE.filter(([k]) => sees[k]).map(([k, name]) => {
+      const same = sees[k] === real[k];
+      // Размер страницы у интерфейса другой: сравнивать не с чем.
+      if (k === 'page') return ax.B.shield_window === 'even' ? line(name, sees[k], true, 'ровный') : line(name, sees[k], false, 'настоящий');
+      if (k === 'from') return line(name, sees[k], ax.B.shield_origin !== false, ax.B.shield_origin !== false ? 'без страницы' : 'целиком');
+      return line(name, sees[k], !same, same ? 'настоящее' : 'подмена');
+    });
+    return `<div class="sh-list sh-sees">${line('IP-адрес', ip || 'ваш настоящий', !!ip, ip ? 'скрыт' : 'виден')}${rows.join('')}</div>`;
   }
 
   // ---------- Настройки → Слежка ----------
@@ -126,17 +163,28 @@ function createShield(ax) {
       <div class="card">
         ${row('Защита от слежки', 'Замечает, что сайты узнают о компьютере и кто записывает ваши действия. Что нашлось на странице — в окошке щита в адресной строке', tg('shield'), 'data-kw="слежка отпечаток fingerprint фингерпринт приватность антидетект логируют действия трекинг детект"')}
         <div class="srow col" data-sh data-kw="уровень защиты слежка подменять максимум замечать"><span class="sl"><b>Уровень</b><small id="shLevel"></small></span>${chips(LEVELS, 'data-sh-level', 'Уровень защиты')}</div>
+        ${row('Помочь, если сайт не работает', 'Сайт не открылся, открылся пустым или не пускает из-за защиты: Bastion заметит и предложит, что сделать. Позвать его можно и самому, щитом в адресной строке', tg('shield_help'), 'data-sh data-kw="сайт не работает сломался не грузит пустая страница не пускает подсказка помощь починить"')}
+        <div class="srow" data-sh data-kw="сменить личность новый человек отпечаток стереть cookie данные identity"><span class="sl"><b>Сменить личность</b><small id="shFaceNote">Сайты увидят другой отпечаток. Можно заодно стереть всё, что они о вас помнят: вы выйдете со всех сайтов, кроме тех, что в «Не забывать»</small></span><span class="sc sh-face"><button class="btn" data-sh-act="face">Только отпечаток</button><button class="btn" data-sh-act="person">И данные сайтов</button></span></div>
       </div>
       <h4 data-sh>Что не пускать</h4>
       <div data-sh><div class="card" data-sh-noads><div class="srow" data-sh-noads><span class="sl"><b>Блокировка рекламы выключена</b><small>Счётчики, телеметрия и программы записи не загружаются только вместе с ней</small></span><span class="sc"><button class="btn" data-sh-act="ads">Включить</button></span></div></div>
       <div class="card" data-sh-ads>
         ${row('Счётчики и сбор статистики', 'Google Analytics, Яндекс Метрика, пиксели Facebook, TikTok, VK и тысячи других: по ним собирают, что вы открываете на разных сайтах', tg('shield_counters'), 'data-sh-ads data-kw="счётчик аналитика метрика google analytics пиксель facebook tiktok статистика трекер easyprivacy"')}
-        ${row('Телеметрия сайтов', 'Отчёты, которые сайты шлют сами себе: что нажали, сколько смотрели, как быстро открылось. Список собран обходом 1200 популярных сайтов мира', tg('shield_telemetry'), 'data-sh-ads data-kw="телеметрия отчёты логи события rum sentry datadog clickstream"')}
+        ${row('Телеметрия сайтов', 'Отчёты, которые сайты шлют сами себе: что нажали, сколько смотрели, как быстро открылось. Список собран двумя обходами популярных сайтов мира', tg('shield_telemetry'), 'data-sh-ads data-kw="телеметрия отчёты логи события rum sentry datadog clickstream"')}
         ${row('Никаких отчётов вдогонку', 'Не уходит ничего, на что страница не ждёт ответа, даже незнакомое. Изредка сайт не запомнит, где вы остановились', tg('shield_beacons'), 'data-sh-ads data-kw="beacon ping отчёт вдогонку уход со страницы"')}
       </div></div>
       <div class="card" data-sh>
         ${row('Чужие cookie', '<span id="shCkNote"></span>', tg('shield_cookies'), 'data-kw="cookie куки сторонние чужие third-party рекламные сети межсайтовая слежка"')}
+        ${row('Не говорить, какую страницу вы читаете', 'Другим сайтам уходит только имя сайта, с которого вы пришли, без адреса страницы и того, что вы на ней искали. Полный адрес отдаёт каждый седьмой популярный сайт', tg('shield_origin'), 'data-kw="referer referrer адрес страницы откуда пришёл чужие сайты реферер"')}
+        ${row('Скрывать окошки «Войти через Google»', 'Они выскакивают сами на каждом десятом сайте, показывают ваше имя и сообщают Google, что вы его открыли. Обычная кнопка входа через Google работает', tg('shield_prompts'), 'data-sh-ads data-kw="google one tap вход окошко всплывает аккаунт гугл fedcm"')}
         ${row('Просить не продавать данные', 'Каждый сайт получает сигнал Global Privacy Control. В Калифорнии и ещё нескольких штатах США сайты обязаны его соблюдать, в других местах это просьба', tg('shield_gpc'), 'data-kw="gpc global privacy control не продавать данные do not track dnt"')}
+      </div>
+      <h4 data-sh>Память сайтов</h4><div class="card" data-sh>
+        <div class="srow col" data-kw="cookie куки метки срок жизни год неделя день счётчик _ga узнают снова"><span class="sl"><b>Сколько живут метки слежки</b><small id="shTrailNote"></small></span>${chips(TRAIL, 'data-sh-trail', 'Сколько живут метки слежки')}</div>
+        ${row('Забывать сайт после закрытия', 'Закрыли последнюю вкладку сайта, и через полминуты стёрты его cookie, вход и всё, что он сохранил. Пока вкладка открыта, всё работает как обычно', tg('shield_forget'), 'data-kw="забывать стирать удалять cookie куки данные после закрытия вкладки автоудаление"')}
+        <div data-sh-forget-on><div class="srow" data-kw="не забывать исключения помнить вход сайт"><span class="sl"><b>Не забывать</b><small>На этих сайтах вход останется. Добавить сайт можно и щитом в адресной строке</small></span></div>
+        <div class="srow" data-kw="не забывать добавить сайт"><span class="inline"><input type="text" id="shKeep" placeholder="example.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn primary" data-sh-act="keep">Добавить</button></span></div>
+        <div class="ns-list" id="shKept"></div></div>
       </div>
       <h4 data-sh>Кто следит</h4><div class="card" data-sh>
         ${row('Считать, кто следит', 'Сколько запросов каждой компании остановил Bastion. Счёт остаётся на этом компьютере, сайтов в нём нет, окна инкогнито в него не попадают', tg('shield_stats'), 'data-kw="статистика кто следит компании google meta яндекс счёт сколько заблокировано"')}
@@ -162,6 +210,8 @@ function createShield(ax) {
         ${[['Видеокарта', 'shield_gpu', GPUS.map((n, i) => [i, n])], ['Ядер процессора', 'shield_cores', CORES.map((n) => [n, n])],
           ['Память', 'shield_memory', MEMORY.map((n) => [n, `${n} ГБ`])], ['Экран', 'shield_screen', SCREENS.map((s) => [s, s.replace('x', '×')])]]
           .map(([name, key, items]) => row(name, key === 'shield_screen' ? 'Если окно Bastion больше, сайты увидят настоящий' : '', `<select data-sh-own="${key}" aria-label="${name}">${opts(items)}</select>`, 'data-sh-mine data-kw="свой компьютер видеокарта ядра процессор память экран разрешение подмена"')).join('')}
+        <div class="srow col" data-kw="окно размер экран место letterbox ровный полоски tor разрешение"><span class="sl"><b>Окно</b><small id="shWindowNote"></small></span>${chips(WINDOW, 'data-sh-window', 'Окно')}</div>
+        ${ax.windows() ? row('Выглядеть как обычный Edge', 'Движок сам сообщает каждому сайту, что это не браузер Edge, а программа на его основе. Таких людей мало, и по этому вас легко узнать', tg('shield_edge'), 'data-kw="edge webview2 bastion узнают браузер метка обычный"') : ''}
         ${row('Скрыть мелкие приметы', 'Скорость сети, раскладка клавиатуры, место на диске, приложения, точная версия браузера и Windows: сайты получают одинаковые у всех ответы', tg('shield_traits'), 'data-kw="приметы сеть раскладка клавиатура диск место версия браузера инкогнито отпечаток"')}
         ${row('Показывать только обычные шрифты', 'По редким шрифтам узнают компьютер. Сайты видят те, что есть в любой Windows, а страница, которой нужен ваш редкий шрифт, покажет другой', tg('shield_fonts'), 'data-kw="шрифты fonts отпечаток список установленные"')}
         ${row('Скрыть список голосов', 'По установленным голосам для чтения вслух узнают систему. Чтение вслух на сайтах может замолчать', tg('shield_voices'), 'data-kw="голоса voices озвучка чтение вслух"')}
@@ -254,6 +304,13 @@ function createShield(ax) {
     $('#shCkNote', sheet).textContent = `Рекламные сети, встроенные в сайты, не хранят в браузере метку, по которой узнают вас на других. ${ax.windows() ? 'Если на сайте перестал работать вход через другой сайт, добавьте его в исключения ниже. Подействует после перезапуска Bastion' : 'Если где-то перестал работать вход через другой сайт, выключите'}`;
     if (B.shield_stats !== false || W?.items.length) askWatchers();
     fillWatchers();
+    pickOne('data-sh-window', B.shield_window);
+    $('#shWindowNote', sheet).textContent = (WINDOW.find((c) => c.id === B.shield_window) || WINDOW[1]).note;
+    pickOne('data-sh-trail', B.shield_trail);
+    $('#shTrailNote', sheet).textContent = (TRAIL.find((c) => c.id === B.shield_trail) || TRAIL[1]).note;
+    $('[data-sh-forget-on]', sheet).hidden = !B.shield_forget;
+    $('#shKept', sheet).innerHTML = V.remember.map((s) => `<div class="srow"><span class="sl"><b>${esc(s)}</b></span>
+      <span class="sc"><button class="ib sm" data-sh-unkeep="${esc(s)}" title="Снова забывать">${icon('x')}</button></span></div>`).join('');
     pickOne('data-sh-canvas', B.shield_canvas);
     pickOne('data-sh-audio', audio());
     $('#shAudioNote', sheet).textContent = (AUDIO.find((c) => c.id === audio()) || AUDIO[0]).note;
@@ -279,6 +336,7 @@ function createShield(ax) {
       <span class="sc"><button class="ib sm" data-sh-forget="${esc(s)}" title="Снова защищать">${icon('x')}</button></span></div>`).join('');
   }
 
+  const calm = (b) => { b.classList.remove('sure'); b.textContent = 'И данные сайтов'; };
   const save = (set) => { Object.assign(ax.B, set); ax.saveSettings(); ax.refresh(); };
   const flip = (list, name) => (list.includes(name) ? list.filter((n) => n !== name) : [...list, name]);
   const addSite = () => {
@@ -288,16 +346,42 @@ function createShield(ax) {
     ax.send({ cmd: 'shield_allow', site: v });
     input.value = '';
   };
+  const keepSite = () => {
+    const input = $('#shKeep', sheet);
+    const v = (input?.value || '').trim();
+    if (!v) return;
+    ax.send({ cmd: 'shield_remember', site: v, on: true });
+    input.value = '';
+  };
+  // Уровень «Невидимка» включает и «Забывать»; уходя с него, вернём как было. На других
+  // уровнях это отдельный выбор человека, и его не трогаем.
+  const pickLevel = (id) => {
+    const set = LEVELS.find((l) => l.id === id).set;
+    save(levelOf()?.id === 'ghost' && id !== 'ghost' ? { ...set, shield_forget: false } : set);
+  };
   sheet.addEventListener('click', (e) => {
     const b = e.target.closest('button');
+    const sure = $('[data-sh-act="person"].sure', sheet);
+    if (sure && sure !== b) calm(sure);
     if (!b) return;
     const d = b.dataset;
     if (d.shForget) ax.send({ cmd: 'shield_forget', site: d.shForget });
     else if (d.shAct === 'add') addSite();
+    else if (d.shUnkeep) ax.send({ cmd: 'shield_remember', site: d.shUnkeep, on: false });
+    else if (d.shAct === 'keep') keepSite();
+    else if (d.shAct === 'face') ax.send({ cmd: 'shield_new_face', data: false });
+    else if (d.shAct === 'person') {
+      // Выйти со всех сайтов по случайному щелчку было бы обидно: спрашиваем ещё раз.
+      if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Точно? Вы выйдете с сайтов'; return; }
+      calm(b);
+      ax.send({ cmd: 'shield_new_face', data: true });
+    }
+    else if (d.shWindow) save({ shield_window: d.shWindow });
+    else if (d.shTrail) save({ shield_trail: d.shTrail });
     else if (d.shAct === 'ads') save({ adblock: true });
     else if (d.shAct === 'everyone') { everyone = !everyone; fillWatchers(); }
     else if (d.shAct === 'forget') { everyone = false; ax.send({ cmd: 'shield_watchers', clear: true }); }
-    else if (d.shLevel) save(LEVELS.find((l) => l.id === d.shLevel).set);
+    else if (d.shLevel) pickLevel(d.shLevel);
     else if (d.shKind) save({ shield_ignore: flip(ignored(), d.shKind) });
     else if (d.shRec) save({ shield_allowed: flip(ax.B.shield_allowed || [], d.shRec) });
     else if (d.shAudio) save({ shield_audio: d.shAudio });
@@ -311,10 +395,11 @@ function createShield(ax) {
   });
   sheet.addEventListener('keydown', (e) => {
     if (e.target.id === 'shIn' && e.key === 'Enter') { e.preventDefault(); addSite(); }
+    if (e.target.id === 'shKeep' && e.key === 'Enter') { e.preventDefault(); keepSite(); }
   });
 
   function onState(m) {
-    V = { sites: Array.isArray(m.sites) ? m.sites : [], tor: !!m.tor, recorders: Array.isArray(m.recorders) ? m.recorders : [] };
+    V = { sites: Array.isArray(m.sites) ? m.sites : [], tor: !!m.tor, recorders: Array.isArray(m.recorders) ? m.recorders : [], remember: Array.isArray(m.remember) ? m.remember : [] };
     syncSheet();
   }
 
@@ -325,5 +410,5 @@ function createShield(ax) {
     return names.length ? names.join(', ') + (more > 0 ? ` и ещё ${more}` : '') : '';
   }
 
-  return { enabled, alarming, whoLine, cardHtml, sectionHtml, syncSheet, onState, onWatchers };
+  return { enabled, alarming, whoLine, faceHtml, keep, cardHtml, sectionHtml, syncSheet, onState, onWatchers };
 }

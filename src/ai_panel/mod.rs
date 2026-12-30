@@ -207,7 +207,7 @@ impl AiPanel {
                     events.clone(),
                 );
                 crate::reports::watch(&webview, crate::reports::Source::Ai);
-                crate::tabs::error_page::install(&webview);
+                crate::tabs::error_page::install(&webview, None);
                 // Шапка Google: скрипт — до первого адреса, чтобы она не мелькнула.
                 self.header_script = header::install(&webview, self.google_header);
                 webview.load_url(&start)?;

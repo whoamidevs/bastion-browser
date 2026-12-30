@@ -28,7 +28,14 @@
 //!
 //! Точность проверена на сотнях сайтов: `.github/site-check`.
 
-use std::{cell::RefCell, collections::HashMap, sync::OnceLock};
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU32, Ordering},
+    },
+};
 
 use serde::{Deserialize, Serialize};
 use tao::event_loop::EventLoopProxy;
@@ -512,8 +519,18 @@ pub fn clean_names(kinds: &mut Vec<String>, recorders: &mut Vec<String>) {
 
 /// Случайное на время работы Bastion: зерно подмены и имя события (Linux).
 struct Secret {
-    seed: u32,
+    seed: AtomicU32,
     channel: String,
+}
+
+/// Другое зерно: на каждом сайте подменённый отпечаток становится другим.
+pub fn new_seed() {
+    let token = crate::instance::random_token();
+    secret().seed.store(seed_of(&token), Ordering::Relaxed);
+}
+
+fn seed_of(token: &str) -> u32 {
+    u32::from_str_radix(token.get(..8).unwrap_or_default(), 16).unwrap_or(1)
 }
 
 fn secret() -> &'static Secret {
@@ -521,7 +538,7 @@ fn secret() -> &'static Secret {
     SECRET.get_or_init(|| {
         let token = crate::instance::random_token();
         Secret {
-            seed: u32::from_str_radix(token.get(..8).unwrap_or_default(), 16).unwrap_or(1),
+            seed: AtomicU32::new(seed_of(&token)),
             channel: format!("s{token}"),
         }
     })
@@ -538,7 +555,7 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
         zone => zone,
     };
     let config = serde_json::json!({
-        "seed": secret().seed,
+        "seed": secret().seed.load(Ordering::Relaxed),
         "channel": if cfg!(windows) { "" } else { secret().channel.as_str() },
         "tz": zone,
         "zones": ZONES,
@@ -756,6 +773,14 @@ mod tests {
             enabled: true,
             ..Prefs::default()
         }
+    }
+
+    #[test]
+    fn even_sizes() {
+        assert_eq!(even_size(1519.0, 742.0), (1400.0, 700.0));
+        assert_eq!(even_size(1400.0, 700.0), (1400.0, 700.0));
+        // Узкая половина окна: не ужимаем до нуля.
+        assert_eq!(even_size(430.0, 250.0), (430.0, 250.0));
     }
 
     #[test]
