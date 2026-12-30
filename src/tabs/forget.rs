@@ -227,6 +227,12 @@ pub fn forget(
                 .iter()
                 .filter(|r| which.takes(&unsafe { r.displayName() }.to_string()))
                 .collect();
+            // Без имён: только сколько.
+            eprintln!(
+                "забыть сайты: записей {}, стираем {}",
+                list.len(),
+                ours.len()
+            );
             // SAFETY: хранилище и записи живые, вызов в главном потоке.
             unsafe {
                 at.removeDataOfTypes_forDataRecords_completionHandler(
