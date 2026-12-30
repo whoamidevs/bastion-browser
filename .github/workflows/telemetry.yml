@@ -4,9 +4,15 @@ name: Телеметрия популярных сайтов
 # узнают о компьютере, см. .github/telemetry. По итогам пополняется список телеметрии
 # Bastion (assets/adblock/telemetry.txt). Каждый сайт открывается и как есть, и со списками
 # Bastion: видно, что ещё утекает и не сломалась ли страница. Ничего не запрещает: итоги
-# смотрит человек.
+# смотрит человек. Изменился сам обходчик — короткий обход (HINTS): не ломает ли защита
+# страницы и что скажет подсказка «Сайт не работает».
 on:
   workflow_dispatch:
+    inputs:
+      hints:
+        description: Только проверить, что защита не ломает страницы
+        type: boolean
+        default: false
   push:
     branches-ignore: [main]
     paths:
@@ -48,7 +54,7 @@ jobs:
           name: judge
           path: ${{ runner.temp }}/judge
       - run: chmod +x "$RUNNER_TEMP/judge/judge"
-      - run: SHIELD=1 JUDGE="$RUNNER_TEMP/judge/judge" NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
+      - run: ${{ (github.event_name == 'push' || inputs.hints) && 'HINTS=1' || 'SHIELD=1' }} JUDGE="$RUNNER_TEMP/judge/judge" NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: part-${{ matrix.part }}

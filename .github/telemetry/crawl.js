@@ -7,6 +7,9 @@
 // С SHIELD страницы открываются ещё и под «Максимумом» защиты от слежки (src/tabs/shield.js):
 // видно, что сайт узнаёт даже так, какие метки человека он ставит сам и кому их передаёт, и
 // по каким приметам понять, что страницу сломала защита.
+// С HINTS — только главная страница трижды: как есть, с обычной защитой и с «Максимумом»,
+// каждый раз с вопросом подсказки «Сайт не работает» (src/tabs/trouble.js): замечает ли она
+// сломанное и молчит ли на целом. Итоги разбирает hints.js.
 // node crawl.js <папка для итогов> [доля/долей] [сайт…]; нужен playwright-core и Chrome.
 const fs = require('fs');
 const path = require('path');
@@ -50,7 +53,8 @@ if (process.env.JUDGE) {
 
 // Щит «Максимум» с теми же списками, что в src/tabs/shield.rs.
 let shield = '';
-if (process.env.SHIELD) {
+let usual = '';
+if (process.env.SHIELD || process.env.HINTS) {
   const root = path.join(__dirname, '../..');
   const rust = fs.readFileSync(path.join(root, 'src/tabs/shield.rs'), 'utf8');
   const list = (name) => {
@@ -59,10 +63,13 @@ if (process.env.SHIELD) {
     const json = body.match(/"(?:[^"\\]|\\.)*"|\/\/.*|[^"/]+|\//g).map((t) => (t[0] === '"' ? t : t.startsWith('//') ? '' : t.replace(/[&\s]/g, '').replace(/\(/g, '[').replace(/\)/g, ']'))).join('');
     return JSON.parse(json.replace(/,+\]/g, ']'));
   };
-  shield = fs.readFileSync(path.join(root, 'src/tabs/shield.js'), 'utf8').replace('__CONFIG__', () => JSON.stringify({
-    seed: 20261230, channel: 's-event', tz: 'UTC', lang: '', canvas: 'noise', audio: 'noise', device: 'common', rtc: true, ip: false, stay: true, deaf: false, replay: true, voices: true,
-    gpc: true, traits: true, fonts: true, sites: [], zones: list('ZONES'), gpus: list('GPUS'), skip: list('SKIP'), recorders: list('RECORDERS'), common: list('FONTS'),
+  const code = fs.readFileSync(path.join(root, 'src/tabs/shield.js'), 'utf8');
+  const lists = { zones: list('ZONES'), gpus: list('GPUS'), skip: list('SKIP'), recorders: list('RECORDERS') };
+  const make = (set) => code.replace('__CONFIG__', () => JSON.stringify({
+    seed: 20261230, channel: 's-event', relay: 'r-event', lang: '', ip: false, deaf: false, gpc: true, traits: true, window: true, origin: true, prompts: true, edge: false, sites: [], ...lists, ...set,
   }));
+  shield = make({ tz: 'UTC', canvas: 'noise', audio: 'noise', device: 'common', rtc: true, stay: true, replay: true, voices: true, fonts: true, common: list('FONTS'), trail: 7 });
+  usual = make({ tz: '', canvas: 'default', audio: 'default', device: 'default', rtc: false, stay: false, replay: false, voices: false, fonts: false, common: [], trail: -1 });
 }
 
 const names = new Map();
@@ -151,6 +158,30 @@ async function glance(browser, site, mode, shot) {
     await page.waitForTimeout(6000);
     Object.assign(r, await look(page));
     if (shot) await page.screenshot({ path: shot, type: 'jpeg', quality: 45, timeout: 8000 }).catch(() => {});
+  } catch (e) { r.fail = String(e).slice(0, 120); }
+  await Promise.race([ctx.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 8000))]);
+  return r;
+}
+
+// То, что делает Bastion (src/app/trouble.rs): два взгляда на загруженную страницу.
+const probe = fs.readFileSync(path.join(__dirname, '../../src/tabs/trouble.js'), 'utf8');
+async function hint(browser, site, mode) {
+  const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, ignoreHTTPSErrors: true, locale: 'en-US' });
+  const r = { status: 0, cut: 0, looks: [] };
+  try {
+    if (mode) { await filter(ctx); await ctx.addInitScript(mode === 'max' ? shield : usual); }
+    const page = await ctx.newPage();
+    page.on('dialog', (d) => d.dismiss().catch(() => {}));
+    page.on('request', (q) => { if (q.__rule) r.cut++; });
+    page.on('response', (q) => { if (q.request().__rule) r.cut++; });
+    const res = await page.goto(/^https?:/.test(site) ? site : `https://${site}`, { waitUntil: 'load', timeout: 30000 }).catch((e) => { r.fail = String(e).slice(0, 100); });
+    r.status = res ? res.status() : 0;
+    for (const wait of [3500, 5500]) {
+      await page.waitForTimeout(wait);
+      r.looks.push(await Promise.race([page.evaluate(probe), new Promise((ok) => setTimeout(() => ok(null), 6000))]).catch(() => null));
+    }
+    r.page = await look(page);
+    await page.screenshot({ path: path.join(out, `${site.replace(/[^a-z0-9.-]/gi, '_')}-${mode || 'plain'}.jpg`), type: 'jpeg', quality: 30, timeout: 8000 }).catch(() => {});
   } catch (e) { r.fail = String(e).slice(0, 120); }
   await Promise.race([ctx.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 8000))]);
   return r;
@@ -331,6 +362,13 @@ async function visit(browser, site) {
   const queue = [...sites];
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let site; (site = queue.shift());) {
+      if (process.env.HINTS) {
+        const row = { site };
+        for (const mode of ['', 'base', 'max']) row[mode || 'plain'] = await Promise.race([hint(browser, site, mode), new Promise((ok) => setTimeout(() => ok({ fail: 'долго', looks: [] }), 80000))]);
+        file.write(`${JSON.stringify(row)}\n`);
+        console.log(site, ...['plain', 'base', 'max'].map((m) => `${row[m].status}:${(row[m].page || {}).text}`));
+        continue;
+      }
       const row = await Promise.race([visit(browser, site), new Promise((ok) => setTimeout(() => ok({ site, fail: 'долго', reqs: [], facts: [] }), 120000))]);
       if (ask) row.look = await Promise.race([compare(browser, site), new Promise((ok) => setTimeout(() => ok({ fail: 'долго' }), 200000))]);
       file.write(`${JSON.stringify(row)}\n`);
