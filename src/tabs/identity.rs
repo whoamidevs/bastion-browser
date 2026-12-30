@@ -1063,6 +1063,29 @@ mod platform {
             }
         }
         // SAFETY: как выше; значение — адрес после `Url`, без переводов строк.
+        if let Ok(how) = std::env::var("BASTION_REF_TRY") {
+            let mut raw = PWSTR::null();
+            unsafe { request.Uri(&mut raw)? };
+            let to = take_pwstr(raw);
+            let ua = header(&headers, w!("User-Agent"));
+            eprintln!("REF {how} {to} referer={from:?} ua={ua:?}");
+            let old = how == "old";
+            if old || from.as_deref().is_none_or(|f| !super::same_site(f, &to)) {
+                let done = match how.as_str() {
+                    "empty" => unsafe { headers.SetHeader(w!("Referer"), w!("")) },
+                    "set" => unsafe {
+                        headers.SetHeader(w!("Referer"), w!("https://set.example/"))
+                    },
+                    "both" => unsafe {
+                        let _ = headers.SetHeader(w!("Referer"), w!("https://set.example/"));
+                        headers.RemoveHeader(w!("Referer"))
+                    },
+                    _ => unsafe { headers.RemoveHeader(w!("Referer")) },
+                };
+                eprintln!("REF -> {done:?} {:?}", header(&headers, w!("Referer")));
+            }
+            return Ok(());
+        }
         match super::referer_for(&prefs, from.as_deref(), &uri) {
             Rewrite::Keep => {}
             Rewrite::Remove => unsafe { headers.RemoveHeader(w!("Referer"))? },

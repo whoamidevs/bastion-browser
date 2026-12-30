@@ -14,13 +14,17 @@ try {
   Start-Sleep 2
   $app = Start-Process $Exe 'http://shop.localhost:8013/' -PassThru -RedirectStandardError "$Out\app.log" -RedirectStandardOutput "$Out\app.out"
   for ($i = 0; $i -lt 60 -and -not (Seen '/theme.zip*'); $i++) { Start-Sleep 1 }
-  Start-Sleep 5
+  Start-Sleep 3
+  $r = Rect $app
+  [void][W]::SetForegroundWindow($app.MainWindowHandle)
+  Click ([int](($r.L + $r.Rt) / 2)) ([int](($r.T + $r.B) / 2)) 5
   [void](Shot (Rect $app) "$Out\referer.png")
-  Need (Seen '/theme.zip http://shop.localhost:8013/theme') 'скачивание со своего сайта: Referer на месте'
+  Need (Seen '/theme.zip http://shop.localhost:8013/theme |*') 'скачивание со своего сайта: Referer на месте'
   Need (Seen '/own.png http://shop.localhost:8013/*') 'поддомену: Referer на месте'
-  Need (Seen '/alien.png -') 'чужому сайту Referer не ушёл'
-  Need (Seen '/tell?from=http%3A%2F%2Fshop.localhost%3A8013%2F *') 'document.referrer своего сайта на месте'
+  Need (Seen '/alien.png - |*') 'чужому сайту Referer не ушёл'
+  Need (Seen '/tell?from=http%3A%2F%2Fshop.localhost%3A8013%2F http*') 'document.referrer своего сайта на месте'
   Need (Test-Path "$HOME\Downloads\theme.zip") 'файл скачался'
+  Need (Seen '/tab.zip http://shop.localhost:8013/theme | *Firefox/*') 'скачивание в новой вкладке: Referer и User-Agent на месте'
 } finally {
   if ($app) { Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
