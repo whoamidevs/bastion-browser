@@ -31,7 +31,14 @@ function Video($name) {
 function Events { @(Select-String -Path "$Out\http.log" -Pattern 'event\?(\w+)-' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
 function Leave { Glide ($r.L + 200) ($r.B - 120); Start-Sleep 1.5 }
 try {
-  Start-Sleep 15
+  # Первый запуск на машине GitHub бывает долгим: ждём настоящее окно, а не служебное 16×16, и видео.
+  Start-Sleep 5
+  foreach ($k in 1..40) {
+    $r = Rect $app
+    if ($r.Rt - $r.L -gt 600 -and (Select-String -Path "$Out\http.log" -Pattern 'island\.webm' -Quiet)) { break }
+    Start-Sleep 1
+  }
+  Start-Sleep 3
   $r = Rect $app
   $cx = [int](($r.Rt - $r.L) / 2)
   $x = $r.L + $cx; $y = $r.T + 11
