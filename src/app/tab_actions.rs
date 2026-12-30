@@ -320,8 +320,11 @@ impl App {
     /// окно не видно целиком: его страницы на экране, интерфейс и панель ИИ отдают
     /// память, как фоновые вкладки, — например, пока поверх идёт игра. Развернули —
     /// снова обычный режим. Страница со звуком остаётся в обычном (`sync_memory_level`).
+    ///
+    /// Игра обычно не сворачивает окно, а закрывает его собой: в игровом режиме закрытое
+    /// целиком — как свёрнутое.
     pub(super) fn sync_minimized(&mut self) {
-        let minimized = self.win().window.is_minimized();
+        let minimized = self.win().window.is_minimized() || (self.game_on() && !self.on_screen().0);
         if self.win().minimized == minimized {
             return;
         }

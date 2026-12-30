@@ -224,8 +224,8 @@ impl App {
     }
 
     /// Усыпляет спрятанные приложения, как фоновые вкладки: через то же время, кроме
-    /// тех, где играет звук, идёт загрузка или остался недописанный текст.
-    pub(super) fn sleep_web_apps(&mut self, limit: Option<Duration>) {
+    /// тех, где играет звук, идёт загрузка или остался недописанный текст, и кроме `keep`.
+    pub(super) fn sleep_web_apps(&mut self, limit: Option<Duration>, keep: &[TabId]) {
         let now = Instant::now();
         // Страница не ответила за целый тик (зависла) — усыпляем без ответа.
         let stuck: Vec<TabId> = self
@@ -248,6 +248,7 @@ impl App {
         let mut dead = Vec::new();
         for app in &mut self.web_apps.live {
             if app.idle.asked.is_some()
+                || keep.contains(&app.id)
                 || !app.idle.may_sleep(limit, now)
                 || tab_webview::is_playing_audio(&app.webview)
                 || self.downloads.is_busy(app.id)

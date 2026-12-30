@@ -9,6 +9,7 @@
 
 pub mod clipboard;
 pub mod dialog;
+pub mod game;
 pub mod gpu;
 pub mod handoff;
 pub mod leftover;

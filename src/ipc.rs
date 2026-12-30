@@ -170,6 +170,13 @@ pub struct SettingsIn {
     /// Сайты «не усыплять»; чистят настройки. Нет поля или не список — не менять.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub no_sleep_sites: Option<Vec<String>>,
+    /// Игровой режим и списки программ для него; списки чистят настройки. Нет поля — не менять.
+    #[serde(default)]
+    pub game_mode: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub game_apps: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub game_ignore: Option<Vec<String>>,
     /// Мини-приложения рядом со страницей; список чистят настройки. Нет поля или
     /// не то, что ждали, — не менять.
     #[serde(default)]
@@ -1831,6 +1838,11 @@ pub enum ToUi<'a> {
     Discord {
         status: &'a crate::discord::State,
     },
+    /// Игровой режим: идёт ли игра и какая (или была последней); пусто — не было.
+    Game {
+        on: bool,
+        exe: &'a str,
+    },
     /// Защита от слежки: сайты-исключения и включён ли Tor (пояс в нём — UTC).
     Shield {
         sites: &'a [String],
@@ -2064,6 +2076,7 @@ impl ToUi<'_> {
             | Self::Update(_)
             | Self::Adblock(_)
             | Self::Discord { .. }
+            | Self::Game { .. }
             | Self::Blocked { .. }
             | Self::Shield { .. }
             | Self::Watched { .. }

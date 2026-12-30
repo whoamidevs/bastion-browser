@@ -77,6 +77,13 @@ function sleepSite(v) {
   // www.com — сайт, а не «все сайты в .com».
   return h.startsWith('www.') && h.slice(4).includes('.') ? h.slice(4) : h;
 }
+// Программа для списков игрового режима (как game::app в Rust): «C:\\Games\\CS2.exe» и «cs2» → cs2.exe.
+function gameExe(v) {
+  const s = String(v || '').trim().replace(/^"+|"+$/g, '').split(/[\\/]/).pop().trim().toLowerCase();
+  const stem = s.replace(/\.exe$/, '').trimEnd();
+  return !stem || [...stem].length > 100 || /[<>:"|?*\u0000-\u001f]/.test(stem) ? null : `${stem}.exe`;
+}
+const MAX_GAME_APPS = 100;
 const sleepSites = (b) => (Array.isArray(b?.no_sleep_sites) ? b.no_sleep_sites : []);
 
 // Свой адрес: http(s), с %s, и запрос не может поменять сайт (как valid_template в Rust).
@@ -459,6 +466,12 @@ function createPanels(ax) {
           ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
+        <div id="gameBox"><h4>Игровой режим</h4><div class="card">
+          ${row('Освобождать память для игр', '<span id="gameNote"></span>', toggle('data-bkey', 'game_mode'), 'data-kw="игра игры игровой режим гейминг фпс fps steam полный экран память"')}
+          <div class="srow" id="gameNow" data-kw="игровой режим не игра"><span class="sl"><b></b><small></small></span><span class="sc"><button class="btn" data-act="game-not">Это не игра</button></span></div>
+          <div class="srow" id="gameAdd" data-kw="игровой режим добавить игру программу exe"><span class="inline"><input type="text" id="gameIn" placeholder="cs2.exe" aria-label="Программа игры" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="game-add">Добавить игру</button></span></div>
+          <div class="ns-list" id="gameList"></div>
+        </div></div>
         <h4>Сайты без сна</h4><div class="card">
           ${row('Не усыплять на сайтах', 'Их вкладки не засыпают, как отмеченные кружкой. youtube.com — это и www.youtube.com, и m.youtube.com', '', 'data-kw="не усыплять никогда всегда сайты домены список исключения сон"')}
           <div class="srow" data-kw="не усыплять сайт добавить домен"><span class="inline"><input type="text" id="nsIn" placeholder="youtube.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="ns-add">Добавить</button></span></div>
@@ -745,6 +758,7 @@ function createPanels(ax) {
         : +B.sleep_minutes ? 'Без ограничения: вкладки засыпают только по таймеру' : 'Без ограничения';
     }
     syncSleepSites(box);
+    syncGame(box);
     syncSearch(box);
     syncIdentity(box);
     syncDiscord(box);
@@ -917,6 +931,61 @@ function createPanels(ax) {
     el.innerHTML = list.length
       ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
+  }
+  // Игровой режим: идёт ли игра, говорит Rust; списки программ — в настройках.
+  let game = { on: false, exe: '' };
+  function onGame(m) {
+    game = { on: !!m.on, exe: String(m.exe || '') };
+    if (built) syncGame(sheet);
+  }
+  const gameList = (key) => (Array.isArray(ax.B[key]) ? ax.B[key] : []);
+  let gameKey = '';
+  function syncGame(box) {
+    const el = $('#gameList', box);
+    if (!el) return;
+    // Что на экране, Bastion видит только на Windows.
+    $('#gameBox', box).hidden = ax.system().platform !== 'windows';
+    const on = ax.B.game_mode !== false;
+    $('#gameNote', box).textContent = +ax.B.sleep_minutes
+      ? 'Запустили игру — фоновые вкладки, спрятанные мини-приложения и панель ИИ сразу засыпают. Вкладки со звуком, загрузкой, недописанным текстом и сайты с доступом к микрофону остаются'
+      : 'Запустили игру — Bastion переходит в экономный режим. Вкладки не засыпают: вы выключили сон вкладок выше';
+    const [apps, not] = [gameList('game_apps'), gameList('game_ignore')];
+    const now = $('#gameNow', box);
+    now.hidden = !on || (!game.on && !game.exe) || not.includes(game.exe);
+    $('b', now).textContent = game.on ? 'Сейчас идёт игра' : 'Последняя игра';
+    $('small', now).textContent = game.exe || 'Программа на весь экран';
+    $('button', now).hidden = !game.exe;
+    $('#gameAdd', box).hidden = !on;
+    el.hidden = !on;
+    const key = JSON.stringify([apps, not]);
+    if (key === gameKey) return;
+    gameKey = key;
+    const item = (s, list, note) => row(esc(s), note, `<button class="ib sm" data-game-rm="${esc(s)}" data-list="${list}" title="Убрать из списка">${icon('x')}</button>`);
+    el.innerHTML = [...apps.slice().reverse().map((s) => item(s, 'game_apps', 'Всегда игра')), ...not.slice().reverse().map((s) => item(s, 'game_ignore', 'Не игра'))].join('')
+      || row('Игры Bastion узнаёт сам', 'Из Steam, Epic Games и других магазинов, те, что помнит Windows, и программы на весь экран. Не узнал — впишите имя программы', '');
+  }
+  function setGame(exe, to) {
+    const other = to === 'game_apps' ? 'game_ignore' : 'game_apps';
+    if (!gameList(to).includes(exe)) {
+      if (gameList(to).length >= MAX_GAME_APPS) { ax.toast(`Не больше ${MAX_GAME_APPS} программ: уберите лишние`); return false; }
+      ax.B[to] = [...gameList(to), exe];
+    }
+    ax.B[other] = gameList(other).filter((s) => s !== exe);
+    ax.saveSettings(true);
+    ax.refresh();
+    return true;
+  }
+  function addGame() {
+    const input = $('#gameIn');
+    const exe = gameExe(input.value);
+    input.classList.toggle('bad', !exe);
+    if (!exe) { ax.toast('Впишите имя программы, например cs2.exe'); input.focus(); return; }
+    if (setGame(exe, 'game_apps')) { input.value = ''; ax.toast(`${exe} теперь считается игрой`); }
+  }
+  function removeGame(exe, list) {
+    ax.B[list] = gameList(list).filter((s) => s !== exe);
+    ax.saveSettings(true);
+    ax.refresh();
   }
   // Cookie сайта. Сами cookie сюда не приходят: копирует, вставляет и удаляет Rust.
   let cookieAsk = null;
@@ -1306,7 +1375,7 @@ function createPanels(ax) {
     if (el.id === 'setFind') { filter(el.value); return; }
     // Сайт поменяли — вопрос был про прежний.
     if (el.id === 'ckIn') { el.classList.remove('bad'); askCookies(null); return; }
-    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'dcTextIn'].includes(el.id)) { el.classList.remove('bad'); return; }
+    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'gameIn', 'dcTextIn'].includes(el.id)) { el.classList.remove('bad'); return; }
     if (el.dataset.key && (el.type === 'color' || el.type === 'range')) applyLive(el);
     else if (el.dataset.key) ax.setA(el.dataset.key, readVal(el));
     else if (el.dataset.bkey) {
@@ -1348,6 +1417,7 @@ function createPanels(ax) {
     if (b.dataset.dcShow) { pickDiscordShow(b.dataset.dcShow); return; }
     if (b.dataset.ref) { pickReferer(b.dataset.ref); return; }
     if (b.dataset.cksite) { $('#ckIn', sheet).value = b.dataset.cksite; $('#ckIn', sheet).classList.remove('bad'); askCookies(null); return; }
+    if (b.dataset.gameRm) { removeGame(b.dataset.gameRm, b.dataset.list); return; }
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
     if (b.dataset.px) { pickProxy(b.dataset.px); return; }
@@ -1366,6 +1436,8 @@ function createPanels(ax) {
       case 'ck-yes': runCookies(); break;
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
+      case 'game-add': addGame(); break;
+      case 'game-not': if (game.exe) setGame(game.exe, 'game_ignore'); break;
       case 'px-bypass-add': addBypassSite(); break;
       case 'tor-circuit': ax.send({ cmd: 'tor_circuit' }); break;
       case 'tor-apply': applyBridges(); break;
@@ -1946,6 +2018,7 @@ function createPanels(ax) {
       if (e.target.id === 'refCustomIn' && e.key === 'Enter') applyCustomReferer();
       if (e.target.id === 'dcTextIn' && e.key === 'Enter') applyDiscordText();
       if (e.target.id === 'nsIn' && e.key === 'Enter') addSleepSite();
+      if (e.target.id === 'gameIn' && e.key === 'Enter') addGame();
       if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
     sheet.addEventListener('pointerdown', dragBar);
@@ -2360,5 +2433,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, onGame, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

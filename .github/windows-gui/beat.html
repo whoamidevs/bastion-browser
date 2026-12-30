@@ -1,0 +1,9 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Страница</title>
+<body style="background:#eee">Каждую секунду стучит на сервер: стук пропал — вкладка спит.
+<script>
+// Таймеры фоновой страницы движок через минуту замедляет до раза в минуту, в воркере — нет.
+const id = location.search.slice(1);
+document.title = id;
+const code = `setInterval(() => fetch('${location.origin}/beat-${id}?' + Date.now()).catch(() => {}), 1000)`;
+new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+</script></body></html>

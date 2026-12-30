@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use crate::{
     ipc::SettingsIn,
     storage,
+    system::game,
     tabs::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
@@ -128,6 +129,13 @@ pub struct Settings {
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub no_sleep_sites: Vec<String>,
+    /// Игровой режим: пока идёт игра, фоновые вкладки засыпают сразу (см. `system::game`).
+    pub game_mode: bool,
+    /// Программы, которые всегда считаются игрой, и те, что никогда: `cs2.exe`.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub game_apps: Vec<String>,
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub game_ignore: Vec<String>,
     /// Мини-приложения: сайты в панели рядом со страницей (см. `web_apps`).
     pub web_apps_on: bool,
     #[serde(deserialize_with = "web_apps::lenient")]
@@ -289,6 +297,9 @@ impl Default for Settings {
             sleep_minutes: 5,
             live_tabs: 3,
             no_sleep_sites: Vec::new(),
+            game_mode: true,
+            game_apps: Vec::new(),
+            game_ignore: Vec::new(),
             web_apps_on: true,
             web_apps: web_apps::defaults(),
             web_apps_sleep: true,
@@ -429,6 +440,15 @@ impl Settings {
         // Интерфейс без списка сайтов поле не шлёт — тогда не трогаем.
         if let Some(sites) = incoming.no_sleep_sites {
             self.no_sleep_sites = sleep::clean_sites(&sites);
+        }
+        if let Some(on) = incoming.game_mode {
+            self.game_mode = on;
+        }
+        if let Some(apps) = incoming.game_apps {
+            self.game_apps = game::clean_apps(&apps);
+        }
+        if let Some(apps) = incoming.game_ignore {
+            self.game_ignore = game::clean_apps(&apps);
         }
         if let Some(on) = incoming.web_apps_on {
             self.web_apps_on = on;
@@ -761,6 +781,8 @@ impl Settings {
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
+        self.game_apps = game::clean_apps(&self.game_apps);
+        self.game_ignore = game::clean_apps(&self.game_ignore);
         self.web_apps = web_apps::clean(&self.web_apps);
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
