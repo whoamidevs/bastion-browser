@@ -76,11 +76,13 @@ look side '"layout":"side"'
 look bottom '"layout":"one","barPos":"bottom"'
 # «Сайт не работает», ровный размер страницы и «Забывать сайт после закрытия»: сайты —
 # .github/linux-gui/trouble.py, что они узнали, видно в их журнале.
-for name in good blank refused cookie keep; do echo "127.0.0.1 $name.localhost"; done | sudo tee -a /etc/hosts > /dev/null
+# Память — на именах с настоящей зоной: сайт из зоны, которой нет в списке зон (localhost, lan),
+# WebKit на Mac в данных сайтов не показывает, и стереть его нечем.
+for name in good.localhost blank.localhost refused.localhost cookie.example.com keep.example.org; do echo "127.0.0.1 $name"; done | sudo tee -a /etc/hosts > /dev/null
 python3 "$here/../linux-gui/trouble.py" 8012 > "$out/trouble.log" 2>&1 &
 trouble=$!
 BASTION_PROFILE="$RUNNER_TEMP/trouble"; mkdir -p "$BASTION_PROFILE"
-echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false,"shield_window":"even","shield_trail":"day","shield_forget":true,"shield_remember":["keep.localhost"]}' > "$BASTION_PROFILE/settings.json"
+echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false,"shield_window":"even","shield_trail":"day","shield_forget":true,"shield_remember":["example.org"]}' > "$BASTION_PROFILE/settings.json"
 trouble_log="$out/bastion-$n"
 start "http://good.localhost:8012/"; sleep 8
 said() { grep -q -h "$1" "$trouble_log".{err,log}; }
@@ -88,9 +90,9 @@ need() { local what=$1; shift; if "$@"; then echo "ok $what"; else echo "!!! $wh
 for _ in $(seq 90); do said "правила WebKit \(прочитаны\|скомпилированы\)" && break; sleep 1; done
 go "http://blank.localhost:8012/" 14; shot trouble-blank; need "пустая страница замечена" said "взгляд 1: Some(Blank)"
 go "http://refused.localhost:8012/" 14; shot trouble-refused; need "отказ замечен" said "взгляд 1: Some(Refused)"
-for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; shot "even-$site"; d key 13 cmd; sleep 1; done
+for site in cookie.example.com keep.example.org; do d key 17 cmd; sleep 2; go "http://$site:8012/" 4; shot "even-${site%%.*}"; d key 13 cmd; sleep 1; done
 sleep 32
-for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; done
+for site in cookie.example.com keep.example.org; do d key 17 cmd; sleep 2; go "http://$site:8012/" 4; done
 grep tell "$out/trouble.log"
 last() { grep "^$1 /tell" "$out/trouble.log" | tail -1 | grep -q "$2"; }
 need "закрытый сайт забыт" last cookie "cookie=&store=&"
