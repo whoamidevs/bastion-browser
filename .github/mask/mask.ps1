@@ -30,7 +30,15 @@ try {
   Bastion 'off' @{ shield = $false }
   Bastion 'base' @{}
   Bastion 'max' @{ shield_timezone = 'UTC'; shield_canvas = 'noise'; shield_audio = 'noise'; shield_device = 'common'; shield_fonts = $true; shield_beacons = $true; shield_webrtc = $true; shield_stay = $true; shield_replay = $true; shield_voices = $true }
-  foreach ($n in 'off', 'base', 'max') {
+  # Рекламные API: какими флагами движок их убирает.
+  $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+  New-Item -Force $key | Out-Null
+  $ads = 'BrowsingTopics,BrowsingTopicsDocumentAPI,Fledge,AdInterestGroupAPI,FencedFrames,SharedStorageAPI,AttributionReporting,ConversionMeasurement,PrivateAggregationApi,InterestGroupStorage,PrivacySandboxAdsAPIsOverride'
+  Set-ItemProperty $key (Split-Path $Exe -Leaf) "--disable-features=msPdfOOUI,msSmartScreenProtection,AudioServiceOutOfProcess,$ads"
+  Bastion 'features' @{ shield = $false }
+  Set-ItemProperty $key (Split-Path $Exe -Leaf) "--disable-blink-features=$ads"
+  Bastion 'blink' @{ shield = $false }
+  foreach ($n in 'off', 'base', 'max', 'features', 'blink') {
     if (Test-Path "$Out\$n.json") { node "$PSScriptRoot\diff.js" "$Out\edge.json" "$Out\$n.json" | Out-File -Encoding utf8 "$Out\edge-$n.txt"; Write-Host "$n : $(Get-Content "$Out\edge-$n.txt" -Tail 1)" }
   }
 } finally { Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue }
