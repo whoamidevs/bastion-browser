@@ -411,7 +411,7 @@
   // ---------- защита от слежки (ui/shield.js) ----------
   const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), windows: () => SYS.platform === 'windows', mac: () => SYS.platform === 'macos' });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
-  const ab = createAdblock({ esc, send, shield: sh, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
+  const ab = createAdblock({ esc, send, shield: sh, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
 
   // ---------- прокси WARP (ui/warp.js) ----------
   const wp = createWarp({
