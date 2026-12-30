@@ -23,6 +23,7 @@ pub mod sleep;
 pub mod snapshot;
 pub mod sound;
 pub mod split;
+pub mod sponsor;
 pub mod thumbs;
 pub mod tools;
 pub mod tracking;

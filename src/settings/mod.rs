@@ -11,7 +11,7 @@ use crate::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
         shield::{self, Canvas, Device},
-        sleep,
+        sleep, sponsor,
     },
     web_apps::{self, WebApp},
 };
@@ -170,6 +170,11 @@ pub struct Settings {
     pub adblock_updates: bool,
     /// Скрывать окошки «Примите cookie» (работает вместе с блокировкой рекламы).
     pub adblock_cookies: bool,
+    /// Перематывать рекламные вставки в роликах YouTube (см. `tabs::sponsor`, PRIVACY.md).
+    pub sponsor: bool,
+    /// Что именно пропускать (виды из `sponsor::KINDS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub sponsor_kinds: Vec<String>,
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
@@ -307,6 +312,8 @@ impl Default for Settings {
             adblock: true,
             adblock_updates: true,
             adblock_cookies: true,
+            sponsor: true,
+            sponsor_kinds: sponsor::usual(),
             adblock_sites: Vec::new(),
             discord: true,
             discord_chosen: false,
@@ -456,6 +463,13 @@ impl Settings {
         }
         if let Some(on) = incoming.adblock_cookies {
             self.adblock_cookies = on;
+        }
+        if let Some(on) = incoming.sponsor {
+            self.sponsor = on;
+        }
+        if let Some(kinds) = incoming.sponsor_kinds {
+            self.sponsor_kinds = kinds;
+            sponsor::clean(&mut self.sponsor_kinds);
         }
         if let Some(on) = incoming.search_suggest {
             self.search_suggest = on;
@@ -659,6 +673,11 @@ impl Settings {
                 fonts: self.shield_fonts,
                 sites: self.shield_sites.clone(),
             },
+            sponsor: if self.sponsor {
+                self.sponsor_kinds.clone()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -758,6 +777,7 @@ impl Settings {
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
         self.shield_sites = sleep::clean_sites(&self.shield_sites);
+        sponsor::clean(&mut self.sponsor_kinds);
         self.fix_shield();
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».

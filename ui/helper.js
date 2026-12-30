@@ -206,6 +206,7 @@ function createHelper(ax, h) {
       w: 'куки cookie кукис согласие окошки окошко баннер gdpr', pri: 1,
       tip: 'Если окошко на каком-то сайте всё равно есть — значит, в списке этого сайта пока нет или без ответа он не работает.',
     },
+    'bkey:sponsor': { w: 'youtube ютуб ютьюб спонсор sponsorblock вставки интеграции пропускать перематывать ролик видео', pri: 1 },
     'bkey:shield': { w: 'слежка следят шпионят отпечаток fingerprint приватность логируют', pri: 2 },
     'bkey:shield_recorders': { w: 'запись действий вебвизор метрика hotjar clarity', pri: 1 },
     'bkey:shield_replay': { w: 'незнакомая запись страницы replay sentry' },

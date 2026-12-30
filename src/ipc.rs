@@ -204,6 +204,10 @@ pub struct SettingsIn {
     pub adblock_updates: Option<bool>,
     #[serde(default)]
     pub adblock_cookies: Option<bool>,
+    #[serde(default)]
+    pub sponsor: Option<bool>,
+    #[serde(default)]
+    pub sponsor_kinds: Option<Vec<String>>,
     /// Статус в Discord. Нет поля или null — не менять.
     #[serde(default)]
     pub discord: Option<bool>,

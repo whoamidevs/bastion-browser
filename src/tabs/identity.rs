@@ -93,6 +93,8 @@ pub struct Prefs {
     pub referer_custom: String,
     /// Защита от слежки: её скрипт ставится вместе с нашим.
     pub shield: super::shield::Prefs,
+    /// Что пропускать в роликах YouTube (`sponsor`): скрипт ставится здесь же.
+    pub sponsor: Vec<String>,
 }
 
 impl Prefs {
@@ -114,13 +116,14 @@ impl Prefs {
         self.shield.enabled && !self.shield.language.is_empty()
     }
 
-    /// Скрипт страницы: подмена `navigator` и защита от слежки.
+    /// Скрипт страницы: подмена `navigator`, защита от слежки и пропуск рекламы в роликах.
     fn script(&self) -> Option<String> {
         let shield = super::shield::page_script(&self.shield, crate::net::tor_on());
-        match (page_script(self), shield) {
-            (Some(own), Some(shield)) => Some(own + "\n" + &shield),
-            (own, shield) => own.or(shield),
-        }
+        let sponsor = super::sponsor::page_script(&self.sponsor);
+        [page_script(self), shield, sponsor]
+            .into_iter()
+            .flatten()
+            .reduce(|all, next| all + "\n" + &next)
     }
 }
 
@@ -150,6 +153,7 @@ static PREFS: RwLock<Prefs> = RwLock::new(Prefs {
         fonts: false,
         sites: Vec::new(),
     },
+    sponsor: Vec::new(),
 });
 
 /// User-Agent движка без подмены: с него берём версию Chrome и к нему возвращаемся.
@@ -538,7 +542,7 @@ fn page_script(prefs: &Prefs) -> Option<String> {
 pub fn install(webview: &wry::WebView) {
     platform::install(webview);
     let prefs = prefs();
-    if prefs.hooks() || prefs.shield.enabled {
+    if prefs.hooks() || prefs.shield.enabled || !prefs.sponsor.is_empty() {
         platform::apply(webview, &prefs, None);
     }
 }
