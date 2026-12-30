@@ -18,7 +18,7 @@
 
 use std::time::{Duration, Instant};
 
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use url::{Host, Url};
 
 use super::TabId;
@@ -26,8 +26,42 @@ use super::TabId;
 /// Сколько сайтов можно держать в списке «не усыплять».
 pub const MAX_SITES: usize = 200;
 
-/// Когда системе не хватает памяти, фоновые вкладки засыпают уже через минуту.
+/// Когда системе не хватает памяти, фоновые вкладки засыпают уже через минуту —
+/// если человек это включил (`low_memory_sleep`).
 pub const LOW_MEMORY_IDLE: Duration = Duration::from_secs(60);
+
+/// Почему вкладка спит: интерфейс пишет это в подсказке вкладки.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// После запуска её ещё не открывали.
+    #[default]
+    Start,
+    /// Не открывали дольше `sleep_minutes`.
+    Timer,
+    /// Лишняя сверх `live_tabs`.
+    Limit,
+    /// Системе не хватало памяти.
+    Memory,
+    /// Запустили игру.
+    Game,
+    /// Усыпил человек.
+    Manual,
+}
+
+/// Через сколько бездействия усыплять: `minutes` из настроек. Раньше срока — только
+/// когда памяти мало (`low`) и человек это разрешил (`early`). `None` — никогда.
+pub fn idle_limit(minutes: u32, early: bool, low: impl FnOnce() -> bool) -> Option<Duration> {
+    if minutes == 0 {
+        return None;
+    }
+    let limit = Duration::from_secs(u64::from(minutes) * 60);
+    Some(if early && low() {
+        limit.min(LOW_MEMORY_IDLE)
+    } else {
+        limit
+    })
+}
 
 /// Скрипт в каждой странице вкладки: запоминает поле, в которое человек печатал.
 /// Флаг выставляют только настоящие нажатия (`isTrusted`), не скрипты сайта.
@@ -246,6 +280,16 @@ mod tests {
         // Неусыпляемых больше лимита: живыми не остаётся ни одна из остальных.
         assert_eq!(room(3, 5, 1), 0);
         assert_eq!(room(3, 0, 0), 3);
+    }
+
+    #[test]
+    fn timer_is_not_cut_short_unasked() {
+        let min = |n: u64| Some(Duration::from_secs(n * 60));
+        assert_eq!(idle_limit(110, false, || true), min(110));
+        assert_eq!(idle_limit(110, true, || false), min(110));
+        assert_eq!(idle_limit(110, true, || true), Some(LOW_MEMORY_IDLE));
+        // «Никогда» — это никогда, сколько бы памяти ни осталось.
+        assert_eq!(idle_limit(0, true, || true), None);
     }
 
     /// Фоновые живые вкладки 1..=n: первая открыта давнее всех.
