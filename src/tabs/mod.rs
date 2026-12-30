@@ -33,6 +33,7 @@ pub mod trouble;
 pub mod volume;
 pub mod waking;
 pub mod webview;
+pub mod youtube;
 pub mod zoom;
 
 use std::time::Instant;
