@@ -8,6 +8,8 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force $Out | Out-Null
 $exe = (Resolve-Path target\debug\bastion.exe).Path
 $firefox = "$env:APPDATA\Mozilla\Firefox"
+# На машине GitHub профиль иногда уже есть (Firefox из её образа): убираем его в сторону. На своём ПК не трогаем.
+if ($env:GITHUB_ACTIONS -and (Test-Path $firefox)) { Move-Item $firefox "$firefox.image" }
 if (Test-Path $firefox) { throw "Здесь уже есть профиль Firefox: $firefox" }
 python "$PSScriptRoot\firefox.py" profile $firefox
 Json "$Out\profile\settings.json" @{ onboarded = $true; check_updates = $false; adblock_updates = $false; start_maximized = $true }
