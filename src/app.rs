@@ -3386,7 +3386,7 @@ impl App {
         let Some(webview) = &tab.webview else {
             return;
         };
-        let asked = script::ask(webview, sleep::PROBE, move |raw| {
+        let asked = script::ask(webview, &sleep::probe(), move |raw| {
             let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
         });
         if asked {

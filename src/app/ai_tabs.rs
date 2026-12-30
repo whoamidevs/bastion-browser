@@ -72,7 +72,7 @@ impl App {
             return;
         };
         let events = self.events.clone();
-        script::ask(webview, pages::CLICK_PROBE, move |raw| {
+        script::ask(webview, &pages::click_probe(), move |raw| {
             if pages::clicked(&raw) {
                 let _ = events.send_event(UserEvent::OpenTab {
                     url: url.clone(),

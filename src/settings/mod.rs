@@ -244,6 +244,25 @@ pub struct Settings {
     pub shield_stay: bool,
     /// Не давать чужим скриптам слушать мышь и клавиатуру всей страницы.
     pub shield_deaf: bool,
+    /// Windows: сайты видят обычный Edge, а не программу на его движке.
+    pub shield_edge: bool,
+    /// Что сайты узнают об окне Bastion.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_window: shield::Window,
+    /// Сколько живут метки, которые скрипты сайта кладут в cookie.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_trail: shield::Trail,
+    /// Чужим сайтам — адрес сайта, с которого пришли, без самой страницы.
+    pub shield_origin: bool,
+    /// Не показывать окошки «Войти через Google», которые выскакивают сами.
+    pub shield_prompts: bool,
+    /// Стирать cookie и данные сайта, когда закрыта последняя его вкладка.
+    pub shield_forget: bool,
+    /// Какие сайты не забывать.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub shield_remember: Vec<String>,
+    /// Предлагать, что сделать, если сайт не открылся или сломался.
+    pub shield_help: bool,
     /// Сайты, на которых защита от слежки молчит.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub shield_sites: Vec<String>,
@@ -341,6 +360,14 @@ impl Default for Settings {
             shield_ip: true,
             shield_stay: false,
             shield_deaf: false,
+            shield_edge: true,
+            shield_window: shield::Window::Hide,
+            shield_trail: shield::Trail::Trackers,
+            shield_origin: true,
+            shield_prompts: true,
+            shield_forget: false,
+            shield_remember: Vec::new(),
+            shield_help: true,
             shield_sites: Vec::new(),
             user_agent: Agent::Default,
             user_agent_custom: String::new(),
@@ -588,6 +615,27 @@ impl Settings {
         if let Some(on) = incoming.shield_deaf {
             self.shield_deaf = on;
         }
+        if let Some(on) = incoming.shield_edge {
+            self.shield_edge = on;
+        }
+        if let Some(window) = incoming.shield_window {
+            self.shield_window = window;
+        }
+        if let Some(trail) = incoming.shield_trail {
+            self.shield_trail = trail;
+        }
+        if let Some(on) = incoming.shield_origin {
+            self.shield_origin = on;
+        }
+        if let Some(on) = incoming.shield_prompts {
+            self.shield_prompts = on;
+        }
+        if let Some(on) = incoming.shield_forget {
+            self.shield_forget = on;
+        }
+        if let Some(on) = incoming.shield_help {
+            self.shield_help = on;
+        }
         self.fix_shield();
         if let Some(agent) = incoming.user_agent {
             self.user_agent = agent;
@@ -621,6 +669,7 @@ impl Settings {
             counters: self.shield && self.shield_counters,
             telemetry: self.shield && self.shield_telemetry,
             beacons: self.shield && self.shield_beacons,
+            prompts: self.shield && self.shield_prompts,
             stats: self.shield && self.shield_stats,
             sites: self.adblock_sites.clone(),
         }
@@ -657,6 +706,11 @@ impl Settings {
                 gpc: self.shield_gpc,
                 traits: self.shield_traits,
                 fonts: self.shield_fonts,
+                edge: self.shield_edge,
+                window: self.shield_window,
+                trail: self.shield_trail,
+                origin: self.shield_origin,
+                prompts: self.shield_prompts,
                 sites: self.shield_sites.clone(),
             },
         }
@@ -758,6 +812,7 @@ impl Settings {
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
         self.shield_sites = sleep::clean_sites(&self.shield_sites);
+        self.shield_remember = sleep::clean_sites(&self.shield_remember);
         self.fix_shield();
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».

@@ -328,13 +328,19 @@ fn tab_builder<'a>(
         .with_focused(spec.visible && spec.focus)
         .with_devtools(true)
         .with_hotkeys_zoom(true)
-        .with_initialization_script(super::sleep::DRAFT_TRACKER)
-        .with_initialization_script(super::links::TRACKER)
+        .with_initialization_script(super::hidden::script(super::sleep::DRAFT_TRACKER))
+        .with_initialization_script(super::hidden::script(super::links::TRACKER))
         // Громкость вкладки — во всех фреймах: звук часто играет во встроенном плеере.
         // (WebView2 и так ставит скрипты во фреймы.) На Linux скрипт пустой, см. `PAGE_SCRIPT`.
-        .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT, false)
+        .with_initialization_script_for_main_only(
+            super::hidden::script(super::volume::PAGE_SCRIPT),
+            false,
+        )
         // Что играет и кнопки для островка — только главный фрейм (см. `media`).
-        .with_initialization_script_for_main_only(super::media::PAGE_SCRIPT, true)
+        .with_initialization_script_for_main_only(
+            super::hidden::script(super::media::PAGE_SCRIPT),
+            true,
+        )
         // Белый фон странице, которая своего не задала, — только главный фрейм.
         .with_initialization_script_for_main_only(super::page_canvas::PAGE_SCRIPT, true)
         // Скрытие рекламы — во всех фреймах (Windows; на Linux скрипт пустой).
@@ -391,7 +397,7 @@ fn tab_builder<'a>(
     // `passwords`). На Linux скрипт ставит `passwords::install` в изолированный мир.
     #[cfg(windows)]
     let builder =
-        builder.with_initialization_script_for_main_only(super::passwords::PAGE_SCRIPT, true);
+        builder.with_initialization_script_for_main_only(super::passwords::page_script(), true);
     let builder = styled(builder, spec.look);
     downloads::attach(builder, events, spec.private)
 }

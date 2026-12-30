@@ -20,7 +20,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::tabs::{TabId, page_menu::Item as MenuItem};
+use crate::tabs::{TabId, hidden, page_menu::Item as MenuItem};
 
 /// Скрипт перевода для страницы. Вставляется только при переводе.
 const PAGE: &str = include_str!("page.js");
@@ -28,8 +28,7 @@ const PAGE: &str = include_str!("page.js");
 /// Вопрос странице после загрузки: язык из атрибута, образец текста, не
 /// переведена ли она уже (страница из кэша «назад-вперёд» или переход по якорю)
 /// и текст ли это вообще, а не PDF, картинка или видео, открытые во вкладке.
-pub const PROBE: &str = r#"(() => {
-  const t = window.__bastionTr;
+const PROBE: &str = r#"((active) => {
   const root = document.querySelector('main,article,[role=main]') || document.body;
   const skip = 'script,style,noscript,template,code,pre,textarea,svg,[translate="no"],.notranslate';
   let text = '';
@@ -42,14 +41,18 @@ pub const PROBE: &str = r#"(() => {
   }
   const meta = document.querySelector('meta[http-equiv="content-language" i]');
   const lang = document.documentElement.getAttribute('lang') || (meta && meta.content) || '';
-  let active = false;
-  try { active = !!(t && t.active()); } catch { active = false; }
   const media = !/^text\/|xml$/i.test(String(document.contentType || 'text/html'));
   return { lang: String(lang).slice(0, 40), text: text.slice(0, 2000), active, media };
-})()"#;
+})"#;
+
+pub fn probe() -> String {
+    format!("{PROBE}({} === true)", hidden::ask("translate", "'active'"))
+}
 
 /// Вернуть оригинал и снять наблюдение за страницей.
-pub const REVERT: &str = "window.__bastionTr&&window.__bastionTr.revert()";
+pub fn revert_script() -> String {
+    hidden::ask("translate", "'revert'")
+}
 
 /// Языки, на которые переводим (код Google, кроме `zh` → `zh-CN`).
 pub const TARGETS: [&str; 10] = ["ru", "en", "uk", "de", "fr", "es", "zh", "ja", "ko", "tr"];
@@ -148,7 +151,7 @@ impl Prefs {
 /// Результаты вызовов страницы и фоновых потоков.
 #[derive(Debug)]
 pub enum Event {
-    /// Ответ на [`PROBE`].
+    /// Ответ на [`probe`].
     Probed { tab: TabId, epoch: u64, raw: String },
     /// Страница отдала порцию текста (ответ на `take`).
     Taken {
@@ -327,19 +330,18 @@ impl Page {
 
 /// Скрипт, который ставит перевод на страницу: вернуть оригинал, если он был, и начать заново.
 pub fn start_script() -> String {
-    format!("{PAGE}\n;window.__bastionTr.revert();window.__bastionTr.start();")
+    let (page, start) = (hidden::script(PAGE), hidden::ask("translate", "'start'"));
+    format!("{page}\n;{};{start};", revert_script())
 }
 
 pub fn take_script(limit: usize) -> String {
-    format!("window.__bastionTr?window.__bastionTr.take({limit}):null")
+    hidden::ask("translate", &format!("'take', {limit}"))
 }
 
 /// Перевод — странице. Простой текст в JSON: никакого HTML страница не разбирает.
 pub fn apply_script(items: &[(u64, String)]) -> Option<String> {
     let json = serde_json::to_string(items).ok()?;
-    Some(format!(
-        "window.__bastionTr&&window.__bastionTr.apply({json})"
-    ))
+    Some(hidden::ask("translate", &format!("'apply', {json}")))
 }
 
 /// Ограничения одной страницы: всего текста и запросов в минуту.
@@ -450,7 +452,7 @@ impl Batch {
     }
 }
 
-/// Ответ на [`PROBE`].
+/// Ответ на [`probe`].
 #[derive(Debug, Default, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Probe {

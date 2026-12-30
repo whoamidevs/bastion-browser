@@ -5,8 +5,8 @@
 //! обработчики кнопок мультимедиа, которые ставит страница
 //! (`navigator.mediaSession.setActionHandler`): по ним работают «дальше» и «назад»,
 //! как у кнопок на клавиатуре. Сам `setActionHandler` остаётся настоящим и вызывается
-//! как есть. Браузер спрашивает страницу через `window.__bastionMedia` без жеста
-//! пользователя ([`QUERY`], [`action`]); страница видит эту функцию, но через неё
+//! как есть. Браузер спрашивает страницу через событие со случайным именем (`hidden`) без жеста
+//! пользователя ([`query`], [`action`]); страница видит эту функцию, но через неё
 //! может только нажать свои же кнопки.
 //!
 //! Видео в островке ([`Action::Peek`], `tabs::mini`): страница выводит своё видео в
@@ -19,7 +19,7 @@
 //! Переставит сайт плеер (YouTube в узком окне) — браузер снимет видео с верхнего слоя,
 //! и скрипт сразу вернёт его туда. Видео проявляется из чёрного, пока
 //! остров выезжает, и гаснет, когда уезжает ([`mini_fade`]); браузер сначала ждёт, пока
-//! страница его нарисует ([`MINI_PAINTED`]), — иначе на первом кадре мелькнула бы
+//! страница его нарисует ([`mini_painted`]), — иначе на первом кадре мелькнула бы
 //! страница, какой её видели в последний раз. [`Action::Unpeek`] возвращает всё как было.
 //!
 //! Видео и звук во встроенных чужих фреймах (плеер с другого сайта) отсюда не видны:
@@ -82,7 +82,7 @@ pub const SCRIPT: &str = r#"(() => {
     return true;
   };
   // ---------- видео в островке: поверх всего на чёрном, в заданном месте ----------
-  const MARK = 'data-bastion-mini';
+  const MARK = 'data-__BASTION__';
   const hasPopover = typeof W.HTMLElement.prototype.showPopover === 'function';
   let sheet = null;
   let place = ''; // где видео: правила из последнего mini()
@@ -319,7 +319,10 @@ pub const SCRIPT: &str = r#"(() => {
     });
     return false;
   }
-  Object.defineProperty(W, '__bastionMedia', { value: (a, ...args) => quiet(() => (a ? act(String(a), args) : info())) ?? null });
+  W.addEventListener('__BASTION__', (e) => {
+    const d = e.detail;
+    if (d.n === 'media') d.r = quiet(() => { const [a, ...args] = d.a; return a ? act(String(a), args) : info(); }) ?? null;
+  }, true);
 })();"#;
 
 /// Скрипт для вкладок: на всех платформах (на Linux тоже: что играет, кнопки и видео
@@ -327,8 +330,9 @@ pub const SCRIPT: &str = r#"(() => {
 pub const PAGE_SCRIPT: &str = SCRIPT;
 
 /// Спросить страницу, что играет (ответ — [`Info::parse`]).
-pub const QUERY: &str =
-    "typeof window.__bastionMedia === 'function' ? window.__bastionMedia('') : null";
+pub fn query() -> String {
+    super::hidden::ask("media", "''")
+}
 
 /// Кнопка островка.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -366,48 +370,35 @@ impl Action {
 
 /// Скрипт кнопки.
 pub fn action(a: Action) -> String {
-    format!(
-        "typeof window.__bastionMedia === 'function' && window.__bastionMedia('{}')",
-        a.name()
-    )
+    super::hidden::ask("media", &format!("'{}'", a.name()))
 }
 
 /// Остров выезжает (`true`: видео проявляется) или уезжает (`false`: гаснет) за `ms`
 /// миллисекунд по кривой `curve` — в такт ему.
 pub fn mini_fade(on: bool, ms: f64, curve: Bezier) -> String {
     let Bezier(x1, y1, x2, y2) = curve;
-    format!(
-        "typeof window.__bastionMedia === 'function' && window.__bastionMedia('{}', {}, '{},{},{},{}')",
-        if on { "miniin" } else { "miniout" },
-        ms.max(0.0).round(),
-        x1,
-        y1,
-        x2,
-        y2
-    )
+    let name = if on { "miniin" } else { "miniout" };
+    let ms = ms.max(0.0).round();
+    super::hidden::ask("media", &format!("'{name}', {ms}, '{x1},{y1},{x2},{y2}'"))
 }
 
 /// Проверить через два кадра, что видео в верхнем слое. Нет кадров 500 мс — `false`.
 /// Для [`crate::tabs::script::ask_after`].
-pub const MINI_PAINTED: &str =
-    "typeof window.__bastionMedia === 'function' ? window.__bastionMedia('painted') : false";
+pub fn mini_painted() -> String {
+    format!("{} ?? false", super::hidden::ask("media", "'painted'"))
+}
 
 /// Вывести видео поверх страницы в прямоугольник `x, y, w, h` (логические px окна от
 /// верха вкладки; `scale` — масштаб экрана, свой масштаб страницы она учтёт сама).
 /// Ответ — `true`, если видео в верхнем слое. Повторный вызов только двигает его.
 pub fn mini_script(x: f64, y: f64, w: f64, h: f64, scale: f64) -> String {
-    format!(
-        "typeof window.__bastionMedia === 'function' && window.__bastionMedia('mini', {}, {}, {}, {}, {})",
-        x.round(),
-        y.round(),
-        w.round(),
-        h.round(),
-        if scale.is_finite() && scale > 0.0 {
-            scale
-        } else {
-            1.0
-        }
-    )
+    let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    super::hidden::ask("media", &format!("'mini', {x}, {y}, {w}, {h}, {scale}"))
 }
 
 const MAX_TEXT: usize = 300;
@@ -500,30 +491,25 @@ mod tests {
 
     #[test]
     fn actions() {
-        assert_eq!(
-            action(Action::Next),
-            "typeof window.__bastionMedia === 'function' && window.__bastionMedia('next')"
-        );
-        assert_eq!(
-            action(Action::Peek),
-            "typeof window.__bastionMedia === 'function' && window.__bastionMedia('size')"
-        );
+        assert!(SCRIPT.contains("d.n === 'media'"));
+        assert!(action(Action::Next).ends_with("({n:'media',a:['next']})"));
+        assert!(action(Action::Peek).ends_with("({n:'media',a:['size']})"));
         assert_eq!(
             serde_json::from_str::<Action>(r#""unpeek""#).ok(),
             Some(Action::Unpeek)
         );
-        assert_eq!(
-            mini_script(8.4, 30.0, 384.0, 216.6, 1.25),
-            "typeof window.__bastionMedia === 'function' && window.__bastionMedia('mini', 8, 30, 384, 217, 1.25)"
+        assert!(
+            mini_script(8.4, 30.0, 384.0, 216.6, 1.25)
+                .ends_with("a:['mini', 8, 30, 384, 217, 1.25]})")
         );
         assert!(serde_json::from_str::<Action>(r#""eval""#).is_err());
-        assert_eq!(
-            mini_fade(false, 210.4, Bezier(0.4, 0.0, 0.2, 1.0)),
-            "typeof window.__bastionMedia === 'function' && window.__bastionMedia('miniout', 210, '0.4,0,0.2,1')"
+        assert!(
+            mini_fade(false, 210.4, Bezier(0.4, 0.0, 0.2, 1.0))
+                .ends_with("a:['miniout', 210, '0.4,0,0.2,1']})")
         );
         assert!(
             mini_fade(true, 460.0, Bezier(0.3, 0.3, 0.0, 1.0))
-                .ends_with("('miniin', 460, '0.3,0.3,0,1')")
+                .ends_with("a:['miniin', 460, '0.3,0.3,0,1']})")
         );
         assert_eq!(
             serde_json::from_str::<Action>(r#""pip""#).ok(),

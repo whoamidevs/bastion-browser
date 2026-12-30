@@ -321,6 +321,20 @@ pub struct SettingsIn {
     pub shield_stay: Option<bool>,
     #[serde(default)]
     pub shield_deaf: Option<bool>,
+    #[serde(default)]
+    pub shield_edge: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_window: Option<crate::tabs::shield::Window>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_trail: Option<crate::tabs::shield::Trail>,
+    #[serde(default)]
+    pub shield_origin: Option<bool>,
+    #[serde(default)]
+    pub shield_prompts: Option<bool>,
+    #[serde(default)]
+    pub shield_forget: Option<bool>,
+    #[serde(default)]
+    pub shield_help: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,

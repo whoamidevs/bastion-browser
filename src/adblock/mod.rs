@@ -93,6 +93,8 @@ pub struct Prefs {
     pub telemetry: bool,
     /// Не отправлять никакие отчёты, ответа на которые страница не ждёт.
     pub beacons: bool,
+    /// Не показывать окошки «Войти через Google», которые выскакивают сами.
+    pub prompts: bool,
     /// Вести счёт, какие компании остановлены (`tally.rs`).
     pub stats: bool,
     /// Сайты, на которых ничего не блокировать (вид `sleep::site`).
@@ -107,6 +109,7 @@ impl Prefs {
             counters: self.counters,
             telemetry: self.telemetry,
             beacons: self.beacons,
+            prompts: self.prompts,
         }
     }
 }
@@ -124,7 +127,16 @@ pub struct Extra {
     pub telemetry: bool,
     /// Отчёты, ответа на которые страница не ждёт: `sendBeacon`, `<a ping>`, нарушения CSP.
     pub beacons: bool,
+    /// Окошки «Войти через Google» ([`PROMPTS`]).
+    pub prompts: bool,
 }
+
+/// Google показывает поверх чужого сайта ваше имя и почту и узнаёт, что вы его открыли:
+/// так на каждом десятом из популярных сайтов. Запрос «кто вошёл» и само окошко не
+/// загружаются, а кнопка входа на странице работает.
+const PROMPTS: &str = "||accounts.google.com/gsi/status$third-party
+||accounts.google.com/gsi/iframe/$third-party
+";
 
 impl Extra {
     #[cfg(test)]
@@ -134,22 +146,26 @@ impl Extra {
         counters: true,
         telemetry: true,
         beacons: true,
+        prompts: true,
     };
 
     /// Нужны ли правила против слежки: на Linux и Mac это отдельный набор (`webkit.rs`).
     #[cfg_attr(windows, allow(dead_code))]
     fn tracking(self) -> bool {
-        self.recorders != 0 || self.counters || self.telemetry || self.beacons
+        self.recorders != 0 || self.counters || self.telemetry || self.beacons || self.prompts
     }
 
     /// Правила, которых нет ни в одном списке (все — против слежки). Пусто — таких не нужно.
     fn rules(self) -> String {
-        if self.recorders == 0 && !self.beacons {
+        if self.recorders == 0 && !self.beacons && !self.prompts {
             return String::new();
         }
         let mut rules = crate::tabs::shield::recorder_rules(self.recorders);
         if self.beacons {
             rules.push_str("*$ping\n");
+        }
+        if self.prompts {
+            rules.push_str(PROMPTS);
         }
         rules
     }
@@ -998,6 +1014,7 @@ mod tests {
     const LISTS: Extra = Extra {
         recorders: 0,
         beacons: false,
+        prompts: false,
         ..Extra::ALL
     };
 

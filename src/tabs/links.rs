@@ -13,8 +13,8 @@
 /// - Время последнего клика или клавиши — для ссылок на приложения
 ///   (`external::INPUT_PROBE`).
 ///
-/// Слушатели встают раньше скриптов страницы, снять их она не может, а свойства
-/// с ответами нельзя ни переписать, ни удалить. `performance.now` берём заранее:
+/// Слушатели встают раньше скриптов страницы, снять их она не может, а о вопросах
+/// браузера не знает (см. `hidden`). `performance.now` берём заранее:
 /// подменённые часы страницы ничего не изменят.
 pub const TRACKER: &str = r"(() => {
   const now = performance.now.bind(performance);
@@ -31,20 +31,21 @@ pub const TRACKER: &str = r"(() => {
   };
   addEventListener('auxclick', note, true);
   addEventListener('click', note, true);
-  const answer = (name, value) => { try { Object.defineProperty(window, name, { value }); } catch {} };
-  answer('__bastionBackground', (url) => {
+  const background = (url) => {
     if (!link || now() - link.at > 3000) return false;
     try { return new URL(url).href === link.href; } catch { return false; }
-  });
-  answer('__bastionInputAgo', () => now() - input);
+  };
+  addEventListener('__BASTION__', (e) => {
+    const d = e.detail;
+    if (d.n === 'background') d.r = background(d.a[0]);
+    else if (d.n === 'inputAgo') d.r = now() - input;
+  }, true);
 })();";
 
 /// Вопрос странице: открыть ли `url` в фоне. Ответ разбирает [`answer`].
 pub fn probe(url: &str) -> String {
     let url = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".into());
-    format!(
-        "typeof window.__bastionBackground === 'function' && window.__bastionBackground({url}) === true"
-    )
+    format!("{} === true", super::hidden::ask("background", &url))
 }
 
 /// Ответ страницы: `true` — в фоне. Невнятный ответ — как обычно, впереди.
@@ -59,18 +60,16 @@ mod tests {
     #[test]
     fn tracker_answers_both_probes() {
         // Оба вопроса спрашивают то, что ставит общий скрипт.
-        assert!(TRACKER.contains("'__bastionBackground'"));
-        assert!(TRACKER.contains("'__bastionInputAgo'"));
-        assert!(probe("https://e.example/").contains("window.__bastionBackground("));
-        assert!(crate::tabs::external::INPUT_PROBE.contains("window.__bastionInputAgo()"));
+        assert!(TRACKER.contains("=== 'background'"));
+        assert!(TRACKER.contains("=== 'inputAgo'"));
+        assert!(probe("https://e.example/").contains("n:'background'"));
+        assert!(crate::tabs::external::input_probe().contains("n:'inputAgo'"));
     }
 
     #[test]
     fn probe_quotes_the_url() {
         let js = probe(r#"https://e.example/?q="x"</script>"#);
-        assert!(
-            js.contains(r#"window.__bastionBackground("https://e.example/?q=\"x\"</script>")"#)
-        );
+        assert!(js.contains(r#"a:["https://e.example/?q=\"x\"</script>"]"#));
         assert!(answer("true\n"));
         assert!(!answer("false"));
         assert!(!answer("null"));

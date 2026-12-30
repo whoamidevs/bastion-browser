@@ -152,7 +152,7 @@ impl App {
         let events = self.events.clone();
         let asked = {
             let request = request.clone();
-            script::ask(webview, external::INPUT_PROBE, move |raw| {
+            script::ask(webview, &external::input_probe(), move |raw| {
                 let request = request.clone();
                 let _ = events.send_event(UserEvent::AppLink(Event::Checked { request, raw }));
             })
@@ -319,7 +319,7 @@ impl App {
     }
 }
 
-/// Ответ страницы на `INPUT_PROBE` — число миллисекунд с последнего клика (или -1).
+/// Ответ страницы на `input_probe` — число миллисекунд с последнего клика (или -1).
 fn clicked_just_now(raw: &str) -> bool {
     let ago = raw.trim().parse::<f64>().unwrap_or(-1.0);
     (0.0..=external::INPUT_FRESH_MS).contains(&ago)

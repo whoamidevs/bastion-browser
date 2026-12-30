@@ -317,6 +317,60 @@ impl Default for Machine {
     }
 }
 
+/// Что сайты узнают об окне Bastion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Window {
+    /// Как есть.
+    Real,
+    /// Окно будто развёрнуто на весь экран: где оно стоит и какого размера, не видно.
+    #[default]
+    Hide,
+    /// Ещё и сама страница получает ровный размер ([`even_size`]), по краям — полоски.
+    Even,
+}
+
+/// Сколько живут метки, которые скрипты сайта кладут в cookie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trail {
+    /// Сколько попросит сайт.
+    Keep,
+    /// Метки счётчиков и рекламы (`_ga`, `_fbp`, `_ym_uid`…) — до закрытия Bastion.
+    #[default]
+    Trackers,
+    /// Ещё и всё остальное, похожее на номер человека, — не дольше семи дней.
+    Week,
+    /// То же, но не дольше дня.
+    Day,
+}
+
+impl Trail {
+    /// Для `shield.js`: 0 — не трогать, -1 — только метки слежки, иначе срок в днях.
+    fn days(self) -> i8 {
+        match self {
+            Self::Keep => 0,
+            Self::Trackers => -1,
+            Self::Week => 7,
+            Self::Day => 1,
+        }
+    }
+}
+
+/// Ровный размер страницы для [`Window::Even`]: ширина — кратно 200, высота — кратно 100
+/// логическим пикселям, как в Tor Browser. Таких размеров десятки, а не миллионы. Совсем
+/// маленькую область не ужимаем: там от неё ничего не осталось бы.
+pub fn even_size(width: f64, height: f64) -> (f64, f64) {
+    let fit = |side: f64, step: f64| {
+        if side < step * 3.0 {
+            side
+        } else {
+            (side / step).floor() * step
+        }
+    };
+    (fit(width, 200.0), fit(height, 100.0))
+}
+
 /// Выбор из настроек.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Prefs {
@@ -351,6 +405,14 @@ pub struct Prefs {
     pub traits: bool,
     /// Скрывать шрифты, которых нет у большинства.
     pub fonts: bool,
+    /// Windows: не показывать, что это не обычный Edge, а программа на его движке.
+    pub edge: bool,
+    pub window: Window,
+    pub trail: Trail,
+    /// Чужим сайтам — адрес сайта, с которого пришли, без самой страницы.
+    pub origin: bool,
+    /// Не показывать окошки входа, которые выскакивают сами.
+    pub prompts: bool,
     /// Сайты, на которых защита молчит (вид `sleep::site`).
     pub sites: Vec<String>,
 }
@@ -389,6 +451,18 @@ impl Prefs {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn language_for(&self, page: &str) -> Option<&str> {
         (!self.language.is_empty() && self.covers(page)).then_some(self.language.as_str())
+    }
+
+    /// Память компьютера для заголовков запросов, если скриптам называем не настоящую.
+    /// Случайный компьютер у каждого сайта свой, и какой он, знает только скрипт: там
+    /// отвечаем как у большинства.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn memory_hint(&self) -> Option<u8> {
+        match self.device {
+            Device::Default => None,
+            Device::Common | Device::Random => Some(8),
+            Device::Custom => Some(self.machine.memory),
+        }
     }
 
     /// Защита действует на странице `page`.
@@ -484,6 +558,12 @@ pub fn page_script(prefs: &Prefs, tor: bool) -> Option<String> {
         "traits": prefs.traits,
         "fonts": prefs.fonts,
         "common": if prefs.fonts { FONTS } else { &[] },
+        "edge": cfg!(windows) && prefs.edge,
+        "window": prefs.window != Window::Real,
+        "trail": prefs.trail.days(),
+        "origin": prefs.origin,
+        "prompts": prefs.prompts,
+        "relay": super::hidden::name(),
         "sites": prefs.sites,
         "skip": SKIP,
         "recorders": RECORDERS,
@@ -504,8 +584,8 @@ pub struct Item {
 
 const KINDS: &[&str] = &[
     "record", "replay", "actions", "canvas", "gpu", "audio", "fonts", "timezone", "device",
-    "battery", "screen", "lang", "rtc", "voices", "media", "browser", "net", "keys", "disk",
-    "apps",
+    "battery", "screen", "window", "lang", "rtc", "voices", "media", "browser", "net", "keys",
+    "disk", "apps",
 ];
 
 #[derive(Default)]

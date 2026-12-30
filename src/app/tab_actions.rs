@@ -386,7 +386,7 @@ impl App {
             return;
         };
         let events = self.events.clone();
-        script::ask(webview, media::QUERY, move |raw| {
+        script::ask(webview, &media::query(), move |raw| {
             let _ = events.send_event(UserEvent::TabMedia { id, raw });
         });
     }
@@ -504,7 +504,7 @@ impl App {
             .get(id)
             .and_then(|t| t.webview.as_ref())
             .is_some_and(|webview| {
-                script::ask_after(webview, media::MINI_PAINTED, move |raw| {
+                script::ask_after(webview, &media::mini_painted(), move |raw| {
                     mini::log_for_tests(&format!("painted {raw}"));
                     // WebKitGTK возвращает само обещание, WebView2 — его результат.
                     let ready = !cfg!(windows) || raw == "true";
