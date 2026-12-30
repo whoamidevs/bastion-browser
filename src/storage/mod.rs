@@ -4,6 +4,7 @@ pub mod app_links;
 pub mod bookmarks;
 pub mod history;
 pub mod import;
+mod later;
 pub mod passwords;
 pub mod permissions;
 pub mod pinned;
@@ -115,6 +116,8 @@ pub fn drop_ai_data(root: &Path) {
 const MAX_JSON: u64 = 32 << 20;
 
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    // Свежее содержимое могло ещё не дойти до диска.
+    later::wait_for(path);
     let mut bytes = Vec::new();
     fs::File::open(path)
         .ok()?
@@ -144,6 +147,20 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
 /// Атомарная запись: сначала во временный файл, затем переименование.
 pub fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_bytes(path, &serde_json::to_vec_pretty(value)?)
+}
+
+/// То же, но на диск — в фоне: окно не ждёт, пока диск подтвердит запись (на жёстком
+/// диске это десятки миллисекунд). Для файлов, которые меняются по щелчку или по таймеру.
+/// Ошибка здесь — только в самих данных; неудачную запись повторит следующая или
+/// [`flush`] при выходе.
+pub fn write_json_later<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+    later::put(path.to_path_buf(), serde_json::to_vec_pretty(value)?);
+    Ok(())
+}
+
+/// Дождаться всего, что отдано в [`write_json_later`]. Обязательно перед выходом.
+pub fn flush() {
+    later::flush();
 }
 
 /// То же без отступов: для больших файлов, которые руками не правят (история).

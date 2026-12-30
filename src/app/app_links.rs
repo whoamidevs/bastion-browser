@@ -51,15 +51,20 @@ impl App {
 
     /// Подмена User-Agent и Referer: новый выбор — сразу всем живым вкладкам.
     pub(super) fn sync_identity(&self) {
-        if !identity::set(self.settings.identity(self.net.active())) {
-            return;
+        if identity::set(self.settings.identity(self.net.active())) {
+            self.reapply_identity();
         }
+    }
+
+    /// Скрипт и заголовки живых вкладок — заново по текущему выбору.
+    pub(super) fn reapply_identity(&self) {
         let apps = self.web_apps.live.iter().map(|app| &app.webview);
         for webview in self
             .tabs
             .iter()
             .filter_map(|t| t.webview.as_ref())
             .chain(apps)
+            .chain(self.warm_webview())
         {
             identity::apply(webview);
         }
@@ -152,7 +157,7 @@ impl App {
         let events = self.events.clone();
         let asked = {
             let request = request.clone();
-            script::ask(webview, external::INPUT_PROBE, move |raw| {
+            script::ask(webview, &external::input_probe(), move |raw| {
                 let request = request.clone();
                 let _ = events.send_event(UserEvent::AppLink(Event::Checked { request, raw }));
             })
@@ -319,7 +324,7 @@ impl App {
     }
 }
 
-/// Ответ страницы на `INPUT_PROBE` — число миллисекунд с последнего клика (или -1).
+/// Ответ страницы на `input_probe` — число миллисекунд с последнего клика (или -1).
 fn clicked_just_now(raw: &str) -> bool {
     let ago = raw.trim().parse::<f64>().unwrap_or(-1.0);
     (0.0..=external::INPUT_FRESH_MS).contains(&ago)

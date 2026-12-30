@@ -416,6 +416,8 @@ impl App {
             WindowEvent::Focused(true) => {
                 self.last_win = win;
                 self.sync_discord();
+                self.sync_minimized();
+                self.game_step();
             }
             _ => {}
         }
@@ -741,6 +743,7 @@ impl App {
             self.leave_fullscreen();
         }
         self.end_waking(id);
+        self.end_handover(from);
         self.clear_holes(id);
         self.hide_permission_ask_of(id);
         self.close_app_link_of(id);
@@ -810,6 +813,7 @@ impl App {
         if self.win().fullscreen.is_on() {
             self.leave_fullscreen();
         }
+        self.end_handover(win);
         // Справа налево: Ctrl+Shift+T вернёт их по одной слева направо.
         let ids: Vec<TabId> = self.tabs.in_window(win).map(|t| t.id).collect();
         for id in ids.into_iter().rev() {

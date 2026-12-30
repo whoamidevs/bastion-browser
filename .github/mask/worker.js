@@ -1,0 +1,3 @@
+// Воркер по адресу для mask.js: те же вопросы, что и в воркере из blob:.
+(async () => { const n = navigator; let gl; try { const g = new OffscreenCanvas(9, 9).getContext('webgl'); const d = g.getExtension('WEBGL_debug_renderer_info'); gl = g.getParameter(d.UNMASKED_RENDERER_WEBGL); } catch (e) { gl = 'нет'; }
+    postMessage({ ua: n.userAgent, cores: n.hardwareConcurrency, memory: n.deviceMemory, languages: n.languages, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, gl, brands: n.userAgentData && n.userAgentData.brands, rtt: n.connection && n.connection.rtt, disk: await n.storage.estimate().then((e) => e.quota).catch(() => 0), keys: Reflect.ownKeys(self).map(String).join() }); })();

@@ -58,6 +58,7 @@ impl App {
 
     /// Перезагрузка; `hard` — без кэша. Спящая вкладка просто просыпается.
     pub(super) fn reload_tab_with(&mut self, id: TabId, hard: bool) {
+        self.trouble_by_hand(id);
         let Some(tab) = self.tabs.get(id) else {
             return;
         };
@@ -311,6 +312,7 @@ impl App {
             .and_then(|win| self.wins.iter().find(|w| w.id == win))
             .is_some_and(|w| w.minimized);
         let shown = (self.tabs.is_shown(id) && !minimized)
+            || self.is_leaving(id)
             || self.mini.as_ref().is_some_and(|s| s.id == id);
         tab_webview::set_background(webview, !shown && !tab.sound.on());
     }
@@ -319,8 +321,11 @@ impl App {
     /// окно не видно целиком: его страницы на экране, интерфейс и панель ИИ отдают
     /// память, как фоновые вкладки, — например, пока поверх идёт игра. Развернули —
     /// снова обычный режим. Страница со звуком остаётся в обычном (`sync_memory_level`).
+    ///
+    /// Игра обычно не сворачивает окно, а закрывает его собой: в игровом режиме закрытое
+    /// целиком — как свёрнутое.
     pub(super) fn sync_minimized(&mut self) {
-        let minimized = self.win().window.is_minimized();
+        let minimized = self.win().window.is_minimized() || (self.game_on() && !self.on_screen().0);
         if self.win().minimized == minimized {
             return;
         }
@@ -386,7 +391,7 @@ impl App {
             return;
         };
         let events = self.events.clone();
-        script::ask(webview, media::QUERY, move |raw| {
+        script::ask(webview, &media::query(), move |raw| {
             let _ = events.send_event(UserEvent::TabMedia { id, raw });
         });
     }
@@ -504,7 +509,7 @@ impl App {
             .get(id)
             .and_then(|t| t.webview.as_ref())
             .is_some_and(|webview| {
-                script::ask_after(webview, media::MINI_PAINTED, move |raw| {
+                script::ask_after(webview, &media::mini_painted(), move |raw| {
                     mini::log_for_tests(&format!("painted {raw}"));
                     // WebKitGTK возвращает само обещание, WebView2 — его результат.
                     let ready = !cfg!(windows) || raw == "true";

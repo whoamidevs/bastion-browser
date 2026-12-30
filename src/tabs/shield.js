@@ -32,53 +32,111 @@
   const doc = win.document;
   const later = setTimeout.bind(win);
   const NError = Error;
-  // Обращение к chrome.webview в каждом новом фрейме стоит миллисекунды, а пустых фреймов
-  // (about:blank) сайты создают сотни: в них берём его, только когда есть что сказать.
-  const chr = win.chrome;
-  const link = () => {
-    const wv = chr && chr.webview;
-    return wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
-  };
-  let wvPost = http.test(here.protocol) ? link() : undefined;
+  const listen = EventTarget.prototype.addEventListener;
   const NEvent = win.CustomEvent;
   const fire = EventTarget.prototype.dispatchEvent;
   const say = JSON.stringify;
-  // Linux: сообщение забирает скрипт изолированного мира по секретному имени события.
+  // Windows: `chrome.webview` есть только у программ на WebView2, у браузера Edge его нет.
+  // Берём нужное и убираем: остальные скрипты Bastion своё взяли раньше. В пустом фрейме
+  // (about:blank, сайты создают их сотнями) одно обращение к нему стоит миллисекунды:
+  // такой фрейм говорит через окно, где он создан, по секретному имени события.
+  const chr = win.chrome;
+  const paged = http.test(here.protocol);
+  const wv = paged && chr && chr.webview;
+  const wvPost = wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
+  if (C.edge && chr) try { delete chr.webview; } catch { /* движок не отдал */ }
+  // Рекламные API (темы по истории, учёт показов, торги за показ), которых в Edge нет, а в
+  // WebView2 остались: и лишняя примета, и помощь рекламным сетям.
+  if (C.edge && doc) {
+    for (const [name, ...keys] of [
+      ['Document', 'browsingTopics'], ['HTMLIFrameElement', 'browsingTopics', 'adAuctionHeaders'], ['HTMLImageElement', 'browsingTopics', 'attributionSrc'],
+      ['HTMLScriptElement', 'attributionSrc'], ['HTMLAnchorElement', 'attributionSrc'], ['HTMLAreaElement', 'attributionSrc'], ['XMLHttpRequest', 'setAttributionReporting'],
+    ]) for (const key of keys) try { delete win[name].prototype[key]; } catch { /* нет такого */ }
+    try { delete win.ProtectedAudience; } catch { /* нет такого */ }
+  }
+  if (wvPost) apply(listen, win, [C.relay, (e) => { if (e.detail && e.detail.axsh) wvPost(e.detail); }, true]);
+  // Linux и Mac: сообщение забирает скрипт изолированного мира по секретному имени события.
   const post = (msg) => {
     try {
-      if (wvPost === undefined) wvPost = link();
       if (wvPost) wvPost(msg);
       else if (C.channel) apply(fire, doc, [new NEvent(C.channel, { detail: say(msg) })]);
+      else if (!paged) apply(fire, win.parent, [new NEvent(C.relay, { detail: msg })]);
     } catch { /* документ уходит */ }
   };
 
   // ---------- подменённое выглядит родным ----------
-  // Наша функция → родная, чей текст показать, или сам текст.
+  // Каждая замена — Proxy над родной функцией: имя, длина, ключи и ошибки у неё родные, а
+  // toString из любого другого окна (хоть из пустого фрейма) не покажет наш текст.
+  const NTypeError = TypeError;
+  const { getPrototypeOf: protoOf, setPrototypeOf: setProto } = Reflect;
+  // Замена → текст родной функции. То же по имени: замену из соседнего фрейма (там стоит
+  // такой же скрипт) по ссылке не узнать, а движок покажет её без имени.
   const shown = new WeakMap();
+  const labels = new Map();
+  const NAMELESS = /^function \(\) \{ \[native code\] \}$/;
   const natText = Function.prototype.toString;
-  const disguise = (fn, native) => { shown.set(fn, native); return fn; };
   const seen = WeakMap.prototype.get;
+  const has = WeakMap.prototype.has;
+  const split = String.prototype.split;
+  // Наши строки из стека ошибки — вон: они всегда вверху и без адреса. Первую оставляем,
+  // если это сама родная функция («at Object.getTime (<anonymous>)»).
+  const tidy = (e) => {
+    try {
+      const old = e.stack;
+      if (typeof old !== 'string') return e;
+      const lines = apply(split, old, ['\n']);
+      // У Chromium сначала имя и текст ошибки, у WebKit сразу вызовы.
+      let from = 0;
+      while (from < lines.length && !/^\s*at |@/.test(lines[from])) from++;
+      let to = from;
+      while (to < lines.length && !/:\/\//.test(lines[to])) to++;
+      if (to < lines.length && to > from) {
+        const own = /\(<anonymous>\)$|@\[native code\]$/.test(lines[from]) && !/\bapply\b/.test(lines[from]);
+        lines.splice(own ? from + 1 : from, to - from - (own ? 1 : 0));
+        e.stack = lines.join('\n');
+      }
+    } catch { /* чужая ошибка */ }
+    return e;
+  };
+  // Прототип по кругу: родная функция отвечает ошибкой, а Proxy без этого — бесконечным поиском.
+  const loops = (p, fn) => { for (let i = 0; p && i < 100; i++) { if (p === fn) return true; p = protoOf(p); } return false; };
+  const guise = (native, traps, as) => {
+    const fn = new NProxy(native, {
+      ...traps,
+      setPrototypeOf: (t, p) => {
+        if (loops(p, fn)) throw tidy(new NTypeError('Cyclic __proto__ value'));
+        return setProto(t, p);
+      },
+    });
+    const text = typeof as === 'string' ? as : apply(natText, native, []);
+    shown.set(fn, text);
+    labels.set(native.name, text);
+    return fn;
+  };
+  // Вызов родного метода через нас: body(self, args).
+  const calls = (body) => ({ apply: (t, self, a) => { try { return body(self, a); } catch (e) { throw tidy(e); } } });
+  // Конструктор: наследники (`target`) собираются от родного класса, а не от нашей замены.
+  const builder = (Native, build, call) => {
+    const F = guise(Native, {
+      ...(call ? calls(call) : {}),
+      construct: (t, a, target) => { try { return build(t, a, target === F ? t : target); } catch (e) { throw tidy(e); } },
+    });
+    define(Native.prototype, 'constructor', { ...descOf(Native.prototype, 'constructor'), value: F });
+    return F;
+  };
   define(Function.prototype, 'toString', {
     ...descOf(Function.prototype, 'toString'),
-    value: disguise({
-      toString() {
-        const as = apply(seen, shown, [this]);
-        return typeof as === 'string' ? as : apply(natText, as || this, []);
-      },
-    }.toString, natText),
+    value: guise(natText, calls((self) => {
+      if (typeof self === 'function' && apply(has, shown, [self])) return apply(seen, shown, [self]);
+      const text = apply(natText, self, []);
+      return NAMELESS.test(text) && labels.get(self.name) || text;
+    })),
   });
-  const named = (fn, native) => {
-    define(fn, 'name', { value: native.name, configurable: true });
-    define(fn, 'length', { value: native.length, configurable: true });
-    return disguise(fn, native);
-  };
   // Метод: make(родной) → функция (self, args).
   const method = (obj, name, make) => {
     const d = obj && descOf(obj, name);
     if (!d || typeof d.value !== 'function') return;
-    const native = d.value;
-    const body = make(native);
-    define(obj, name, { ...d, value: named({ m(...a) { return body(this, a); } }.m, native) });
+    define(obj, name, { ...d, value: guise(d.value, calls(make(d.value))) });
   };
   // Свойство: read(настоящее значение, self) → что увидит сайт. Родной геттер зовём
   // всегда: чужому `this` он, как и положено, ответит ошибкой.
@@ -86,9 +144,46 @@
     const d = obj && descOf(obj, name);
     if (!d || typeof d.get !== 'function') return;
     const native = d.get;
-    define(obj, name, { ...d, get: named({ g() { return read(apply(native, this, []), this); } }.g, native) });
+    define(obj, name, { ...d, get: guise(native, calls((self) => read(apply(native, self, []), self))) });
   };
   const proto = (name) => win[name] && win[name].prototype;
+  // Остальные замены Bastion (громкость вкладки, кнопки медиа, свой браузер в настройках)
+  // стоят раньше этого скрипта и видны по тексту: даём им родной. `name` — как у движка:
+  // `play`, `get volume`.
+  const nameText = apply(natText, natText, []);
+  const cloak = (obj, key) => {
+    const d = obj && descOf(obj, key);
+    if (!d || !d.configurable) return;
+    let changed = false;
+    for (const part of ['value', 'get', 'set']) {
+      const native = d[part];
+      if (typeof native !== 'function') continue;
+      const text = nameText.replace('toString', part === 'value' ? key : `${part} ${key}`);
+      if (apply(natText, native, []) === text) continue;
+      if (native.name === part) define(native, 'name', { value: `${part} ${key}`, configurable: true });
+      d[part] = guise(native, calls((self, a) => apply(native, self, a)), text);
+      changed = true;
+    }
+    if (changed) define(obj, key, d);
+  };
+  if (doc) {
+    const media = proto('HTMLMediaElement');
+    cloak(media, 'volume');
+    cloak(media, 'play');
+    for (const n of ['connect', 'disconnect']) cloak(proto('AudioNode'), n);
+    cloak(proto('AudioContext'), 'createMediaElementSource');
+    cloak(proto('MediaSession'), 'setActionHandler');
+    cloak(Document.prototype, 'referrer');
+    for (const n of ['platform', 'vendor']) cloak(proto('Navigator'), n);
+    const Source = win.MediaElementAudioSourceNode;
+    if (Source && NAMELESS.test(apply(natText, Source, []))) {
+      const F = builder(Source, (t, a, to) => construct(t, a, to));
+      const text = nameText.replace('toString', 'MediaElementAudioSourceNode');
+      shown.set(F, text);
+      labels.set('MediaElementAudioSourceNode', text);
+      define(win, 'MediaElementAudioSourceNode', { ...descOf(win, 'MediaElementAudioSourceNode'), value: F });
+    }
+  }
 
   // ---------- что замечено ----------
   // Каждый вид — один раз на документ: кто спросил (сайт скрипта) и подменён ли ответ.
@@ -116,8 +211,11 @@
   };
   const hostIn = (url) => { const m = /^https?:\/\/([^\s/:)?#]+)/.exec(url || ''); return m ? m[1].toLowerCase() : here.hostname || top; };
   const asked = new Set();
+  // «Что сайт видит обо мне» (face.js) спрашивает то же, что и сайты: это не слежка.
+  let hushed = false;
+  if (doc) apply(listen, win, [C.relay, (e) => { const d = e.detail; if (d && d.n === 'hush') hushed = !!d.a[0]; }, true]);
   const note = (kind, hid) => {
-    if (!doc) return;
+    if (!doc || hushed) return;
     const key = hid ? kind : `${kind}!`;
     if (asked.has(key)) return;
     asked.add(key);
@@ -175,7 +273,6 @@
     const name = recorder(el.src);
     if (name && !under(here.hostname, C.recorders.find((r) => r[0] === name)[1])) push('record', name, e.type === 'error');
   };
-  const listen = EventTarget.prototype.addEventListener;
   // На документ, а не на окно: `load` элементов до окна не доходит.
   if (doc) for (const type of ['load', 'error']) apply(listen, doc, [type, watchScript, true]);
 
@@ -280,12 +377,8 @@
   const wrapIntl = (name, prep) => {
     const Native = Intl[name];
     if (typeof Native !== 'function') return;
-    const P = new NProxy(Native, {
-      apply: (t, self, a) => apply(t, self, prep(a)),
-      construct: (t, a, target) => construct(t, prep(a), target === P ? t : target),
-    });
-    define(Native.prototype, 'constructor', { ...descOf(Native.prototype, 'constructor'), value: P });
-    define(Intl, name, { ...descOf(Intl, name), value: disguise(P, Native) });
+    const P = builder(Native, (t, a, to) => construct(t, prep(a), to), (self, a) => apply(Native, self, prep(a)));
+    define(Intl, name, { ...descOf(Intl, name), value: P });
   };
   if (zone || lang) wrapIntl('DateTimeFormat', (a) => [localed(a[0]), zoned(a[1])]);
   if (lang) for (const n of ['NumberFormat', 'Collator', 'PluralRules', 'RelativeTimeFormat', 'ListFormat']) wrapIntl(n, (a) => [localed(a[0]), a[1]]);
@@ -305,7 +398,8 @@
     const N = {};
     for (const n of Object.getOwnPropertyNames(P)) if (typeof P[n] === 'function') N[n] = P[n];
     const UTC = NDate.UTC;
-    const time = (d) => apply(N.getTime, d, []);
+    // Не дата: ошибкой отвечает сам родной метод, которого позвали.
+    const time = (d, native) => { try { return apply(N.getTime, d, []); } catch (e) { if (native) apply(native, d, []); throw e; } };
     const set = (d, t) => apply(N.setTime, d, [t]);
     const parts = new NFormat('en-US', {
       timeZone: zone, hourCycle: 'h23', era: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
@@ -346,24 +440,25 @@
     const local = (t) => new NDate(t === t ? t + shiftAt(t) : t);
 
     for (const f of ['FullYear', 'Month', 'Date', 'Day', 'Hours', 'Minutes', 'Seconds']) {
-      method(P, `get${f}`, () => (self) => apply(N[`getUTC${f}`], local(time(self)), []));
+      method(P, `get${f}`, (native) => (self) => apply(N[`getUTC${f}`], local(time(self, native)), []));
     }
-    method(P, 'getYear', () => (self) => apply(N.getUTCFullYear, local(time(self)), []) - 1900);
-    method(P, 'getTimezoneOffset', () => (self) => {
-      const t = time(self);
+    method(P, 'getYear', (native) => (self) => apply(N.getUTCFullYear, local(time(self, native)), []) - 1900);
+    method(P, 'getTimezoneOffset', (native) => (self) => {
+      const t = time(self, native);
       note('timezone', true);
       return t === t ? -shiftAt(t) / 60000 || 0 : t;
     });
     for (const f of ['FullYear', 'Month', 'Date', 'Hours', 'Minutes', 'Seconds', 'Milliseconds']) {
-      method(P, `set${f}`, () => (self, a) => {
-        const t = time(self);
+      method(P, `set${f}`, (native) => (self, a) => {
+        const t = time(self, native);
         // Год чинит и негодную дату, остальное — нет (как в стандарте).
         const x = t !== t && f === 'FullYear' ? new NDate(0) : local(t);
         apply(N[`setUTC${f}`], x, a);
         return set(self, fromLocal(time(x)));
       });
     }
-    method(P, 'setYear', () => (self, a) => {
+    method(P, 'setYear', (native) => (self, a) => {
+      time(self, native);
       const y = Math.trunc(+a[0]);
       return apply(P.setFullYear, self, [y >= 0 && y <= 99 ? 1900 + y : +a[0]]);
     });
@@ -386,7 +481,7 @@
     };
     const texts = { toString: (t) => `${dateText(t)} ${timeText(t)}`, toDateString: dateText, toTimeString: timeText };
     for (const n of Object.keys(texts)) {
-      method(P, n, () => (self) => { const t = time(self); return t === t ? texts[n](t) : 'Invalid Date'; });
+      method(P, n, (native) => (self) => { const t = time(self, native); return t === t ? texts[n](t) : 'Invalid Date'; });
     }
 
     // Строка без пояса — местное время: родной разбор взял бы пояс компьютера.
@@ -400,24 +495,19 @@
       return fromLocal(utc(g('FullYear'), g('Month'), g('Date'), g('Hours'), g('Minutes'), g('Seconds'), g('Milliseconds')));
     };
     method(NDate, 'parse', () => (_, a) => parse(String(a[0])));
-    const FakeDate = new NProxy(NDate, {
-      apply: () => texts.toString(NDate.now()),
-      construct: (t, a, target) => {
-        const to = target === FakeDate ? t : target;
-        if (a.length === 1 && typeof a[0] === 'object' && a[0] !== null && !(a[0] instanceof t)) {
-          const p = a[0][Symbol.toPrimitive] ? a[0][Symbol.toPrimitive]('default') : (() => { const v = a[0].valueOf(); return typeof v === 'object' ? a[0].toString() : v; })();
-          return construct(t, [typeof p === 'string' ? parse(p) : p], to);
-        }
-        if (a.length === 1 && typeof a[0] === 'string') return construct(t, [parse(a[0])], to);
-        if (a.length < 2) return construct(t, a, to);
-        const n = a.slice(0, 7).map(Number);
-        const v = [n[0], n[1], n[2] ?? 1, n[3] ?? 0, n[4] ?? 0, n[5] ?? 0, n[6] ?? 0].map(Math.trunc);
-        const y = v[0] >= 0 && v[0] <= 99 ? 1900 + v[0] : v[0];
-        return construct(t, [v.some((x) => x !== x) ? NaN : fromLocal(utc(y, ...v.slice(1)))], to);
-      },
-    });
-    define(P, 'constructor', { ...descOf(P, 'constructor'), value: FakeDate });
-    define(win, 'Date', { ...descOf(win, 'Date'), value: disguise(FakeDate, NDate) });
+    const FakeDate = builder(NDate, (t, a, to) => {
+      if (a.length === 1 && typeof a[0] === 'object' && a[0] !== null && !(a[0] instanceof t)) {
+        const p = a[0][Symbol.toPrimitive] ? a[0][Symbol.toPrimitive]('default') : (() => { const v = a[0].valueOf(); return typeof v === 'object' ? a[0].toString() : v; })();
+        return construct(t, [typeof p === 'string' ? parse(p) : p], to);
+      }
+      if (a.length === 1 && typeof a[0] === 'string') return construct(t, [parse(a[0])], to);
+      if (a.length < 2) return construct(t, a, to);
+      const n = a.slice(0, 7).map(Number);
+      const v = [n[0], n[1], n[2] ?? 1, n[3] ?? 0, n[4] ?? 0, n[5] ?? 0, n[6] ?? 0].map(Math.trunc);
+      const y = v[0] >= 0 && v[0] <= 99 ? 1900 + v[0] : v[0];
+      return construct(t, [v.some((x) => x !== x) ? NaN : fromLocal(utc(y, ...v.slice(1)))], to);
+    }, () => texts.toString(NDate.now()));
+    define(win, 'Date', { ...descOf(win, 'Date'), value: FakeDate });
 
     const now = win.Temporal && win.Temporal.Now;
     if (now) {
@@ -437,18 +527,22 @@
   // ---------- картинка (canvas) ----------
   const noisy = C.canvas === 'noise';
   const blank = C.canvas === 'blank';
-  // Меняет на единицу один цвет у каждой ~97-й точки: глазу не видно, а отпечаток
-  // другой. Место точки зависит только от её координат, поэтому повторное чтение,
-  // чтение по частям и toDataURL согласны между собой.
+  // Меняет на единицу один цвет у точек на краях букв и линий: глазу не видно, а отпечаток
+  // другой. Ровную заливку не трогаем: по ней сайты проверяют, не примешано ли что. Место
+  // точки зависит только от её координат и соседей, поэтому повторное чтение, чтение по
+  // частям и toDataURL согласны между собой. `data` — область с полями в точку слева и справа.
   const STEP = 97;
+  const EDGE = 7;
   const stir = (data, w, x0, y0) => {
     if (!(data instanceof Uint8ClampedArray) && !(data instanceof Uint8Array)) return;
     const h = Math.floor(data.length / 4 / w);
+    const from = new Uint8ClampedArray(data);
+    const same = (i, j) => from[i] === from[j] && from[i + 1] === from[j + 1] && from[i + 2] === from[j + 2] && from[i + 3] === from[j + 3];
     for (let y = 0; y < h; y++) {
       const r = Math.imul(seed ^ (y0 + y), 2654435761) >>> 0;
-      for (let x = (((r % STEP) - x0) % STEP + STEP) % STEP; x < w; x += STEP) {
+      for (let x = (((r % EDGE) - x0) % EDGE + EDGE) % EDGE; x < w - 1; x += EDGE) {
         const i = (y * w + x) * 4;
-        if (data[i + 3] === 255) data[i + ((r >>> 8) % 3)] ^= 1;
+        if (x > 0 && data[i + 3] === 255 && (!same(i, i - 4) || !same(i, i + 4))) data[i + ((r >>> 8) % 3)] ^= 1;
       }
     }
   };
@@ -457,6 +551,10 @@
   const HC = proto('HTMLCanvasElement');
   const OC = proto('OffscreenCanvas');
   const written = new WeakSet();
+  // Холсты, где есть чему отличаться от компьютера к компьютеру: буквы, кривые, WebGL и
+  // копии таких холстов. На остальных (фото, правка картинок) подмены нет: там она только
+  // портила бы точные цвета.
+  const drawn = new WeakSet();
   // Столько разных семейств страница для себя не меряет: это перебор установленных.
   const FONTS = 20;
   const fonts = new Set();
@@ -496,7 +594,7 @@
   // без конца, замен на документ — не больше этого (перебор шрифтов меньше).
   let swaps = C.fonts ? 6000 : 0;
   const swapped = (self, read) => {
-    const style = self.style;
+    const style = self && self.style;
     const f = style && style.fontFamily;
     const plain = f && swaps > 0 ? usual(f) : null;
     if (plain === null) return read();
@@ -537,20 +635,27 @@
     const Face = win.FontFace;
     if (typeof Face === 'function') {
       const local = (src) => src.replace(/local\(\s*("[^"]*"|'[^']*'|[^)]*)\s*\)/gi, (all, name) => (COMMON.has(bare(name)) ? all : 'local("-")'));
-      const F = new NProxy(Face, { construct: (t, a, target) => construct(t, typeof a[1] === 'string' ? [a[0], local(a[1]), ...a.slice(2)] : a, target === F ? t : target) });
-      define(Face.prototype, 'constructor', { ...descOf(Face.prototype, 'constructor'), value: F });
-      define(win, 'FontFace', { ...descOf(win, 'FontFace'), value: disguise(F, Face) });
+      const F = builder(Face, (t, a, to) => construct(t, typeof a[1] === 'string' ? [a[0], local(a[1]), ...a.slice(2)] : a, to));
+      define(win, 'FontFace', { ...descOf(win, 'FontFace'), value: F });
     }
   }
   const readData = new Map();
+  const natDraw = new Map();
+  const natPut = new Map();
   for (const X of [C2D, O2D]) {
     if (!X) continue;
     // Текст на холсте, который никто не показывает, — так и снимают отпечаток.
     for (const n of ['fillText', 'strokeText']) {
-      method(X, n, (native) => (self, a) => { const r = apply(native, self, a); written.add(self.canvas); return r; });
+      method(X, n, (native) => (self, a) => { const r = apply(native, self, a); written.add(self.canvas); drawn.add(self.canvas); return r; });
+    }
+    natDraw.set(X, X.drawImage);
+    natPut.set(X, X.putImageData);
+    if (noisy || blank) {
+      for (const n of ['arc', 'arcTo', 'ellipse', 'bezierCurveTo', 'quadraticCurveTo']) method(X, n, (native) => (self, a) => { const r = apply(native, self, a); drawn.add(self.canvas); return r; });
+      method(X, 'drawImage', (native) => (self, a) => { const r = apply(native, self, a); if (drawn.has(a[0])) drawn.add(self.canvas); return r; });
     }
     method(X, 'measureText', (native) => (self, a) => {
-      const font = C.fonts && self.font;
+      const font = C.fonts && self && self.font;
       const m = font && SIZED.exec(font);
       const plain = m ? usual(m[2]) : null;
       if (plain !== null) self.font = m[1] + plain;
@@ -570,9 +675,19 @@
       const r = apply(native, self, a);
       const c = self.canvas;
       if (written.has(c) && !c.isConnected && c.width >= 16 && c.height >= 16) note('canvas', noisy || blank);
+      if (!drawn.has(c)) return r;
       if (blank) r.data.fill(0);
-      // Отрицательные размеры — область влево и вверх от точки.
-      else if (noisy) stir(r.data, r.width, Math.trunc(Math.min(a[0], a[0] + a[2])), Math.trunc(Math.min(a[1], a[1] + a[3])));
+      else if (noisy) {
+        // Отрицательные размеры — область влево и вверх от точки. Читаем с полями: от
+        // соседних точек зависит, менять ли крайние.
+        const [w, h] = [r.width, r.height];
+        const x = Math.trunc(Math.min(a[0], a[0] + a[2])) - 1;
+        const y = Math.trunc(Math.min(a[1], a[1] + a[3]));
+        const wide = apply(native, self, [x, y, w + 2, h, ...a.slice(4)]).data;
+        if (wide.length !== (w + 2) * h * 4) return r;
+        stir(wide, w + 2, x, y);
+        for (let i = 0; i < h; i++) r.data.set(wide.subarray((i * (w + 2) + 1) * 4, (i * (w + 2) + 1 + w) * 4), i * w * 4);
+      }
       return r;
     });
   }
@@ -582,16 +697,13 @@
   const natHeight = HC && descOf(HC, 'height');
   const NOff = win.OffscreenCanvas;
   const offContext = OC && OC.getContext;
-  const natDraw = new Map();
-  const natPut = new Map();
-  for (const X of [C2D, O2D]) if (X) { natDraw.set(X, X.drawImage); natPut.set(X, X.putImageData); }
   // Копия холста с подменой; `null` — отдать сам холст (пуст или чужой — родной метод
   // ответит как обычно).
   const altered = (c) => {
     try {
       const w = c.width;
       const h = c.height;
-      if (!w || !h) return null;
+      if (!w || !h || !drawn.has(c)) return null;
       const off = !!NOff && c instanceof NOff;
       const X = off ? O2D : C2D;
       const copy = off ? new NOff(w, h) : apply(natCreate, doc, ['canvas']);
@@ -602,9 +714,9 @@
       const x = apply(off ? offContext : natContext, copy, ['2d', { willReadFrequently: true }]);
       apply(natDraw.get(X), x, [c, 0, 0]);
       // Чужая картинка на холсте: здесь ошибка, и сайт получит её же от самого холста.
-      const d = apply(readData.get(X), x, [0, 0, w, h]);
-      if (blank) d.data.fill(0); else stir(d.data, w, 0, 0);
-      apply(natPut.get(X), x, [d, 0, 0]);
+      const d = apply(readData.get(X), x, blank ? [0, 0, w, h] : [-1, 0, w + 2, h]);
+      if (blank) d.data.fill(0); else stir(d.data, w + 2, -1, 0);
+      apply(natPut.get(X), x, [d, blank ? 0 : -1, 0]);
       return copy;
     } catch { return null; }
   };
@@ -658,21 +770,22 @@
   if (fixed || noisy || blank) {
     armGL(proto('WebGLRenderingContext'));
     armGL(proto('WebGL2RenderingContext'));
+    if (noisy || blank) for (const X of [HC, OC]) method(X, 'getContext', (native) => (self, a) => { const r = apply(native, self, a); if (r && /webgl|webgpu/i.test(a[0])) drawn.add(self); return r; });
   } else {
     // Только замечаем, ничего не подменяя: ждём первого контекста. Одно обращение к
     // `WebGL…RenderingContext` создаёт сотни его констант, и это больше половины времени
     // всего скрипта — в каждом фрейме, хотя WebGL почти нигде нет.
-    const { getPrototypeOf } = Reflect;
     const native = /\[native code\]\s*\}\s*$/;
+    const untouched = (fn) => { const text = apply(natText, fn, []); return native.test(text) && !NAMELESS.test(text); };
     for (const X of [HC, OC]) {
       if (!X) continue;
       method(X, 'getContext', (get) => (self, a) => {
         const r = apply(get, self, a);
         if (r && /webgl/i.test(a[0])) {
-          const G = getPrototypeOf(r);
+          const G = protoOf(r);
           const d = descOf(G, 'getParameter');
           // Прототип уже наш или заменён самим сайтом — второй раз не трогаем.
-          if (d && typeof d.value === 'function' && native.test(apply(natText, d.value, []))) armGL(G);
+          if (d && typeof d.value === 'function' && untouched(d.value)) armGL(G);
         }
         return r;
       });
@@ -714,7 +827,8 @@
   // ---------- процессор, память, батарея, экран ----------
   const cores = C.device === 'random' ? pick([4, 6, 8, 12, 16], 'cpu') : mine.cores;
   getter(NAV, 'hardwareConcurrency', (v) => { note('device', fixed); return fixed ? cores : v; });
-  const memory = C.device === 'random' ? pick([4, 8], 'mem') : mine.memory;
+  // У «случайного» память — как у большинства: её же называют заголовки запросов.
+  const memory = C.device === 'random' ? 8 : mine.memory;
   getter(NAV, 'deviceMemory', (v) => { note('device', fixed); return fixed ? memory : v; });
   method(NAV, 'getBattery', (native) => (self, a) => { note('battery', fixed); return apply(native, self, a); });
   if (fixed) {
@@ -727,7 +841,9 @@
   const S = proto('Screen');
   // Экран не может быть меньше окна: большому окну — настоящий.
   const size = C.device === 'random' ? pick([[1920, 1080], [2560, 1440], [1536, 864]], 'scr') : mine.screen.split('x').map(Number);
-  const fits = () => win.outerWidth <= size[0] && win.outerHeight <= size[1];
+  const side = (n) => { const d = descOf(win, n); return d && d.get ? () => apply(d.get, win, []) : () => d && d.value; };
+  const [outerWide, outerHigh] = [side('outerWidth'), side('outerHeight')];
+  const fits = () => outerWide() <= size[0] && outerHigh() <= size[1];
   const sides = new Set();
   const screenOf = (n, value) => getter(S, n, (v) => {
     if (sides.size < 4) { sides.add(n); if (sides.size === 4) note('screen', fixed && fits()); }
@@ -740,6 +856,83 @@
   screenOf('colorDepth', 24);
   screenOf('pixelDepth', 24);
 
+  // ---------- окно ----------
+  // Где стоит окно и какого оно размера, у каждого своё. Сайт видит окно, развёрнутое на
+  // весь экран: оно в углу, а внешний размер — весь экран без панели задач.
+  if (C.window && doc) {
+    const natScreen = descOf(win, 'screen');
+    const wide = descOf(S, 'availWidth').get;
+    const high = descOf(S, 'availHeight').get;
+    const own = natScreen && natScreen.get ? apply(natScreen.get, win, []) : win.screen;
+    const [innerWide, innerHigh] = [side('innerWidth'), side('innerHeight')];
+    // Страница больше экрана (несколько мониторов): отвечаем её размером.
+    const outer = { outerWidth: () => Math.max(apply(wide, own, []), innerWide()), outerHeight: () => Math.max(apply(high, own, []), innerHigh()) };
+    for (const n of ['screenX', 'screenY', 'screenLeft', 'screenTop']) getter(win, n, () => 0);
+    for (const n of Object.keys(outer)) getter(win, n, () => { note('window', true); return outer[n](); });
+    for (const n of ['availLeft', 'availTop']) getter(S, n, () => 0);
+    getter(S, 'isExtended', () => false);
+    // Место окна видно и по мыши: экранные координаты — как у страницы под шапкой окна.
+    const M = proto('MouseEvent');
+    const [cx, cy] = M ? ['clientX', 'clientY'].map((n) => descOf(M, n).get) : [];
+    getter(M, 'screenX', (v, self) => (self.isTrusted ? apply(cx, self, []) : v));
+    getter(M, 'screenY', (v, self) => (self.isTrusted ? apply(cy, self, []) + Math.max(0, outer.outerHeight() - innerHigh()) : v));
+  } else if (doc) {
+    for (const n of ['outerWidth', 'outerHeight']) getter(win, n, (v) => { note('window', false); return v; });
+  }
+
+  // ---------- вопросы стилей (matchMedia) ----------
+  // Ими узнают то же самое в обход `screen`: подменённый экран и редкие мониторы.
+  // Настройки удобства (без анимаций, контраст, тема) не трогаем: они нужны самому человеку.
+  const screened = fixed || C.window;
+  if (doc && (screened || C.traits)) {
+    const px = (t) => { const m = /^\s*([\d.]+)(px|em|rem)?\s*$/.exec(t); return m && (m[2] || m[1] === '0') ? m[1] * (m[2] === 'px' || !m[2] ? 1 : 16) : NaN; };
+    const ratio = (t) => { const m = /^\s*([\d.]+)\s*(?:\/\s*([\d.]+))?\s*$/.exec(t); return m ? m[1] / (m[2] || 1) : NaN; };
+    const sizeOf = (n) => apply(descOf(S, n).get, win.screen, []);
+    const DEVICE = {
+      'device-width': [px, () => sizeOf('width')],
+      'device-height': [px, () => sizeOf('height')],
+      'device-aspect-ratio': [ratio, () => sizeOf('width') / sizeOf('height')],
+    };
+    const PLAIN = { 'color-gamut': 'srgb', 'dynamic-range': 'standard', 'video-dynamic-range': 'standard', 'inverted-colors': 'none' };
+    const near = (a, b) => Math.abs(a - b) < 1e-3;
+    const OPS = { '<': (a, b) => a < b && !near(a, b), '<=': (a, b) => a < b || near(a, b), '>': (a, b) => a > b && !near(a, b), '>=': (a, b) => a > b || near(a, b), '=': near };
+    // Ответ на одно условие в скобках; `null` — не наше.
+    const answer = (text) => {
+      let m = /^\s*(?:(min|max)-)?([a-z-]+)\s*(?::\s*(.+?))?\s*$/i.exec(text);
+      if (m) {
+        const name = m[2].toLowerCase();
+        if (C.traits && !m[1] && PLAIN[name]) return m[3] === undefined ? name === 'color-gamut' : m[3].toLowerCase() === PLAIN[name];
+        const [read, real] = (screened && DEVICE[name]) || [];
+        if (!read) return null;
+        if (m[3] === undefined) return true;
+        const want = read(m[3]);
+        return want !== want ? null : OPS[{ min: '>=', max: '<=' }[(m[1] || '').toLowerCase()] || '='](real(), want);
+      }
+      // «600px <= device-width < 1200px».
+      m = /^\s*(?:([^<>=]+?)\s*(<=?|>=?|=)\s*)?(device-width|device-height|device-aspect-ratio)\s*(?:(<=?|>=?|=)\s*([^<>=]+?))?\s*$/i.exec(text);
+      if (!m || !screened) return null;
+      const [read, real] = DEVICE[m[3].toLowerCase()];
+      const [low, high] = [m[1] && read(m[1]), m[5] && read(m[5])];
+      if (low !== low || high !== high) return null;
+      return (!m[2] || OPS[m[2]](low, real())) && (!m[4] || OPS[m[4]](real(), high));
+    };
+    const ASKED = /device-(width|height|aspect-ratio)|color-gamut|dynamic-range|inverted-colors/i;
+    // Вопрос с нашими ответами: они становятся условием, которое верно всегда или никогда.
+    const names = new Map();
+    method(win, 'matchMedia', (native) => (self, a) => {
+      if (!a.length || !ASKED.test(a[0])) return apply(native, self, a);
+      const query = String(a[0]);
+      const ours = query.replace(/\(([^()]*)\)/g, (all, text) => { const v = answer(text); return v === null ? all : v ? '(min-width:0px)' : '(max-width:-1px)'; });
+      if (ours === query) return apply(native, self, a);
+      const seen = apply(native, self, [query]).media;
+      const list = apply(native, self, [ours]);
+      if (names.size > 500) names.clear();
+      names.set(list.media, seen);
+      return list;
+    });
+    for (const n of ['MediaQueryList', 'MediaQueryListEvent']) getter(proto(n), 'media', (v) => names.get(v) || v);
+  }
+
   // ---------- голоса, камеры, точная версия браузера ----------
   method(proto('SpeechSynthesis'), 'getVoices', (native) => (self, a) => { note('voices', C.voices); const r = apply(native, self, a); return C.voices ? [] : r; });
   method(proto('MediaDevices'), 'enumerateDevices', (native) => (self, a) => { note('media', false); return apply(native, self, a); });
@@ -750,27 +943,61 @@
   // Ответ-обещание с заменой.
   const then = (r, change) => (hide && r && typeof r.then === 'function' ? r.then(change) : r);
   const major = (v) => `${String(v).split('.')[0]}.0.0.0`;
-  method(proto('NavigatorUAData'), 'getHighEntropyValues', (native) => (self, a) => {
+  // WebView2 называет себя сайтам: четвёртая строка в списке, которой у браузера Edge нет.
+  // Убираем её и ставим остальные три в том порядке, в каком их даёт Edge этой версии
+  // (Chromium переставляет их по номеру версии).
+  const ORDER = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  const lists = new WeakMap();
+  const edged = (list) => {
+    if (!C.edge || !list || !list.some((b) => /WebView2/.test(b.brand))) return list;
+    let out = lists.get(list);
+    if (!out) {
+      const find = (test) => list.find((b) => test(b.brand));
+      const edge = find((n) => n === 'Microsoft Edge');
+      const chromium = find((n) => n === 'Chromium');
+      const grease = find((n) => !/^(Microsoft Edge( WebView2)?|Chromium)$/.test(n));
+      if (!edge || !chromium || !grease) return list;
+      out = [];
+      ORDER[parseInt(chromium.version, 10) % 6].forEach((at, i) => { out[at] = [grease, chromium, edge][i]; });
+      if (Object.isFrozen(list)) Object.freeze(out);
+      lists.set(list, out);
+    }
+    return out;
+  };
+  const UA = proto('NavigatorUAData');
+  getter(UA, 'brands', edged);
+  method(UA, 'toJSON', (native) => (self, a) => { const o = apply(native, self, a); return o && o.brands ? { ...o, brands: edged(o.brands) } : o; });
+  method(UA, 'getHighEntropyValues', (native) => (self, a) => {
     note('browser', hide);
-    return then(apply(native, self, a), (v) => {
+    const r = apply(native, self, a);
+    return (hide || C.edge) && r && typeof r.then === 'function' ? r.then((v) => {
       const o = { ...v };
+      if (o.brands) o.brands = edged(o.brands);
+      if (o.fullVersionList) o.fullVersionList = edged(o.fullVersionList);
+      if (!hide) return o;
       if (o.uaFullVersion) o.uaFullVersion = major(o.uaFullVersion);
       if (o.fullVersionList) o.fullVersionList = o.fullVersionList.map((x) => ({ ...x, version: major(x.version) }));
       // Windows 10 или 11 — оставляем: от этого зависит, что сайт предложит скачать.
       if (o.platformVersion && o.platform === 'Windows') o.platformVersion = parseInt(o.platformVersion, 10) >= 13 ? '19.0.0' : '10.0.0';
       return o;
-    });
+    }) : r;
   });
   const LINK = { effectiveType: '4g', rtt: 50, downlink: 10 };
   for (const n of Object.keys(LINK)) getter(proto('NetworkInformation'), n, (v) => { note('net', hide); return hide ? LINK[n] : v; });
   method(proto('Keyboard'), 'getLayoutMap', (native) => (self, a) => { note('keys', hide); return apply(native, self, a); });
   const K = hide && proto('KeyboardLayoutMap');
   if (K) {
-    // Раскладка США — как у большинства.
+    // Раскладка США — как у большинства. Порядок клавиш у каждого движка свой, он остаётся.
     const us = new Map([...'abcdefghijklmnopqrstuvwxyz'].map((c) => [`Key${c.toUpperCase()}`, c]).concat([...'0123456789'].map((c) => [`Digit${c}`, c]),
       [['Backquote', '`'], ['Minus', '-'], ['Equal', '='], ['BracketLeft', '['], ['BracketRight', ']'], ['Backslash', '\\'], ['IntlBackslash', '\\'], ['Semicolon', ';'], ['Quote', "'"], ['Comma', ','], ['Period', '.'], ['Slash', '/']]));
-    for (const n of ['get', 'has', 'entries', 'keys', 'values', 'forEach', Symbol.iterator]) method(K, n, (native) => (self, a) => { apply(native, self, n === 'forEach' ? [() => {}] : a); return us[n](...a); });
-    getter(K, 'size', () => us.size);
+    const natEntries = K.entries;
+    const plain = new WeakMap();
+    const usual = (self) => {
+      let m = plain.get(self);
+      if (!m) { m = new Map([...apply(natEntries, self, [])].map(([k, v]) => [k, us.get(k) || v])); plain.set(self, m); }
+      return m;
+    };
+    for (const n of ['get', 'has', 'entries', 'keys', 'values', 'forEach', Symbol.iterator]) method(K, n, (native) => (self, a) => { if (n !== 'forEach' || !(self instanceof win.KeyboardLayoutMap)) apply(native, self, a); return usual(self)[n](...(n === 'forEach' && typeof a[0] === 'function' ? [(v, k) => apply(a[0], a[1], [v, k, self])] : a)); });
   }
   // Сколько места отдаст диск: Chrome и сам отвечает так всем, у кого его много.
   const ROOM = 10 * 2 ** 30;
@@ -798,15 +1025,78 @@
   // Сколько страниц открыто в этой вкладке до неё; «есть куда вернуться» сайту по-прежнему видно.
   if (hide) getter(proto('History'), 'length', (v) => (v > 2 ? 2 : v));
 
+  // ---------- откуда пришёл человек ----------
+  // Чужому сайту — только адрес сайта, без страницы и того, что на ней искали.
+  if (C.origin && doc) {
+    getter(Document.prototype, 'referrer', (v) => {
+      const m = /^(https?:\/\/([^\/?#:]+)[^\/?#]*)[\/?#]?./.exec(v);
+      return m && base(m[2]) !== base(here.hostname) ? `${m[1]}/` : v;
+    });
+  }
+
+  // ---------- окошки «Войти через…», которые выскакивают сами ----------
+  // Браузер спрашивает чужой сайт, кто вошёл, и показывает это поверх страницы (FedCM).
+  // Без щелчка по кнопке входа отвечаем, как когда человек никуда не вошёл.
+  if (C.prompts && doc) {
+    method(proto('CredentialsContainer'), 'get', (native) => (self, a) => {
+      const ask = a[0] && a[0].identity;
+      if (!ask || ask.mode === 'active' || ask.mode === 'button') return apply(native, self, a);
+      return new Promise((_, no) => { later(() => no(new DOMException('Error retrieving a token.', 'NetworkError')), 300); });
+    });
+  }
+
+  // ---------- метки, по которым сайт узнаёт человека снова ----------
+  // Скрипт может положить cookie на год. Метки счётчиков и рекламы живут до закрытия
+  // Bastion. Прочие похожие на номер — тоже недолго, если так выбрано (Safari с 2019 года
+  // даёт им семь дней). Выбор темы, языка и согласия не трогаем: номера в них нет.
+  // `trail`: 0 — как просит сайт, меньше нуля — недолго живут только метки слежки, иначе
+  // срок остальных в днях.
+  if (C.trail && doc) {
+    const LIMIT = C.trail > 0 ? C.trail * 86400 : Infinity;
+    const TAG = /^(_ga($|_)|_gid$|_gat|_gcl_|__utm|_gac_|__ga|__gpi|__gads|__eoi|_fb[pc]$|_ym_|_ymab|tmr_|top100_|t3_sid|_hj|_clck$|_clsk$|_uet|muid$|_tt_|_ttp$|_pin_|_scid|_rdt_|_li_|li_sugr|li_fat|_pubcid|_sharedid|_cc_|_lr_|cto_|_vwo_|optimizely|ajs_|amp_|amplitude|mp_|ab\.storage|_vis_opt|_pk_|_dy|_dcid|_gu|_parsely|_cb$|_chartbeat|_sp_id|_sp_ses|s_(nr|vi|fid|ecid)|amcv_|mbox$|_mkto_|__hs|hubspotutk|_kla_|_br_|_conv_|_tq_id|_cq|panoramaid|33across|permutive|id5|_awl$|_pcid$|__tbc$|_vfa$|_vfb$|_vfz$|__browsi|_bti|bcookie|lidc)/i;
+    const KEEP = /consent|optanon|cmp|gdpr|ccpa|euconsent|notice|banner|lang|locale|theme|currency|region|country/i;
+    const NUMBER = /[0-9a-f]{12}|\d{9}|(?=[\w-]*\d)(?=[\w-]*[a-z])[\w-]{16}/i;
+    const parse = Date.parse;
+    const now = Date.now;
+    // Сколько меткам жить: `null` — как просит сайт, 0 — до закрытия браузера.
+    const lifeOf = (name, value, left) => (!(left > 0) ? null : TAG.test(name) ? 0 : left > LIMIT && !KEEP.test(name) && NUMBER.test(value) ? LIMIT : null);
+    const shorter = (text) => {
+      const parts = text.split(';');
+      const eq = parts[0].indexOf('=');
+      const [name, value] = [parts[0].slice(0, Math.max(eq, 0)).trim(), parts[0].slice(eq + 1)];
+      let left = NaN;
+      let age = false;
+      for (const part of parts.slice(1)) {
+        const m = /^\s*(max-age|expires)\s*=\s*(.*?)\s*$/i.exec(part);
+        if (!m) continue;
+        if (m[1].toLowerCase() === 'max-age') { left = +m[2]; age = true; } else if (!age) left = (parse(m[2]) - now()) / 1000;
+      }
+      const life = lifeOf(name, value, left);
+      if (life === null) return text;
+      const rest = parts.filter((part, i) => !i || !/^\s*(max-age|expires)\s*=/i.test(part));
+      return rest.join(';') + (life ? `; max-age=${life}` : '');
+    };
+    const D = Document.prototype;
+    const jar = descOf(D, 'cookie');
+    if (jar && jar.set) define(D, 'cookie', { ...jar, set: guise(jar.set, calls((self, a) => apply(jar.set, self, a.length ? [shorter(String(a[0])), ...a.slice(1)] : a))) });
+    method(proto('CookieStore'), 'set', (native) => (self, a) => {
+      const o = a[0];
+      if (!o || typeof o !== 'object' || o.expires == null) return apply(native, self, a);
+      const life = lifeOf(String(o.name), String(o.value), (o.expires - now()) / 1000);
+      return apply(native, self, life === null ? a : [{ ...o, expires: life ? now() + life * 1000 : null }]);
+    });
+  }
+
   // ---------- просьба не продавать данные (Global Privacy Control) ----------
   if (C.gpc) {
     const native = descOf(NAV, 'globalPrivacyControl');
     if (native) getter(NAV, 'globalPrivacyControl', () => true);
     else {
       const like = descOf(NAV, 'language');
-      const get = named({ g() { apply(like.get, this, []); return true; } }.g, like.get);
-      define(get, 'name', { value: 'get globalPrivacyControl', configurable: true });
-      disguise(get, apply(Function.prototype.toString, like.get, []).replace(/\blanguage\b/, 'globalPrivacyControl'));
+      // Основа — безымянная родная функция (bind), имя ей даём сами.
+      const base = apply(Function.prototype.bind, like.get, []);
+      define(base, 'name', { value: 'get globalPrivacyControl', configurable: true });
+      const get = guise(base, calls((self) => { apply(like.get, self, []); return true; }), apply(Function.prototype.toString, like.get, []).replace(/\blanguage\b/, 'globalPrivacyControl'));
       define(NAV, 'globalPrivacyControl', { get, set: undefined, enumerable: true, configurable: true });
     }
   }
@@ -817,7 +1107,7 @@
   // готовыми ответами: ни зерна, ни списков настроек он не узнает. Остальные воркеры
   // грузятся по адресу, их не трогаем.
   const NWorker = win.Worker;
-  if ((zone || lang || noisy || blank || fixed) && typeof NWorker === 'function') {
+  if ((zone || lang || noisy || blank || fixed || C.edge) && typeof NWorker === 'function') {
     const blobs = new Map();
     const { createObjectURL, revokeObjectURL } = URL;
     const NURL = URL;
@@ -825,30 +1115,26 @@
     method(URL, 'createObjectURL', (native) => (self, a) => { const url = apply(native, self, a); if (a[0] instanceof NBlob) blobs.set(url, a[0]); return url; });
     method(URL, 'revokeObjectURL', (native) => (self, a) => { blobs.delete(String(a[0])); return apply(native, self, a); });
     let first;
-    const F = new NProxy(NWorker, {
-      construct: (t, a, target) => {
-        const to = target === F ? t : target;
-        // Адрес от Trusted Types заменить нечем: такой воркер запускаем как есть.
-        const blob = typeof a[0] === 'string' || a[0] instanceof NURL ? blobs.get(String(a[0])) : null;
-        if (!blob) return construct(t, a, to);
-        first = first || `((B, C) => B(B, C))(${apply(natText, B, [])}, ${say({
-          worker: true, seed, tz: zone, zones: [], lang, canvas: C.canvas, audio: 'default', device: fixed ? 'custom' : 'default',
-          machine: { gpu: 0, cores, memory, screen: size.join('x') }, gpus: [gpu], sites: [], skip: [], recorders: [], common: C.common,
-          fonts: C.fonts, traits: hide, gpc: C.gpc,
-        })});`;
-        const url = apply(createObjectURL, NURL, [new NBlob([first, blob], { type: blob.type })]);
-        later(() => apply(revokeObjectURL, NURL, [url]), 30000);
-        return construct(t, [url, ...a.slice(1)], to);
-      },
+    const F = builder(NWorker, (t, a, to) => {
+      // Адрес от Trusted Types заменить нечем: такой воркер запускаем как есть.
+      const blob = typeof a[0] === 'string' || a[0] instanceof NURL ? blobs.get(String(a[0])) : null;
+      if (!blob) return construct(t, a, to);
+      first = first || `((B, C) => B(B, C))(${apply(natText, B, [])}, ${say({
+        worker: true, seed, tz: zone, zones: [], lang, canvas: C.canvas, audio: 'default', device: fixed ? 'custom' : 'default',
+        machine: { gpu: 0, cores, memory, screen: size.join('x') }, gpus: [gpu], sites: [], skip: [], recorders: [], common: C.common,
+        fonts: C.fonts, traits: hide, gpc: C.gpc, edge: C.edge,
+      })});`;
+      const url = apply(createObjectURL, NURL, [new NBlob([first, blob], { type: blob.type })]);
+      later(() => apply(revokeObjectURL, NURL, [url]), 30000);
+      return construct(t, [url, ...a.slice(1)], to);
     });
-    define(NWorker.prototype, 'constructor', { ...descOf(NWorker.prototype, 'constructor'), value: F });
-    define(win, 'Worker', { ...descOf(win, 'Worker'), value: disguise(F, NWorker) });
+    define(win, 'Worker', { ...descOf(win, 'Worker'), value: F });
   }
 
   // ---------- WebRTC ----------
-  if (C.rtc) {
-    for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceTransport']) { try { delete win[k]; } catch { /* нет — и не надо */ } }
-  } else {
+  {
+    // Выключен — остаётся на месте (браузер без него бросается в глаза), но адресов не ищет.
+    const quiet = C.ip || C.rtc;
     const R = doc && win.RTCPeerConnection;
     if (typeof R === 'function') {
       // Прокси включён, а WebRTC шлёт UDP мимо него: так сайт узнаёт настоящий адрес. Оставляем
@@ -859,16 +1145,15 @@
       };
       const covert = (config) => {
         const c = { ...config, iceTransportPolicy: 'relay' };
+        if (C.rtc) return { ...c, iceServers: [] };
         c.iceServers = [...(c.iceServers || [])].map((s) => {
           const { url, ...rest } = s;
           return { ...rest, urls: [].concat(s.urls || url || []).map(tcp).filter(Boolean) };
         }).filter((s) => s.urls.length);
         return c;
       };
-      const F = new NProxy(R, { construct: (t, a, target) => { note('rtc', C.ip); return construct(t, C.ip ? [covert(a[0]), ...a.slice(1)] : a, target === F ? t : target); } });
-      if (C.ip) method(R.prototype, 'setConfiguration', (native) => (self, a) => apply(native, self, [covert(a[0])]));
-      define(R.prototype, 'constructor', { ...descOf(R.prototype, 'constructor'), value: F });
-      disguise(F, R);
+      const F = builder(R, (t, a, to) => { note('rtc', quiet); return construct(t, quiet ? [covert(a[0]), ...a.slice(1)] : a, to); });
+      if (quiet) method(R.prototype, 'setConfiguration', (native) => (self, a) => apply(native, self, [covert(a[0])]));
       for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection']) if (win[k] === R) define(win, k, { ...descOf(win, k), value: F });
     }
   }

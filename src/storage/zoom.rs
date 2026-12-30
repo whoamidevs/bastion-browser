@@ -4,7 +4,7 @@
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, now_secs, read_json, write_json_later};
 use crate::tabs::zoom::{MAX, MIN, same};
 
 pub const FILE: &str = "zoom.json";
@@ -43,7 +43,7 @@ impl SiteZoom {
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
-        write_json(&paths.root.join(FILE), self)
+        write_json_later(&paths.root.join(FILE), self)
     }
 
     /// Масштаб сайта; незнакомый сайт — 100 %.

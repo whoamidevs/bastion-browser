@@ -18,7 +18,7 @@ function Go($url) { Keys '^l' 0.5; Keys ($url -replace '([+^%~(){}])', '{$1}') 0
 # Окошко щита прижато к его правому краю, кнопка в нём — над нижней строкой. Место щита —
 # от правого края окна; у окна инкогнито справа ещё и подпись «Инкогнито».
 function Delete($r, $shield, $name) {
-  $x = $r.Rt - $shield - 270; $y = $r.T + 246
+  $x = $r.Rt - $shield - 270; $y = $r.T + 284
   Click ($r.Rt - $shield) ($r.T + 28) 2
   $shots = @(Shot $r "$Out\$name-1.png")
   Click $x $y 1; $shots += Shot $r "$Out\$name-2.png"

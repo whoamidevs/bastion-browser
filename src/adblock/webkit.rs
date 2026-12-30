@@ -146,6 +146,10 @@ mod tests {
                 beacons: false,
                 ..ALL
             },
+            Extra {
+                prompts: false,
+                ..ALL
+            },
         ] {
             assert_ne!(before, fingerprint(&dir, other), "{other:?}");
         }

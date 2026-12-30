@@ -125,7 +125,9 @@ impl AiPanel {
                     .with_bounds(bounds.unwrap_or_default())
                     .with_visible(bounds.is_some())
                     // Когда был клик — для переходов, которые панель отдаёт во вкладки.
-                    .with_initialization_script(crate::tabs::links::TRACKER)
+                    .with_initialization_script(crate::tabs::hidden::script(
+                        crate::tabs::links::TRACKER,
+                    ))
                     // Поле ввода Google спрятано: в панели одна строка — своя (см. `composer`).
                     .with_initialization_script(composer::HIDE)
                     // В панели — только AI Mode, остальное во вкладках (см. `pages`).
@@ -205,7 +207,7 @@ impl AiPanel {
                     events.clone(),
                 );
                 crate::reports::watch(&webview, crate::reports::Source::Ai);
-                crate::tabs::error_page::install(&webview);
+                crate::tabs::error_page::install(&webview, None);
                 // Шапка Google: скрипт — до первого адреса, чтобы она не мелькнула.
                 self.header_script = header::install(&webview, self.google_header);
                 webview.load_url(&start)?;

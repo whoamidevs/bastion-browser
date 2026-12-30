@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Paths, read_json, write_json};
+use super::{Paths, read_json, write_json_later};
 use crate::ipc::Site;
 use crate::tabs::omnibox::{self, Target};
 
@@ -54,7 +54,7 @@ impl Pinned {
 
     /// Список маленький и меняется по клику: пишем сразу.
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        write_json(&paths.root.join(FILE), &self.items)
+        write_json_later(&paths.root.join(FILE), &self.items)
     }
 
     pub fn contains(&self, url: &str) -> bool {
@@ -387,7 +387,7 @@ mod tests {
             url: format!("https://x{i}.example"),
             title: "x".repeat(500),
         }));
-        assert!(write_json(&dir.join(FILE), &raw).is_ok());
+        assert!(crate::storage::write_json(&dir.join(FILE), &raw).is_ok());
         let read = Pinned::load(&paths);
         assert_eq!(read.items.len(), TILES);
         assert_eq!(read.items[0].url, "https://ya.ru");

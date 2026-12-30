@@ -7,11 +7,12 @@ use serde_json::{Map, Value};
 use crate::{
     ipc::SettingsIn,
     storage,
+    system::game,
     tabs::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
         shield::{self, Canvas, Device},
-        sleep,
+        sleep, sponsor,
     },
     web_apps::{self, WebApp},
 };
@@ -128,6 +129,13 @@ pub struct Settings {
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub no_sleep_sites: Vec<String>,
+    /// Игровой режим: пока идёт игра, фоновые вкладки засыпают сразу (см. `system::game`).
+    pub game_mode: bool,
+    /// Программы, которые всегда считаются игрой, и те, что никогда: `cs2.exe`.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub game_apps: Vec<String>,
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub game_ignore: Vec<String>,
     /// Мини-приложения: сайты в панели рядом со страницей (см. `web_apps`).
     pub web_apps_on: bool,
     #[serde(deserialize_with = "web_apps::lenient")]
@@ -170,6 +178,11 @@ pub struct Settings {
     pub adblock_updates: bool,
     /// Скрывать окошки «Примите cookie» (работает вместе с блокировкой рекламы).
     pub adblock_cookies: bool,
+    /// Перематывать рекламные вставки в роликах YouTube (см. `tabs::sponsor`, PRIVACY.md).
+    pub sponsor: bool,
+    /// Что именно пропускать (виды из `sponsor::KINDS`).
+    #[serde(deserialize_with = "identity::lenient")]
+    pub sponsor_kinds: Vec<String>,
     /// Сайты, где реклама не блокируется: `example.com` — и его поддомены.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub adblock_sites: Vec<String>,
@@ -244,6 +257,25 @@ pub struct Settings {
     pub shield_stay: bool,
     /// Не давать чужим скриптам слушать мышь и клавиатуру всей страницы.
     pub shield_deaf: bool,
+    /// Windows: сайты видят обычный Edge, а не программу на его движке.
+    pub shield_edge: bool,
+    /// Что сайты узнают об окне Bastion.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_window: shield::Window,
+    /// Сколько живут метки, которые скрипты сайта кладут в cookie.
+    #[serde(deserialize_with = "identity::lenient")]
+    pub shield_trail: shield::Trail,
+    /// Чужим сайтам — адрес сайта, с которого пришли, без самой страницы.
+    pub shield_origin: bool,
+    /// Не показывать окошки «Войти через Google», которые выскакивают сами.
+    pub shield_prompts: bool,
+    /// Стирать cookie и данные сайта, когда закрыта последняя его вкладка.
+    pub shield_forget: bool,
+    /// Какие сайты не забывать.
+    #[serde(deserialize_with = "sleep::lenient_sites")]
+    pub shield_remember: Vec<String>,
+    /// Предлагать, что сделать, если сайт не открылся или сломался.
+    pub shield_help: bool,
     /// Сайты, на которых защита от слежки молчит.
     #[serde(deserialize_with = "sleep::lenient_sites")]
     pub shield_sites: Vec<String>,
@@ -289,6 +321,9 @@ impl Default for Settings {
             sleep_minutes: 5,
             live_tabs: 3,
             no_sleep_sites: Vec::new(),
+            game_mode: true,
+            game_apps: Vec::new(),
+            game_ignore: Vec::new(),
             web_apps_on: true,
             web_apps: web_apps::defaults(),
             web_apps_sleep: true,
@@ -307,6 +342,8 @@ impl Default for Settings {
             adblock: true,
             adblock_updates: true,
             adblock_cookies: true,
+            sponsor: true,
+            sponsor_kinds: sponsor::usual(),
             adblock_sites: Vec::new(),
             discord: true,
             discord_chosen: false,
@@ -341,6 +378,14 @@ impl Default for Settings {
             shield_ip: true,
             shield_stay: false,
             shield_deaf: false,
+            shield_edge: true,
+            shield_window: shield::Window::Hide,
+            shield_trail: shield::Trail::Trackers,
+            shield_origin: true,
+            shield_prompts: true,
+            shield_forget: false,
+            shield_remember: Vec::new(),
+            shield_help: true,
             shield_sites: Vec::new(),
             user_agent: Agent::Default,
             user_agent_custom: String::new(),
@@ -350,15 +395,69 @@ impl Default for Settings {
     }
 }
 
+/// Файл настроек: по нему видно, писал ли его Bastion без сроков жизни меток.
+struct Stored(Settings, bool);
+
+impl<'de> Deserialize<'de> for Stored {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let file = serde_json::Value::deserialize(from)?;
+        let old = file.get("shield_trail").is_none();
+        let settings = serde_json::from_value(file).map_err(serde::de::Error::custom)?;
+        Ok(Self(settings, old))
+    }
+}
+
+impl Stored {
+    fn settings(self) -> Settings {
+        let Self(mut settings, old) = self;
+        if old {
+            settings.keep_shield_level();
+        }
+        settings
+    }
+}
+
 impl Settings {
     pub fn load(paths: &storage::Paths) -> Self {
-        storage::read_json::<Settings>(&paths.root.join(FILE))
-            .map(Settings::sanitized)
+        storage::read_json::<Stored>(&paths.root.join(FILE))
+            .map(|stored| stored.settings().sanitized())
             .unwrap_or_default()
     }
 
+    /// Файл написан Bastion, где уровней защиты было меньше настроек, чем теперь: у кого
+    /// стоял «Максимум» или «Только замечать», тому и новое — как на этом уровне.
+    fn keep_shield_level(&mut self) {
+        let plain = self.shield_canvas == shield::Canvas::Default
+            && self.shield_device == shield::Device::Default
+            && self.shield_timezone.is_empty();
+        let all = [
+            self.shield_traits,
+            self.shield_fonts,
+            self.shield_beacons,
+            self.shield_webrtc,
+            self.shield_stay,
+            self.shield_replay,
+            self.shield_voices,
+        ];
+        if self.shield_timezone == "UTC" && all.iter().all(|on| *on) {
+            self.shield_trail = shield::Trail::Week;
+        } else if plain && !all.contains(&true) && !self.shield_deaf {
+            self.shield_window = shield::Window::Real;
+            self.shield_trail = shield::Trail::Keep;
+            self.shield_origin = false;
+            self.shield_edge = false;
+        }
+    }
+
+    // Вне Linux — только в тестах: там сразу пишется лишь выбор видеокарты.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn save(&self, paths: &storage::Paths) -> anyhow::Result<()> {
         storage::write_json(&paths.root.join(FILE), self)
+    }
+
+    /// То же в фоне: настройки меняются движением ползунка, и окно не должно ждать диск.
+    pub fn save_later(&self, paths: &storage::Paths) -> anyhow::Result<()> {
+        storage::write_json_later(&paths.root.join(FILE), self)
     }
 
     /// Выбор прокси для `net`.
@@ -423,6 +522,15 @@ impl Settings {
         if let Some(sites) = incoming.no_sleep_sites {
             self.no_sleep_sites = sleep::clean_sites(&sites);
         }
+        if let Some(on) = incoming.game_mode {
+            self.game_mode = on;
+        }
+        if let Some(apps) = incoming.game_apps {
+            self.game_apps = game::clean_apps(&apps);
+        }
+        if let Some(apps) = incoming.game_ignore {
+            self.game_ignore = game::clean_apps(&apps);
+        }
         if let Some(on) = incoming.web_apps_on {
             self.web_apps_on = on;
         }
@@ -456,6 +564,13 @@ impl Settings {
         }
         if let Some(on) = incoming.adblock_cookies {
             self.adblock_cookies = on;
+        }
+        if let Some(on) = incoming.sponsor {
+            self.sponsor = on;
+        }
+        if let Some(kinds) = incoming.sponsor_kinds {
+            self.sponsor_kinds = kinds;
+            sponsor::clean(&mut self.sponsor_kinds);
         }
         if let Some(on) = incoming.search_suggest {
             self.search_suggest = on;
@@ -588,6 +703,27 @@ impl Settings {
         if let Some(on) = incoming.shield_deaf {
             self.shield_deaf = on;
         }
+        if let Some(on) = incoming.shield_edge {
+            self.shield_edge = on;
+        }
+        if let Some(window) = incoming.shield_window {
+            self.shield_window = window;
+        }
+        if let Some(trail) = incoming.shield_trail {
+            self.shield_trail = trail;
+        }
+        if let Some(on) = incoming.shield_origin {
+            self.shield_origin = on;
+        }
+        if let Some(on) = incoming.shield_prompts {
+            self.shield_prompts = on;
+        }
+        if let Some(on) = incoming.shield_forget {
+            self.shield_forget = on;
+        }
+        if let Some(on) = incoming.shield_help {
+            self.shield_help = on;
+        }
         self.fix_shield();
         if let Some(agent) = incoming.user_agent {
             self.user_agent = agent;
@@ -621,6 +757,7 @@ impl Settings {
             counters: self.shield && self.shield_counters,
             telemetry: self.shield && self.shield_telemetry,
             beacons: self.shield && self.shield_beacons,
+            prompts: self.shield && self.shield_prompts,
             stats: self.shield && self.shield_stats,
             sites: self.adblock_sites.clone(),
         }
@@ -657,7 +794,17 @@ impl Settings {
                 gpc: self.shield_gpc,
                 traits: self.shield_traits,
                 fonts: self.shield_fonts,
+                edge: self.shield_edge,
+                window: self.shield_window,
+                trail: self.shield_trail,
+                origin: self.shield_origin,
+                prompts: self.shield_prompts,
                 sites: self.shield_sites.clone(),
+            },
+            sponsor: if self.sponsor {
+                self.sponsor_kinds.clone()
+            } else {
+                Vec::new()
             },
         }
     }
@@ -754,10 +901,14 @@ impl Settings {
         self.sleep_minutes = self.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = self.live_tabs.min(MAX_LIVE_TABS);
         self.no_sleep_sites = sleep::clean_sites(&self.no_sleep_sites);
+        self.game_apps = game::clean_apps(&self.game_apps);
+        self.game_ignore = game::clean_apps(&self.game_ignore);
         self.web_apps = web_apps::clean(&self.web_apps);
         self.proxy_bypass = clean_bypass(&self.proxy_bypass);
         self.adblock_sites = sleep::clean_sites(&self.adblock_sites);
         self.shield_sites = sleep::clean_sites(&self.shield_sites);
+        sponsor::clean(&mut self.sponsor_kinds);
+        self.shield_remember = sleep::clean_sites(&self.shield_remember);
         self.fix_shield();
         self.translate = self.translate.sanitized();
         // Папка загрузок — только полный путь; остальное — системная «Загрузки».
@@ -1171,6 +1322,30 @@ mod tests {
             "socks5://127.0.0.1:18080",
             "адрес своего прокси хранится и при WARP"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn old_shield_levels() -> serde_json::Result<()> {
+        let read = |json: &str| Ok(serde_json::from_str::<Stored>(json)?.settings());
+        let max = read(
+            r#"{"shield_timezone":"UTC","shield_traits":true,"shield_fonts":true,"shield_beacons":true,
+            "shield_webrtc":true,"shield_stay":true,"shield_replay":true,"shield_voices":true}"#,
+        )?;
+        assert_eq!(max.shield_trail, shield::Trail::Week);
+        assert_eq!(max.shield_window, shield::Window::Hide);
+        let watch = r#"{"shield_traits":false,"shield_fonts":false,"shield_beacons":false,
+            "shield_webrtc":false,"shield_stay":false,"shield_replay":false,"shield_voices":false"#;
+        let old = read(&format!("{watch}}}"))?;
+        assert_eq!(old.shield_window, shield::Window::Real);
+        assert_eq!(old.shield_trail, shield::Trail::Keep);
+        assert!(!old.shield_origin && !old.shield_edge);
+        // Новый файл — выбор человека, его не меняем.
+        let new = read(&format!(r#"{watch},"shield_trail":"week"}}"#))?;
+        assert_eq!(new.shield_trail, shield::Trail::Week);
+        assert_eq!(new.shield_window, shield::Window::Hide);
+        // Обычные настройки остаются обычными.
+        assert_eq!(read("{}")?.shield_trail, shield::Trail::Trackers);
         Ok(())
     }
 }

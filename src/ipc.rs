@@ -170,6 +170,13 @@ pub struct SettingsIn {
     /// Сайты «не усыплять»; чистят настройки. Нет поля или не список — не менять.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub no_sleep_sites: Option<Vec<String>>,
+    /// Игровой режим и списки программ для него; списки чистят настройки. Нет поля — не менять.
+    #[serde(default)]
+    pub game_mode: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub game_apps: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub game_ignore: Option<Vec<String>>,
     /// Мини-приложения рядом со страницей; список чистят настройки. Нет поля или
     /// не то, что ждали, — не менять.
     #[serde(default)]
@@ -204,6 +211,10 @@ pub struct SettingsIn {
     pub adblock_updates: Option<bool>,
     #[serde(default)]
     pub adblock_cookies: Option<bool>,
+    #[serde(default)]
+    pub sponsor: Option<bool>,
+    #[serde(default)]
+    pub sponsor_kinds: Option<Vec<String>>,
     /// Статус в Discord. Нет поля или null — не менять.
     #[serde(default)]
     pub discord: Option<bool>,
@@ -321,6 +332,20 @@ pub struct SettingsIn {
     pub shield_stay: Option<bool>,
     #[serde(default)]
     pub shield_deaf: Option<bool>,
+    #[serde(default)]
+    pub shield_edge: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_window: Option<crate::tabs::shield::Window>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_trail: Option<crate::tabs::shield::Trail>,
+    #[serde(default)]
+    pub shield_origin: Option<bool>,
+    #[serde(default)]
+    pub shield_prompts: Option<bool>,
+    #[serde(default)]
+    pub shield_forget: Option<bool>,
+    #[serde(default)]
+    pub shield_help: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -657,6 +682,9 @@ pub enum UiCmd {
     Suggest {
         q: String,
     },
+    /// На новой вкладке начали печатать или навели мышь на плитку: сейчас откроют сайт,
+    /// страницу для него готовим заранее (`app/warm.rs`).
+    Warm,
     /// Виджет «Погода»: прогноз для города. Ответ — `ToUi::Weather`.
     Weather {
         city: String,
@@ -1020,6 +1048,24 @@ pub enum UiCmd {
     },
     ShieldForget {
         site: String,
+    },
+    /// «Не забывать этот сайт» после закрытия (`on`) или снова забывать.
+    ShieldRemember {
+        site: String,
+        on: bool,
+    },
+    /// «Что сайт видит обо мне» на активной вкладке.
+    ShieldFace,
+    /// «Сменить личность»: другой отпечаток; `data` — и стереть данные сайтов.
+    ShieldNewFace {
+        #[serde(default)]
+        data: bool,
+    },
+    /// Окошко «Сайт не работает»: что сделать на активной вкладке.
+    Trouble {
+        act: crate::app::trouble::Act,
+        #[serde(default)]
+        step: Option<crate::tabs::trouble::Step>,
     },
     /// «Не спрашивать» для всех сайтов (`block`) или снова спрашивать.
     PermissionDefault {
@@ -1465,6 +1511,7 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::AdblockAllow { site }
         | UiCmd::AdblockForget { site }
         | UiCmd::ShieldAllow { site }
+        | UiCmd::ShieldRemember { site, .. }
         | UiCmd::ShieldForget { site } => {
             short(site, 2048, "site")?;
         }
@@ -1555,6 +1602,8 @@ pub struct TabView<'a> {
     pub sleeping: bool,
     /// Страница просыпается: вместо неё видна заглушка.
     pub waking: bool,
+    /// Картинка страницы для этой заглушки, если страницу успели снять.
+    pub shot: Option<String>,
     pub ai: bool,
     pub bookmarked: bool,
     /// «Не усыплять» у самой вкладки (кнопка в адресной строке).
@@ -1826,17 +1875,37 @@ pub enum ToUi<'a> {
     Discord {
         status: &'a crate::discord::State,
     },
+    /// Игровой режим: идёт ли игра и какая (или была последней); пусто — не было.
+    Game {
+        on: bool,
+        exe: &'a str,
+    },
     /// Защита от слежки: сайты-исключения и включён ли Tor (пояс в нём — UTC).
     Shield {
         sites: &'a [String],
         tor: bool,
         /// Известные программы записи действий.
         recorders: Vec<&'static str>,
+        /// Какие сайты не забывать после закрытия.
+        remember: &'a [String],
     },
     /// Замечено на странице вкладки.
     Watched {
         id: u64,
         items: Vec<crate::tabs::shield::Item>,
+    },
+    /// Ответ на `UiCmd::ShieldFace`: что видит страница (`page`) или что видно без защиты.
+    Face {
+        id: u64,
+        page: bool,
+        /// Как страница ходит в сеть: чей IP-адрес видит сайт.
+        via: crate::tabs::trouble::Via,
+        seen: std::collections::BTreeMap<String, String>,
+    },
+    /// Сайт во вкладке не открылся или сломался; `null` — уже всё в порядке.
+    Trouble {
+        id: u64,
+        view: Option<crate::app::trouble::View>,
     },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
@@ -2059,8 +2128,11 @@ impl ToUi<'_> {
             | Self::Update(_)
             | Self::Adblock(_)
             | Self::Discord { .. }
+            | Self::Game { .. }
             | Self::Blocked { .. }
             | Self::Shield { .. }
+            | Self::Trouble { .. }
+            | Self::Face { .. }
             | Self::Watched { .. }
             | Self::Proxy(_)
             | Self::Translate(_)

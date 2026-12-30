@@ -171,7 +171,7 @@
   const S = { tabs: [], groups: [], spaces: [], space: null, active: null, aiOpen: false, aiChat: false, canRestore: false, topSites: null, maximized: false, split: null };
   let A = { ...DEFAULTS };
   // no_sleep_sites: null — настройки ещё не пришли, Rust список не трогает.
-  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, tor_mode: 'auto', tor_bridges: '', tor_stop: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, offer_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, shield: true, shield_recorders: true, shield_allowed: [], shield_counters: true, shield_telemetry: true, shield_beacons: false, shield_gpc: true, shield_cookies: true, shield_traits: true, shield_fonts: false, shield_ip: true, shield_stats: true, shield_replay: false, shield_ignore: [], shield_dot: true, shield_timezone: '', shield_canvas: 'default', shield_audio: null, shield_gpu: 0, shield_cores: 8, shield_memory: 8, shield_screen: '1920x1080', shield_voices: false, shield_device: 'default', shield_language: '', shield_webrtc: false, shield_stay: false, shield_deaf: false, search_suggest: true, helper_ai: true, discord: true, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
+  let B = { double_search: true, proxy_mode: 'warp', proxy_custom: '', proxy_bypass: [], warp_ipv6: false, tor_mode: 'auto', tor_bridges: '', tor_stop: false, ai_new_chat: true, ai_google_header: false, newtab_frequent: true, newtab_single: true, restore_tabs: true, start_maximized: false, download_dir: '', sleep_minutes: 5, live_tabs: 3, no_sleep_sites: null, onboarded: true, check_updates: true, offer_updates: true, strip_tracking: true, crash_reports: true, usage_stats: true, adblock: true, adblock_updates: true, adblock_cookies: true, sponsor: true, sponsor_kinds: ['sponsor'], shield: true, shield_recorders: true, shield_allowed: [], shield_counters: true, shield_telemetry: true, shield_beacons: false, shield_gpc: true, shield_cookies: true, shield_traits: true, shield_fonts: false, shield_ip: true, shield_stats: true, shield_replay: false, shield_ignore: [], shield_dot: true, shield_timezone: '', shield_canvas: 'default', shield_audio: null, shield_gpu: 0, shield_cores: 8, shield_memory: 8, shield_screen: '1920x1080', shield_voices: false, shield_device: 'default', shield_language: '', shield_webrtc: false, shield_stay: false, shield_deaf: false, shield_edge: true, shield_window: 'hide', shield_trail: 'trackers', shield_origin: true, shield_prompts: true, shield_forget: false, shield_help: true, search_suggest: true, helper_ai: true, discord: true, discord_show: 'app', discord_text: '', discord_time: true, search_engine: 'duckduckgo', search_custom: '', user_agent: 'default', user_agent_custom: '', referer: 'default', referer_custom: '' };
   let SYS = { installed: false, default_browser: false, chrome_found: false, can_install: false, version: '' };
   let aiReady = false;
   // Мини-приложения (ui/webapps.js): создаются ниже, а снимок и раскладка о них спрашивают.
@@ -248,7 +248,7 @@
   // щелчок по нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', upd: '#upp', qs: '#qs', bk: '#bkp', side: '#side' };
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', upd: '#upp', qs: '#qs', bk: '#bkp', side: '#side', hlp: '#hlp' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -411,7 +411,9 @@
   // ---------- защита от слежки (ui/shield.js) ----------
   const sh = createShield({ esc, send, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), windows: () => SYS.platform === 'windows', mac: () => SYS.platform === 'macos' });
   // ---------- блокировка рекламы (ui/adblock.js) ----------
-  const ab = createAdblock({ esc, send, shield: sh, isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); } });
+  const ab = createAdblock({ esc, send, shield: sh, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); }, help: () => hp.ask() });
+  // Сайт не открылся или сломался: что сделать (ui/trouble.js).
+  const hp = createTrouble({ esc, send, setOverlay, isPage, activeTab: () => activeTab() });
 
   // ---------- прокси WARP (ui/warp.js) ----------
   const wp = createWarp({
@@ -892,6 +894,9 @@
         sleep_minutes: Math.round(clamp(B.sleep_minutes, 0, 1440, 5)),
         live_tabs: Math.round(clamp(B.live_tabs, 0, 30, 3)),
         no_sleep_sites: Array.isArray(B.no_sleep_sites) ? B.no_sleep_sites.map(String) : null,
+        game_mode: B.game_mode !== false,
+        game_apps: Array.isArray(B.game_apps) ? B.game_apps.map(String) : null,
+        game_ignore: Array.isArray(B.game_ignore) ? B.game_ignore.map(String) : null,
         web_apps_on: B.web_apps_on !== false,
         web_apps: Array.isArray(B.web_apps) ? B.web_apps : null,
         web_apps_sleep: B.web_apps_sleep !== false,
@@ -905,6 +910,8 @@
         adblock: B.adblock !== false,
         adblock_updates: B.adblock_updates !== false,
         adblock_cookies: B.adblock_cookies !== false,
+        sponsor: B.sponsor !== false,
+        sponsor_kinds: B.sponsor_kinds || [],
         shield: B.shield !== false,
         shield_recorders: B.shield_recorders !== false,
         shield_allowed: B.shield_allowed || [],
@@ -933,6 +940,13 @@
         shield_webrtc: !!B.shield_webrtc,
         shield_stay: !!B.shield_stay,
         shield_deaf: !!B.shield_deaf,
+        shield_edge: B.shield_edge !== false,
+        shield_window: String(B.shield_window || 'hide'),
+        shield_trail: String(B.shield_trail || 'trackers'),
+        shield_origin: B.shield_origin !== false,
+        shield_prompts: B.shield_prompts !== false,
+        shield_forget: !!B.shield_forget,
+        shield_help: B.shield_help !== false,
         search_suggest: B.search_suggest !== false,
         helper_ai: B.helper_ai !== false,
         // null — бета-версии ещё не включали и не выключали: Rust не трогает поле.
@@ -1545,7 +1559,7 @@
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
   Live.start({ host: $('#ntWall'), send, onStill: () => applyAppearance() });
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings,
+    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings, warm: () => warm(),
     get A() { return A; },
     toast: (t) => toast(t),
     pickWallpaper: (file, before) => panels.pickWallpaper(file, before), pickVideo: (file, before) => panels.pickVideo(file, before),
@@ -1633,6 +1647,8 @@
     const zz = !!t && !own && (!!t.sleeping || !!t.waking);
     c.classList.toggle('zz', zz);
     if (zz) renderWaking(t);
+    // По этой метке Rust узнаёт, что интерфейс уже показывает эту вкладку (src/app/handover.rs).
+    document.documentElement.dataset.shown = String(S.active);
     newtab.render(nt, S.topSites);
     Live.show(nt);
     if (wantTune && own) { wantTune = false; newtab.customize('widgets'); }
@@ -1811,6 +1827,11 @@
     const fav = $('#wakeFav');
     const key = parseUrl(t.url)?.origin || t.url;
     if (fav.dataset.key !== key) { fav.dataset.key = key; fav.innerHTML = favHtml(t.url); }
+    // Вместо тёмного экрана — страница, какой её видели в последний раз.
+    const shot = $('#wakeShot');
+    if ((shot.getAttribute('src') || '') !== (t.shot || '')) t.shot ? shot.src = t.shot : shot.removeAttribute('src');
+    shot.hidden = !t.shot;
+    $('#sleeping').classList.toggle('shot', !!t.shot);
     $('#wakeName').textContent = t.title || parseUrl(t.url)?.hostname.replace(/^www\./, '') || t.url;
   }
 
@@ -1866,6 +1887,7 @@
     tr.render(t, S.tabs);
     pm.renderOmni(t);
     ab.renderOmni(t);
+    hp.sync();
     if (mode === 'find') return;
     if (document.activeElement === inp) {
       // Вкладку сменили, не выходя из строки (Ctrl+Tab): набранное остаётся своей вкладке.
@@ -1956,6 +1978,7 @@
   let sugItems = [];
   let sugSel = 0;
   let sugTimer;
+  let sugAsked = -1000;
   // Что набрано руками: стрелки подставляют в поле выбранную подсказку, а строка
   // самого запроса возвращает набранное. Пока ходят стрелками, список не перестраивается.
   let sugTyped = '';
@@ -1969,9 +1992,27 @@
     const q = src.value.trim();
     sugQ = q;
     if (!q) { hideSug(); return; }
+    // Буква после паузы уходит сразу, а не через 40 мс; чаще — только последняя.
     clearTimeout(sugTimer);
-    sugTimer = setTimeout(() => send({ cmd: 'suggest', q }), 40);
+    const ask = () => { sugAsked = performance.now(); send({ cmd: 'suggest', q }); };
+    const wait = 40 - (performance.now() - sugAsked);
+    if (wait > 0) sugTimer = setTimeout(ask, wait); else ask();
     renderSug();
+    // Подсказки — раньше: страница для новой вкладки готовится, пока их читают.
+    warm();
+  }
+  // На пустой вкладке сейчас откроют сайт: Rust готовит для него страницу заранее
+  // (src/app/warm.rs). Повтор только продлевает ей жизнь, поэтому не чаще раза в 10 с.
+  let warmTab = 0;
+  let warmAt = 0;
+  function warm() {
+    const t = activeTab();
+    if (!t || t.url !== NEWTAB) return;
+    const now = performance.now();
+    if (warmTab === t.id && now - warmAt < 10000) return;
+    warmTab = t.id;
+    warmAt = now;
+    send({ cmd: 'warm' });
   }
   const sugHost = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   // Набранное — как есть, дописанное подсказкой — жирным.
@@ -2493,6 +2534,9 @@
     // Шаг приветствия «Сделайте Bastion своим»: правим саму новую вкладку и панель, они видны рядом.
     // Bastion открыли ссылкой — новой вкладки на экране нет: откроем её, правка начнётся в ней.
     guide: newtab.guide,
+    // Функции с кнопками на панели (ui/features.js).
+    bar: { list: () => barList(), set: (list) => setBar(list), usual: () => barDerived(DEFAULTS) },
+    warp: wp,
     barReady: bk.ready,
     needNewtab(then) { wantGuide = then; if (then) send({ cmd: 'new_tab' }); },
     openTasks: () => send({ cmd: 'open_tasks' }),
@@ -2656,6 +2700,7 @@
 
   // ---------- приём сообщений из Rust ----------
   function render() {
+    if (activeTab()?.url !== NEWTAB) warmTab = 0;
     renderSpaces();
     renderTabs();
     renderContent();
@@ -2682,7 +2727,7 @@
     settings(m) {
       const s = m.settings || {};
       A = { ...DEFAULTS, ...(isObj(s.appearance) ? s.appearance : {}) };
-      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, tor_mode: s.tor_mode || 'auto', tor_bridges: s.tor_bridges || '', tor_stop: !!s.tor_stop, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, offer_updates: s.offer_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, shield: s.shield !== false, shield_recorders: s.shield_recorders !== false, shield_allowed: s.shield_allowed || [], shield_counters: s.shield_counters !== false, shield_telemetry: s.shield_telemetry !== false, shield_beacons: !!s.shield_beacons, shield_gpc: s.shield_gpc !== false, shield_cookies: s.shield_cookies !== false, shield_traits: s.shield_traits !== false, shield_fonts: !!s.shield_fonts, shield_ip: s.shield_ip !== false, shield_stats: s.shield_stats !== false, shield_replay: !!s.shield_replay, shield_ignore: s.shield_ignore || [], shield_dot: s.shield_dot !== false, shield_audio: s.shield_audio || null, shield_gpu: s.shield_gpu || 0, shield_cores: s.shield_cores || 8, shield_memory: s.shield_memory || 8, shield_screen: s.shield_screen || '1920x1080', shield_voices: !!s.shield_voices, shield_timezone: s.shield_timezone || '', shield_canvas: s.shield_canvas || 'default', shield_device: s.shield_device || 'default', shield_language: s.shield_language || '', shield_webrtc: !!s.shield_webrtc, shield_stay: !!s.shield_stay, shield_deaf: !!s.shield_deaf, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
+      B = { double_search: s.double_search !== false, proxy_mode: s.proxy_mode === 'custom' ? 'custom' : 'warp', proxy_custom: s.proxy_custom || '', proxy_bypass: sitesIn(s.proxy_bypass), warp_ipv6: !!s.warp_ipv6, tor_mode: s.tor_mode || 'auto', tor_bridges: s.tor_bridges || '', tor_stop: !!s.tor_stop, ai_new_chat: s.ai_new_chat !== false, ai_google_header: !!s.ai_google_header, newtab_frequent: s.newtab_frequent !== false, newtab_single: s.newtab_single !== false, restore_tabs: s.restore_tabs !== false, start_maximized: !!s.start_maximized, download_dir: typeof s.download_dir === 'string' ? s.download_dir : '', sleep_minutes: s.sleep_minutes ?? 5, live_tabs: s.live_tabs ?? 3, no_sleep_sites: sitesIn(s.no_sleep_sites), game_mode: s.game_mode !== false, game_apps: sitesIn(s.game_apps), game_ignore: sitesIn(s.game_ignore), onboarded: !!s.onboarded, force_dark: !!s.force_dark, check_updates: s.check_updates !== false, offer_updates: s.offer_updates !== false, strip_tracking: s.strip_tracking !== false, crash_reports: s.crash_reports !== false, usage_stats: s.usage_stats !== false, adblock: s.adblock !== false, adblock_updates: s.adblock_updates !== false, adblock_cookies: s.adblock_cookies !== false, sponsor: s.sponsor !== false, sponsor_kinds: s.sponsor_kinds || [], shield: s.shield !== false, shield_recorders: s.shield_recorders !== false, shield_allowed: s.shield_allowed || [], shield_counters: s.shield_counters !== false, shield_telemetry: s.shield_telemetry !== false, shield_beacons: !!s.shield_beacons, shield_gpc: s.shield_gpc !== false, shield_cookies: s.shield_cookies !== false, shield_traits: s.shield_traits !== false, shield_fonts: !!s.shield_fonts, shield_ip: s.shield_ip !== false, shield_stats: s.shield_stats !== false, shield_replay: !!s.shield_replay, shield_ignore: s.shield_ignore || [], shield_dot: s.shield_dot !== false, shield_audio: s.shield_audio || null, shield_gpu: s.shield_gpu || 0, shield_cores: s.shield_cores || 8, shield_memory: s.shield_memory || 8, shield_screen: s.shield_screen || '1920x1080', shield_voices: !!s.shield_voices, shield_timezone: s.shield_timezone || '', shield_canvas: s.shield_canvas || 'default', shield_device: s.shield_device || 'default', shield_language: s.shield_language || '', shield_webrtc: !!s.shield_webrtc, shield_stay: !!s.shield_stay, shield_deaf: !!s.shield_deaf, shield_edge: s.shield_edge !== false, shield_window: s.shield_window || 'hide', shield_trail: s.shield_trail || 'trackers', shield_origin: s.shield_origin !== false, shield_prompts: s.shield_prompts !== false, shield_forget: !!s.shield_forget, shield_help: s.shield_help !== false, search_suggest: s.search_suggest !== false, helper_ai: s.helper_ai !== false, beta: typeof s.beta === 'boolean' ? s.beta : null, gpu: s.gpu || 'auto', ui_cpu: !!s.ui_cpu, discord: !!s.discord, discord_show: s.discord_show || 'app', discord_text: s.discord_text || '', discord_time: s.discord_time !== false, search_engine: s.search_engine || 'duckduckgo', search_custom: s.search_custom || '', user_agent: s.user_agent || 'default', user_agent_custom: s.user_agent_custom || '', referer: s.referer || 'default', referer_custom: s.referer_custom || '' };
       tr.onSettings(s.translate);
       wa.onSettings(s);
       applyAppearance();
@@ -2724,6 +2769,7 @@
         topSites: Array.isArray(m.top_sites) ? m.top_sites : S.topSites,
         split: m.split && typeof m.split === 'object' ? m.split : null,
       });
+      hp.prune(new Set(S.tabs.map((t) => t.id)));
       wa.onState(m.web_apps);
       render();
     },
@@ -2815,7 +2861,10 @@
     shield(m) { sh.onState(m); },
     watchers(m) { sh.onWatchers(m); },
     watched(m) { ab.onWatched(m); },
+    trouble(m) { hp.onTrouble(m); },
+    face(m) { ab.onFace(m); },
     discord(m) { panels.onDiscord(m); },
+    game(m) { panels.onGame(m); },
     blocked(m) { ab.onBlocked(m); },
     zoom(m) { zm.onZoom(m); },
     report_info(m) { panels.onReportInfo(m); },

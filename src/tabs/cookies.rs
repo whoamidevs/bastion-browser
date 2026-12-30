@@ -27,7 +27,7 @@ pub struct Cookie {
     name: String,
     value: String,
     /// С точкой в начале — и для поддоменов, без неё — только для этого имени.
-    domain: String,
+    pub(super) domain: String,
     path: String,
     secure: bool,
     http_only: bool,
@@ -354,7 +354,7 @@ pub fn read(
 }
 
 #[cfg(windows)]
-fn manager(
+pub(super) fn manager(
     webview: &WebView,
 ) -> windows_core::Result<webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager>
 {
@@ -462,9 +462,17 @@ pub fn write(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
 /// Удаляет cookie из профиля этого webview. Что осталось, видно только при чтении.
 #[cfg(windows)]
 pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
+    remove_from(&manager(webview)?, cookies);
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(super) fn remove_from(
+    manager: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2CookieManager,
+    cookies: &[Cookie],
+) {
     use windows_core::HSTRING;
 
-    let manager = manager(webview)?;
     for c in cookies {
         // SAFETY: объекты живые, строки живут до конца вызовов.
         let removed = unsafe {
@@ -482,7 +490,6 @@ pub fn remove(webview: &WebView, cookies: &[Cookie]) -> anyhow::Result<()> {
             eprintln!("cookie не удалена движком: {}", err.code());
         }
     }
-    Ok(())
 }
 
 /// Менеджер cookie того окружения WebKitGTK, где живёт webview.

@@ -106,7 +106,12 @@ pub fn browser_args(force_dark: bool) -> String {
     // окно стоило ~20 МБ, каждая лишняя вкладка того же сайта — 10–20 МБ. Сайты друг от
     // друга по-прежнему в разных процессах, а профили (вкладки, интерфейс, ИИ,
     // инкогнито) процессов не делят никогда.
-    let mut args: Vec<String> = vec!["--process-per-site".to_owned()];
+    let mut args: Vec<String> = vec![
+        "--process-per-site".to_owned(),
+        // Учёт показов рекламы: в Edge его уже нет, а WebView2 помечал им запросы картинок,
+        // скриптов и ссылок. Снимок до и после — .github/mask.
+        "--disable-blink-features=AttributionReporting".to_owned(),
+    ];
     // Отладка: тестовая копия стоит внизу стопки окон, под другими, и для Chromium она
     // «не видна» — страницы не рисуют кадров и не грузят видео. Пусть живёт как видимая
     // (только debug-сборка с DevTools-протоколом).
@@ -212,6 +217,27 @@ pub fn build_tab(
     events: &EventLoopProxy<UserEvent>,
     spec: TabSpec<'_>,
 ) -> Result<WebView> {
+    build(window, context, events, spec, true)
+}
+
+/// То же без загрузки: спрятанная пустая страница, которой адрес дадут позже
+/// (`app/warm.rs`). Обработчики и скрипты на ней уже стоят.
+pub fn build_blank(
+    window: &Window,
+    context: &mut WebContext,
+    events: &EventLoopProxy<UserEvent>,
+    spec: TabSpec<'_>,
+) -> Result<WebView> {
+    build(window, context, events, spec, false)
+}
+
+fn build(
+    window: &Window,
+    context: &mut WebContext,
+    events: &EventLoopProxy<UserEvent>,
+    spec: TabSpec<'_>,
+    load: bool,
+) -> Result<WebView> {
     // С подменой Referer страница грузится после `identity::install`: иначе первый
     // документ ушёл бы без неё. User-Agent wry ставит ещё до первого запроса.
     // На Windows и Mac запрет на локальную сеть ставится на готовый webview, а на Mac —
@@ -234,7 +260,7 @@ pub fn build_tab(
     } else {
         builder
     };
-    let builder = if defer {
+    let builder = if defer || !load {
         builder
     } else {
         builder.with_url(spec.url)
@@ -242,7 +268,7 @@ pub fn build_tab(
     let builder = tab_builder(builder, events, &spec);
     let webview = build_child(builder, window).context("не удалось создать webview вкладки")?;
     finish_tab(&webview, events, spec.clone());
-    if defer {
+    if defer && load {
         webview
             .load_url(spec.url)
             .context("не удалось открыть страницу вкладки")?;
@@ -328,13 +354,19 @@ fn tab_builder<'a>(
         .with_focused(spec.visible && spec.focus)
         .with_devtools(true)
         .with_hotkeys_zoom(true)
-        .with_initialization_script(super::sleep::DRAFT_TRACKER)
-        .with_initialization_script(super::links::TRACKER)
+        .with_initialization_script(super::hidden::script(super::sleep::DRAFT_TRACKER))
+        .with_initialization_script(super::hidden::script(super::links::TRACKER))
         // Громкость вкладки — во всех фреймах: звук часто играет во встроенном плеере.
         // (WebView2 и так ставит скрипты во фреймы.) На Linux скрипт пустой, см. `PAGE_SCRIPT`.
-        .with_initialization_script_for_main_only(super::volume::PAGE_SCRIPT, false)
+        .with_initialization_script_for_main_only(
+            super::hidden::script(super::volume::PAGE_SCRIPT),
+            false,
+        )
         // Что играет и кнопки для островка — только главный фрейм (см. `media`).
-        .with_initialization_script_for_main_only(super::media::PAGE_SCRIPT, true)
+        .with_initialization_script_for_main_only(
+            super::hidden::script(super::media::PAGE_SCRIPT),
+            true,
+        )
         // Белый фон странице, которая своего не задала, — только главный фрейм.
         .with_initialization_script_for_main_only(super::page_canvas::PAGE_SCRIPT, true)
         // Скрытие рекламы — во всех фреймах (Windows; на Linux скрипт пустой).
@@ -391,7 +423,7 @@ fn tab_builder<'a>(
     // `passwords`). На Linux скрипт ставит `passwords::install` в изолированный мир.
     #[cfg(windows)]
     let builder =
-        builder.with_initialization_script_for_main_only(super::passwords::PAGE_SCRIPT, true);
+        builder.with_initialization_script_for_main_only(super::passwords::page_script(), true);
     let builder = styled(builder, spec.look);
     downloads::attach(builder, events, spec.private)
 }
@@ -419,7 +451,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
     crate::reports::watch(webview, crate::reports::Source::Tab);
-    super::error_page::install(webview);
+    super::error_page::install(webview, Some((id, events.clone())));
     #[cfg(windows)]
     crate::app::extensions::history::listen(webview, id, spec.url, events);
     if spec.muted {

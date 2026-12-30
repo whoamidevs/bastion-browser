@@ -8,8 +8,11 @@
   'use strict';
   // До любых обработчиков: во фреймах (реклама, чужие виджеты) менеджер молчит.
   if (window !== window.top) return;
-  if (window.__bastionPasswordCapture) return;
-  Object.defineProperty(window, '__bastionPasswordCapture', { value: true });
+  // Второй раз на той же странице не встаём.
+  const known = { n: 'passwords' };
+  dispatchEvent(new CustomEvent('__BASTION__', { detail: known }));
+  if (known.r) return;
+  addEventListener('__BASTION__', (e) => { if (e.detail.n === 'passwords') e.detail.r = true; }, true);
 
   // Транспорт берём сразу, пока скрипты сайта ещё не начали работать.
   const webkit = window.webkit?.messageHandlers?.bastionPassword;

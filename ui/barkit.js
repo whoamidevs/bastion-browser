@@ -52,6 +52,7 @@ function createBarKit(ax) {
     ab: { t: 'Щит рекламы', ic: 'shield' },
     tr: { t: 'Перевод', ic: 'translate' },
     awake: { t: 'Не усыплять', ic: 'cup' },
+    pw: { t: 'Пароли', ic: 'key' },
     star: { t: 'Закладка', ic: 'star' },
     ds: { t: 'Двойной поиск', ic: 'spark' },
   };

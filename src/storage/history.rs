@@ -5,7 +5,7 @@ use std::{borrow::Cow, cell::RefCell, collections::HashMap};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Paths, now_secs, read_json, saver::Saver, write_json, write_json_compact};
+use super::{Paths, now_secs, read_json, saver::Saver, write_json_compact, write_json_later};
 use crate::ipc::{Site, Suggestion};
 
 const FILE: &str = "history.json";
@@ -87,7 +87,7 @@ impl History {
 
     /// Список убранных сайтов маленький и меняется по клику: пишем сразу.
     pub fn save_hidden(&self, paths: &Paths) -> anyhow::Result<()> {
-        write_json(&paths.root.join(HIDDEN_FILE), &self.hidden)
+        write_json_later(&paths.root.join(HIDDEN_FILE), &self.hidden)
     }
 
     /// Сохраняет новые посещения (по таймеру) в фоне: файл до мегабайта.

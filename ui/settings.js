@@ -77,6 +77,13 @@ function sleepSite(v) {
   // www.com — сайт, а не «все сайты в .com».
   return h.startsWith('www.') && h.slice(4).includes('.') ? h.slice(4) : h;
 }
+// Программа для списков игрового режима (как game::app в Rust): «C:\\Games\\CS2.exe» и «cs2» → cs2.exe.
+function gameExe(v) {
+  const s = String(v || '').trim().replace(/^"+|"+$/g, '').split(/[\\/]/).pop().trim().toLowerCase();
+  const stem = s.replace(/\.exe$/, '').trimEnd();
+  return !stem || [...stem].length > 100 || /[<>:"|?*\u0000-\u001f]/.test(stem) ? null : `${stem}.exe`;
+}
+const MAX_GAME_APPS = 100;
 const sleepSites = (b) => (Array.isArray(b?.no_sleep_sites) ? b.no_sleep_sites : []);
 
 // Свой адрес: http(s), с %s, и запрос не может поменять сайт (как valid_template в Rust).
@@ -138,6 +145,7 @@ function createPanels(ax) {
 
   const SECTIONS = [
     { id: 'helper', icon: 'chat', title: 'Помощник', desc: 'Скажите своими словами — найду и поменяю настройку.' },
+    { id: 'features', icon: 'spark', title: 'Функции', desc: 'Что включено и чьи кнопки есть на панели.' },
     { id: 'look', icon: 'palette', title: 'Внешний вид', desc: 'Тема, цвета и шрифт. Всё меняется сразу.' },
     { id: 'layout', icon: 'layout', title: 'Раскладка', desc: 'Где живут вкладки и сколько воздуха вокруг.' },
     { id: 'search', icon: 'sparkles', title: 'Поиск и ИИ', desc: 'Поисковая система и Google AI Mode.' },
@@ -174,6 +182,8 @@ function createPanels(ax) {
   let built = false;
   let section = 'helper';
   // Помощник: вопрос обычными словами — ответ с самой настройкой (ui/helper.js).
+  // Функции одной галкой: раздел «Функции» и шаг приветствия (ui/features.js).
+  const feat = createFeatures(ax);
   const helper = createHelper(ax, { sheet, sections: SECTIONS, show: (id) => show(id), open: (id) => ax.openSettings(id), sync: () => sync() });
   // Сколько памяти берёт каждая функция: подписи в строках и список в «Памяти» (ui/memcost.js).
   const mem = createMemCost(ax, { sheet, jump: (el) => helper.showRow(el, show) });
@@ -409,6 +419,10 @@ function createPanels(ax) {
             </details>
           </div>
         </div>`,
+      features: `
+        ${feat.tiles()}
+        <div class="note">${icon('sliders')}<span>Выключите лишнее — и его кнопки не будет на панели. Подробные настройки остаются в своих разделах, панель ИИ и без кнопки открывается по Ctrl+K, а сохранённые пароли никуда не денутся.</span></div>
+        <div class="card">${row('Tor, WARP и прокси', 'Скрывают ваш адрес от сайтов. Щит на панели появляется, когда они включены', '<button class="btn" data-sec="proxy">Открыть</button>')}</div>`,
       proxy: `
         <div class="card">
           <label class="srow" data-kw="включить выключить tor тор анонимность скрыть ip адрес луковая сеть"><span class="sl"><b>Tor</b><small id="torStatus" role="status"></small></span><input type="checkbox" class="tg" id="torSwitch"></label>
@@ -452,6 +466,12 @@ function createPanels(ax) {
           ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
         </div>
+        <div id="gameBox"><h4>Игровой режим</h4><div class="card">
+          ${row('Освобождать память для игр', '<span id="gameNote"></span>', toggle('data-bkey', 'game_mode'), 'data-kw="игра игры игровой режим гейминг фпс fps steam полный экран память"')}
+          <div class="srow" id="gameNow" data-kw="игровой режим не игра"><span class="sl"><b></b><small></small></span><span class="sc"><button class="btn" data-act="game-not">Это не игра</button></span></div>
+          <div class="srow" id="gameAdd" data-kw="игровой режим добавить игру программу exe"><span class="inline"><input type="text" id="gameIn" placeholder="cs2.exe" aria-label="Программа игры" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="game-add">Добавить игру</button></span></div>
+          <div class="ns-list" id="gameList"></div>
+        </div></div>
         <h4>Сайты без сна</h4><div class="card">
           ${row('Не усыплять на сайтах', 'Их вкладки не засыпают, как отмеченные кружкой. youtube.com — это и www.youtube.com, и m.youtube.com', '', 'data-kw="не усыплять никогда всегда сайты домены список исключения сон"')}
           <div class="srow" data-kw="не усыплять сайт добавить домен"><span class="inline"><input type="text" id="nsIn" placeholder="youtube.com" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="ns-add">Добавить</button></span></div>
@@ -567,6 +587,7 @@ function createPanels(ax) {
     $('#nothing').hidden = true;
     $('#sscroll').scrollTop = 0;
     if (s.id === 'extensions') syncExtensions(true);
+    if (s.id === 'features') feat.sync(sheet);
     if (s.id === 'look') syncLook(sheet);
     if (s.id === 'proxy') syncProxy(sheet);
     if (s.id === 'helper') helper.opened();
@@ -576,7 +597,7 @@ function createPanels(ax) {
   // Поиск по настройкам: показываем подходящие строки из всех разделов.
   function filter(q) {
     q = q.trim().toLowerCase();
-    if (!q) { $$('.srow,.card,h4,.lcards,.presets,.pvw,.note,.krow,.about', sheet).forEach((e) => e.classList.remove('miss')); show(section); return; }
+    if (!q) { $$('.srow,.card,h4,.lcards,.presets,.fns,.pvw,.note,.krow,.about', sheet).forEach((e) => e.classList.remove('miss')); show(section); return; }
     sheet.classList.add('searching');
     $('#secTitle').textContent = 'Поиск';
     $('#secDesc').textContent = `«${q}»`;
@@ -590,7 +611,7 @@ function createPanels(ax) {
       // Кроме точного куска текста — по смыслу: «реклама», «тёмную тему», «вкладки сбоку».
       $$('.srow,.krow,.about', sec).forEach((r) => { const m = text(r).includes(q) || helper.fits(r, q); r.classList.toggle('miss', !m); hit ||= m && !r.hidden; });
       $$('.card', sec).forEach((c) => c.classList.toggle('miss', !$$('.srow:not(.miss),.krow:not(.miss)', c).length && !c.textContent.toLowerCase().includes(q)));
-      $$('h4,.lcards,.presets,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
+      $$('h4,.lcards,.presets,.fns,.pvw,.note', sec).forEach((e) => e.classList.add('miss'));
       if (!hit && sec.querySelector('.hero-card')?.textContent.toLowerCase().includes(q)) { hit = true; sec.querySelector('.hero-card').classList.remove('miss'); }
       sec.hidden = !hit;
       any ||= hit;
@@ -599,8 +620,8 @@ function createPanels(ax) {
   }
 
   function sync() {
-    if (built) { syncScope(sheet); renderMsgs(); }
-    if (onb.classList.contains('on')) { syncScope(onb); syncMine(); }
+    if (built) { syncScope(sheet); feat.sync(sheet); renderMsgs(); }
+    if (onb.classList.contains('on')) { syncScope(onb); feat.sync(onb); syncMine(); syncDone(); }
     const ds = document.getElementById('dsBtn');
     if (ds) {
       const name = searchEngineName(ax.B);
@@ -737,6 +758,7 @@ function createPanels(ax) {
         : +B.sleep_minutes ? 'Без ограничения: вкладки засыпают только по таймеру' : 'Без ограничения';
     }
     syncSleepSites(box);
+    syncGame(box);
     syncSearch(box);
     syncIdentity(box);
     syncDiscord(box);
@@ -909,6 +931,61 @@ function createPanels(ax) {
     el.innerHTML = list.length
       ? list.slice().reverse().map((s) => row(esc(s), '', `<button class="ib sm" data-ns-rm="${esc(s)}" title="Снова усыплять на этом сайте">${icon('x')}</button>`)).join('')
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
+  }
+  // Игровой режим: идёт ли игра, говорит Rust; списки программ — в настройках.
+  let game = { on: false, exe: '' };
+  function onGame(m) {
+    game = { on: !!m.on, exe: String(m.exe || '') };
+    if (built) syncGame(sheet);
+  }
+  const gameList = (key) => (Array.isArray(ax.B[key]) ? ax.B[key] : []);
+  let gameKey = '';
+  function syncGame(box) {
+    const el = $('#gameList', box);
+    if (!el) return;
+    // Что на экране, Bastion видит только на Windows.
+    $('#gameBox', box).hidden = ax.system().platform !== 'windows';
+    const on = ax.B.game_mode !== false;
+    $('#gameNote', box).textContent = +ax.B.sleep_minutes
+      ? 'Запустили игру — фоновые вкладки, спрятанные мини-приложения и панель ИИ сразу засыпают. Вкладки со звуком, загрузкой, недописанным текстом и сайты с доступом к микрофону остаются'
+      : 'Запустили игру — Bastion переходит в экономный режим. Вкладки не засыпают: вы выключили сон вкладок выше';
+    const [apps, not] = [gameList('game_apps'), gameList('game_ignore')];
+    const now = $('#gameNow', box);
+    now.hidden = !on || (!game.on && !game.exe) || not.includes(game.exe);
+    $('b', now).textContent = game.on ? 'Сейчас идёт игра' : 'Последняя игра';
+    $('small', now).textContent = game.exe || 'Программа на весь экран';
+    $('button', now).hidden = !game.exe;
+    $('#gameAdd', box).hidden = !on;
+    el.hidden = !on;
+    const key = JSON.stringify([apps, not]);
+    if (key === gameKey) return;
+    gameKey = key;
+    const item = (s, list, note) => row(esc(s), note, `<button class="ib sm" data-game-rm="${esc(s)}" data-list="${list}" title="Убрать из списка">${icon('x')}</button>`);
+    el.innerHTML = [...apps.slice().reverse().map((s) => item(s, 'game_apps', 'Всегда игра')), ...not.slice().reverse().map((s) => item(s, 'game_ignore', 'Не игра'))].join('')
+      || row('Игры Bastion узнаёт сам', 'Из Steam, Epic Games и других магазинов, те, что помнит Windows, и программы на весь экран. Не узнал — впишите имя программы', '');
+  }
+  function setGame(exe, to) {
+    const other = to === 'game_apps' ? 'game_ignore' : 'game_apps';
+    if (!gameList(to).includes(exe)) {
+      if (gameList(to).length >= MAX_GAME_APPS) { ax.toast(`Не больше ${MAX_GAME_APPS} программ: уберите лишние`); return false; }
+      ax.B[to] = [...gameList(to), exe];
+    }
+    ax.B[other] = gameList(other).filter((s) => s !== exe);
+    ax.saveSettings(true);
+    ax.refresh();
+    return true;
+  }
+  function addGame() {
+    const input = $('#gameIn');
+    const exe = gameExe(input.value);
+    input.classList.toggle('bad', !exe);
+    if (!exe) { ax.toast('Впишите имя программы, например cs2.exe'); input.focus(); return; }
+    if (setGame(exe, 'game_apps')) { input.value = ''; ax.toast(`${exe} теперь считается игрой`); }
+  }
+  function removeGame(exe, list) {
+    ax.B[list] = gameList(list).filter((s) => s !== exe);
+    ax.saveSettings(true);
+    ax.refresh();
   }
   // Cookie сайта. Сами cookie сюда не приходят: копирует, вставляет и удаляет Rust.
   let cookieAsk = null;
@@ -1282,6 +1359,7 @@ function createPanels(ax) {
   function onInput(e) {
     const el = e.target;
     if (el.id === 'wpFile') return;
+    if (feat.onInput(el)) return;
     if (el.id === 'torSwitch') { ax.send({ cmd: 'tor', on: el.checked }); return; }
     if (el.id === 'pxSwitch') {
       if (!PX.ready || PX.kind !== proxyMode()) { syncProxy(sheet); return; }
@@ -1297,7 +1375,7 @@ function createPanels(ax) {
     if (el.id === 'setFind') { filter(el.value); return; }
     // Сайт поменяли — вопрос был про прежний.
     if (el.id === 'ckIn') { el.classList.remove('bad'); askCookies(null); return; }
-    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'dcTextIn'].includes(el.id)) { el.classList.remove('bad'); return; }
+    if (['seCustomIn', 'uaCustomIn', 'refCustomIn', 'nsIn', 'gameIn', 'dcTextIn'].includes(el.id)) { el.classList.remove('bad'); return; }
     if (el.dataset.key && (el.type === 'color' || el.type === 'range')) applyLive(el);
     else if (el.dataset.key) ax.setA(el.dataset.key, readVal(el));
     else if (el.dataset.bkey) {
@@ -1339,6 +1417,7 @@ function createPanels(ax) {
     if (b.dataset.dcShow) { pickDiscordShow(b.dataset.dcShow); return; }
     if (b.dataset.ref) { pickReferer(b.dataset.ref); return; }
     if (b.dataset.cksite) { $('#ckIn', sheet).value = b.dataset.cksite; $('#ckIn', sheet).classList.remove('bad'); askCookies(null); return; }
+    if (b.dataset.gameRm) { removeGame(b.dataset.gameRm, b.dataset.list); return; }
     if (b.dataset.nsRm) { removeSleepSite(b.dataset.nsRm); return; }
     if (b.dataset.pxbRm) { removeBypassSite(b.dataset.pxbRm); return; }
     if (b.dataset.px) { pickProxy(b.dataset.px); return; }
@@ -1357,6 +1436,8 @@ function createPanels(ax) {
       case 'ck-yes': runCookies(); break;
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
+      case 'game-add': addGame(); break;
+      case 'game-not': if (game.exe) setGame(game.exe, 'game_ignore'); break;
       case 'px-bypass-add': addBypassSite(); break;
       case 'tor-circuit': ax.send({ cmd: 'tor_circuit' }); break;
       case 'tor-apply': applyBridges(); break;
@@ -1687,6 +1768,8 @@ function createPanels(ax) {
   function onProxy(m) {
     PX = { ...PX, ...m };
     syncProxy(sheet);
+    // Можно ли включить WARP, становится известно отсюда.
+    if (onbBuilt) feat.sync(onb);
   }
   const TOR_NOTE = {
     auto: 'Сначала напрямую, а если Tor заблокирован — через встроенные мосты Snowflake и obfs4',
@@ -1935,6 +2018,7 @@ function createPanels(ax) {
       if (e.target.id === 'refCustomIn' && e.key === 'Enter') applyCustomReferer();
       if (e.target.id === 'dcTextIn' && e.key === 'Enter') applyDiscordText();
       if (e.target.id === 'nsIn' && e.key === 'Enter') addSleepSite();
+      if (e.target.id === 'gameIn' && e.key === 'Enter') addGame();
       if (e.target.id === 'pxBypassIn' && e.key === 'Enter') addBypassSite();
     });
     sheet.addEventListener('pointerdown', dragBar);
@@ -2087,7 +2171,7 @@ function createPanels(ax) {
   const isOpen = () => sheet.classList.contains('on') && !leaving;
 
   // ---------- первый запуск ----------
-  const STEPS = ['hello', 'look', 'mine', 'data', 'ai', 'system', 'privacy', 'done'];
+  const STEPS = ['hello', 'look', 'mine', 'funcs', 'data', 'system', 'privacy', 'done'];
   let step = 0;
   let onbBuilt = false;
   // Шаг «mine»: виджеты и фон новой вкладки (ui/widgets.js) и готовые панели (ui/barkit.js).
@@ -2126,6 +2210,12 @@ function createPanels(ax) {
             <button class="btn ghost" id="onbMineUndo" title="Отменить последнее" aria-label="Отменить последнее">${icon('undo')}</button></div>
           <div class="onb-mbody" id="onbMine"><div class="onb-mbar" id="onbMineBar" hidden></div></div>
         </section>
+        <section class="step onb-funcs" data-step="funcs">
+          <h2>Какие функции включить?</h2>
+          <p class="lead">Выключите лишнее — и его кнопки не будет возле адресной строки. Вернуть можно в «Настройки → Функции».</p>
+          ${feat.tiles()}
+          ${feat.netTiles()}
+        </section>
         <section class="step" data-step="data">
           <div class="step-ic">${icon('download')}</div>
           <h2 id="onbImpTitle">Перенести из другого браузера?</h2>
@@ -2134,14 +2224,6 @@ function createPanels(ax) {
           <div class="onb-list" id="onbImpList"><span>${icon('check')}Закладки со всеми папками</span><span>${icon('check')}История — для подсказок и плиток</span><span class="muted">${icon('lock')}Пароли и входы — нет: браузеры не отдают их другим программам</span></div>
           <div class="onb-result" id="onbImport"></div>
           <div class="onb-actions"><button class="btn primary big" data-act="import" id="onbImpBtn">Перенести</button><button class="btn ghost big" data-onb="next" id="onbImpSkip">Пропустить</button></div>
-        </section>
-        <section class="step" data-step="ai">
-          <div class="step-ic">${icon('sparkles')}</div>
-          <h2>Поиск и ИИ</h2>
-          <p class="lead">Запрос из адресной строки уходит в <span class="se-name">DuckDuckGo</span>, а рядом сразу отвечает Google AI Mode. Поисковую систему можно сменить в настройках.</p>
-          <div class="card onb-cardw">
-            ${row('Двойной поиск', 'Можно переключать кнопкой ✦ в адресной строке', toggle('data-bkey', 'double_search'))}
-          </div>
         </section>
         <section class="step" data-step="system">
           <div class="step-ic">${icon('monitor')}</div>
@@ -2160,6 +2242,7 @@ function createPanels(ax) {
             ${row('Проверять обновления', 'При запуске и раз в несколько часов Bastion узнаёт у GitHub номер последней версии', toggle('data-bkey', 'check_updates'), 'id="onbUpdRow"')}
             ${row('Подсказки поиска', 'Пока вы набираете запрос, текст уходит в выбранную поисковую систему — она подсказывает популярные запросы', toggle('data-bkey', 'search_suggest'))}
             ${row('Списки фильтров рекламы', 'Раз в 4 дня Bastion скачивает свежие EasyList, EasyPrivacy, RuAdList и EasyList Cookie — только сами списки, ничего о вас', toggle('data-bkey', 'adblock_updates'))}
+            ${row('Пропуск рекламы в роликах YouTube', 'Открытая база SponsorBlock подсказывает, где реклама. Ей уходят 4 знака хеша, общие для многих роликов, а не номер вашего', toggle('data-bkey', 'sponsor'))}
             ${row('Статус в Discord', 'Если запущен Discord, друзья увидят в вашем профиле, что открыт Bastion. Сайты он не показывает', toggle('data-bkey', 'discord'))}
           </div>
           <p class="onb-small">Подробно — в Настройки → Система → «Политика конфиденциальности»</p>
@@ -2168,6 +2251,7 @@ function createPanels(ax) {
           <div class="done-mark">${icon('check')}</div>
           <h2>Готово</h2>
           <p class="lead"><kbd>Ctrl</kbd><kbd>K</kbd> — панель ИИ, <kbd>Ctrl</kbd><kbd>,</kbd> — настройки.<br>Виджеты и фон — кнопка «Настроить» на новой вкладке.</p>
+          <p class="onb-small onb-net" id="onbNet" hidden></p>
           <div class="onb-actions"><button class="btn primary big" data-onb="finish">Начать пользоваться</button></div>
         </section>
       </div>
@@ -2191,17 +2275,21 @@ function createPanels(ax) {
       if (b.id === 'onbMineUndo') { (mine === 'bar' ? ax.barReady : ax.guide).undo(); syncMine(); return; }
       // Список виджетов и фонов обслуживает ui/widgets.js.
       if (b.closest('.nte-side')) return;
+      if (/^warp-(terms|privacy)$/.test(b.dataset.act || '')) ax.toast('Страница ждёт во вкладке — откроется после приветствия');
       onClick(e);
     });
   }
 
-  function dock(on) {
-    if (on === docked) return;
-    docked = on;
+  // Приветствие у края окна, а рядом — сам браузер: видно, что меняется.
+  function aside(on) {
     onb.classList.toggle('dock', on);
     document.documentElement.classList.toggle('onb-dock', on);
     // Панель браузера здесь — только показать, как она выглядит.
     for (const id of ['row1', 'row2', 'side', 'bmbar']) document.getElementById(id).inert = on;
+  }
+  function dock(on) {
+    if (on === docked) return;
+    docked = on;
     if (!on) { ax.needNewtab(null); ax.guide.start(null); return; }
     mine = 'widgets';
     startMine();
@@ -2236,8 +2324,13 @@ function createPanels(ax) {
     const nav = $('.onb-nav', onb);
     nav.classList.toggle('hide', step === 0 || step === STEPS.length - 1);
     $('[data-onb=back]', nav).style.visibility = step > 1 ? 'visible' : 'hidden';
+    aside(['mine', 'funcs'].includes(STEPS[step]));
     dock(STEPS[step] === 'mine');
+    if (STEPS[step] === 'funcs') feat.keep();
+    $('.onb-card', onb).scrollTop = 0;
     syncScope(onb);
+    feat.sync(onb);
+    syncDone();
     syncOnbSystem();
     syncOnbImport();
   }
@@ -2253,7 +2346,13 @@ function createPanels(ax) {
     ax.B.onboarded = true;
     ax.saveSettings(true);
     ax.setOverlay('onb', false);
-    setTimeout(() => { onb.classList.remove('on', 'leaving'); }, ax.ms(450) + 30);
+    setTimeout(() => { onb.classList.remove('on', 'leaving'); feat.finish(); }, ax.ms(450) + 30);
+  }
+  // Выбрали WARP или Tor — предупреждаем о перезапуске до последней кнопки.
+  function syncDone() {
+    const net = feat.net();
+    $('#onbNet').hidden = !net;
+    $('#onbNet').textContent = net === 'tor' ? 'Сейчас Bastion перезапустится и подключится к Tor.' : 'Сейчас Bastion подготовит WARP и один раз перезапустится.';
   }
 
   function syncOnbSystem() {
@@ -2335,5 +2434,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, onGame, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

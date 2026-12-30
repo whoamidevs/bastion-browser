@@ -11,6 +11,9 @@ mod discord;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
+mod forget;
+mod game;
+mod handover;
 mod history_page;
 mod newtab_tiles;
 mod overview;
@@ -24,7 +27,9 @@ mod tab_actions;
 mod tab_groups;
 mod task_manager;
 mod translation;
+pub(crate) mod trouble;
 mod waking;
+mod warm;
 mod web_apps;
 mod windows;
 mod workspaces;
@@ -143,6 +148,13 @@ pub struct App {
     /// перестаёт сообщать о загрузке и не может её завершить, поэтому держим
     /// его скрытым, пока загрузка не закончится.
     parked: Vec<(TabId, WebView)>,
+    /// Прежние страницы окон: ещё на экране, пока под ними рисуются новые (`app/handover.rs`).
+    leaving: Vec<handover::Leaving>,
+    leaving_token: u64,
+    /// Страница только что закрытой вкладки — для `activate`.
+    lingering: Option<WebView>,
+    /// Готовая страница для новой вкладки, в которой начали печатать (`app/warm.rs`).
+    warm: Option<warm::Warm>,
     /// Окружение вкладок инкогнито, пока открыто хоть одно окно инкогнито.
     incognito: Option<tab_webview::Incognito>,
     /// Окно, где лежит спрятанный webview окружения инкогнито.
@@ -221,6 +233,8 @@ pub struct App {
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
     updater: Updater,
+    /// Игровой режим (см. `app::game`).
+    game: game::State,
     /// Запущены сразу после обновления: скажем об этом, когда интерфейс будет готов.
     just_updated: bool,
     /// `shutdown` уже сохранил состояние.
@@ -259,6 +273,10 @@ pub struct App {
     launched_at: u64,
     /// Страница загрузок: повторы загрузок, которые ещё не начались.
     dl_page: downloads_page::State,
+    /// Сайты, которые не открылись или сломались: что замечено и что пробуем.
+    trouble: trouble::State,
+    /// Сайты, которые надо забыть после закрытия.
+    forget: forget::State,
 }
 
 impl App {
@@ -421,6 +439,10 @@ impl App {
         let mut app = Self {
             tabs: TabStore::default(),
             parked: Vec::new(),
+            leaving: Vec::new(),
+            leaving_token: 0,
+            lingering: None,
+            warm: None,
             incognito: None,
             incognito_win: 0,
             ai,
@@ -474,6 +496,7 @@ impl App {
             importing: false,
             force_dark,
             updater,
+            game: game::State::default(),
             just_updated,
             closed: false,
             quit: false,
@@ -491,12 +514,15 @@ impl App {
             net,
             tasks: task_manager::State::default(),
             dl_page: downloads_page::State::default(),
+            trouble: trouble::State::default(),
+            forget: forget::State::default(),
             discord: crate::discord::Presence::default(),
             discord_state: crate::discord::State::default(),
             launched_at: crate::storage::now_secs(),
         };
         app.sync_tracking();
         app.sync_identity();
+        app.forget_load();
         app.tabs.set_spaces_enabled(app.spaces_setting());
         app.sync_overview_setting();
         app.restore_session(event_loop, session, open);
@@ -546,6 +572,10 @@ impl App {
             UserEvent::KeyboardOnWindow(_) => self.keyboard_from_window(),
             UserEvent::Adblock(event) => self.on_adblock(event),
             UserEvent::Shield(tab) => self.push_watched(tab),
+            UserEvent::Trouble(event) => self.on_trouble(event),
+            UserEvent::Face { id, page, raw } => self.on_face(id, page, &raw),
+            UserEvent::Forget => self.forget_due(),
+            UserEvent::NewFace => self.face_changed(true),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
             UserEvent::Proxy(health) => self.on_proxy_health(health),
@@ -687,6 +717,7 @@ impl App {
                     self.settings_left();
                 }
             }
+            UserEvent::Drawn(token) => self.on_drawn(token),
             UserEvent::Waking(id, event) => self.on_waking(id, event),
             UserEvent::AppLink(event) => self.on_app_link(event),
             UserEvent::Passwords(event) => self.password_event(*event),
@@ -790,6 +821,7 @@ impl App {
                 self.push_adblock();
                 self.push_shield();
                 self.push_discord();
+                self.push_game();
                 self.push_update_offer();
                 self.push_update(false);
                 self.push_answers(false);
@@ -1089,6 +1121,7 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
+            UiCmd::Warm => self.warm_up(),
             UiCmd::Weather { city } => self.ask_weather(city.trim()),
             UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
             UiCmd::Overview { open } => self.set_overview(open),
@@ -1181,6 +1214,7 @@ impl App {
                     self.settings.colors.page = page;
                     if scheme_changed {
                         self.settings.colors.scheme = scheme;
+                        self.warm = None;
                         self.apply_site_theme();
                         // Страница Google в панели перекрашивается не сразу.
                         if self.ai.webview.is_some() {
@@ -1323,6 +1357,10 @@ impl App {
             UiCmd::ShieldWatchers { clear } => self.shield_watchers(clear),
             UiCmd::ShieldAllow { site } => self.shield_list(&site, true),
             UiCmd::ShieldForget { site } => self.shield_list(&site, false),
+            UiCmd::Trouble { act, step } => self.trouble_act(act, step),
+            UiCmd::ShieldRemember { site, on } => self.remember_site(&site, on),
+            UiCmd::ShieldFace => self.shield_face(),
+            UiCmd::ShieldNewFace { data } => self.new_face(data),
             UiCmd::PermissionDefault { kind, block } => self.set_permission_default(kind, block),
             UiCmd::ForgetAppLink { site, scheme } => self.forget_app_link(&site, &scheme),
             UiCmd::Zoom { step } => self.zoom_from_bubble(step),
@@ -1457,6 +1495,7 @@ impl App {
             _ if hotkey.is_page_tool() => self.page_hotkey(hotkey),
             Hotkey::Reload | Hotkey::Back | Hotkey::Forward => {
                 let Some(id) = active else { return Ok(()) };
+                self.trouble_by_hand(id);
                 let Some(tab) = self.tabs.get(id) else {
                     return Ok(());
                 };
@@ -1634,11 +1673,21 @@ impl App {
         // спрячет `apply_layout`.
         let side = self.tabs.partner(id);
         let prev = self.active().filter(|&p| p != id);
+        // Прежняя страница — на экране, пока не нарисуется новая (см. `app/handover.rs`).
+        let leaving = match self.lingering.take() {
+            Some(closed) => Some(handover::Page::Closed(Box::new(closed))),
+            None => prev
+                .filter(|&p| self.can_linger(p))
+                .map(handover::Page::Tab),
+        };
+        let leaving = leaving.filter(|_| side.is_none());
+        let held = leaving.is_some();
         if let Some(prev) = prev
             && let Some(tab) = self.tabs.get_mut(prev)
         {
             tab.last_active = Instant::now();
             if side != Some(prev)
+                && !held
                 && let Some(webview) = &tab.webview
             {
                 let _ = webview.set_visible(false);
@@ -1650,13 +1699,22 @@ impl App {
             self.mini_finish(side);
         }
         self.tabs.set_active(id);
+        self.drop_stale_warm();
+        match leaving {
+            Some(page) => self.begin_handover(page, id),
+            None => self.end_handover(win),
+        }
         self.close_app_link_unless(id);
         // Запросы уснувших страниц устарели: проснувшаяся спросит заново.
         self.prune_permission_asks();
-        if self.tabs.get(id).is_some_and(|t| t.is_sleeping())
-            && let Err(err) = self.wake(id)
-        {
-            eprintln!("не удалось разбудить вкладку: {err:#}");
+        let fresh = self.tabs.get(id).is_some_and(|t| t.is_sleeping());
+        if fresh {
+            if let Err(err) = self.wake(id) {
+                eprintln!("не удалось разбудить вкладку: {err:#}");
+            }
+            if held {
+                self.keep_leaving_on_top();
+            }
         }
         let mut internal = false;
         for (shown, active) in [(Some(id), true), (side, false)] {
@@ -1695,7 +1753,15 @@ impl App {
         self.limit_live_tabs();
         self.session_dirty = true;
         self.push_state();
+        if held {
+            self.await_drawn(id);
+            // Страницу, созданную под прежней, движок показал без клавиатуры.
+            if fresh {
+                self.focus_active_page();
+            }
+        }
         for shown in std::iter::once(id).chain(side) {
+            self.trouble_shown(shown);
             self.thumb_soon(shown);
         }
         // Вкладка, на которую перешли, могла ждать ответа на запрос разрешения.
@@ -1750,7 +1816,9 @@ impl App {
             id,
             url: &url,
             bounds,
-            visible: (shown || side) && !covered && !waking,
+            // Новое окно движка встаёт поверх всех: пока на экране прежняя страница, его
+            // покажет `apply_layout`, уже под ней.
+            visible: (shown || side) && !covered && !waking && !self.has_leaving(),
             focus: shown,
             look: self.look(),
             ai,
@@ -1758,8 +1826,15 @@ impl App {
             zoom,
             private: tab.private,
         };
-        let webview =
-            tab_webview::build_tab(&self.wins[at].window, &mut self.context, &self.events, spec)?;
+        let webview = match self.take_warm(&spec) {
+            Some(webview) => webview,
+            None => tab_webview::build_tab(
+                &self.wins[at].window,
+                &mut self.context,
+                &self.events,
+                spec,
+            )?,
+        };
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.webview = Some(webview);
             tab.loading = true;
@@ -1937,6 +2012,7 @@ impl App {
         let was_active = self.tabs.is_active(id);
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
+        self.trouble_gone(id);
         crate::adblock::forget(id);
         crate::tabs::thumbs::forget(id);
         // Закрытые настройки, история, диспетчер задач и загрузки возвращают туда,
@@ -1953,11 +2029,17 @@ impl App {
             self.leave_settings();
         }
         self.park_if_busy(id);
-        let closed = self.tabs.remove(id, remember);
+        let linger = self.can_linger(id);
+        let mut closed = self.tabs.remove(id, remember);
+        if linger {
+            self.lingering = closed.as_mut().and_then(|t| t.webview.take());
+        }
         self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
         drop(closed);
+        self.forget_tick();
         self.session_dirty = true;
         if self.tabs.count(win) == 0 {
+            self.lingering = None;
             // Как в Chrome: последняя вкладка закрывает окно. Последнее окно закрывается
             // тем же путём, что и по кнопке ×: `shutdown` сохранит пустую сессию
             // (следующий запуск начнётся с новой вкладки) и список загрузок.
@@ -1980,6 +2062,7 @@ impl App {
             }
             self.push_state();
         }
+        self.lingering = None;
         if !self.quit {
             self.enter(back);
         }
@@ -2175,6 +2258,7 @@ impl App {
             }
         }
         self.session_dirty = true;
+        self.forget_seen(id);
         // Записанное посещение — и страницам расширений (`chrome.history.onVisited`).
         #[cfg(windows)]
         if !started {
@@ -2182,6 +2266,9 @@ impl App {
         }
         // Страница другого сайта — со своим масштабом.
         self.sync_page_zoom(id, started);
+        if started {
+            self.sync_even(self.settings.shield_window);
+        }
         if started {
             self.mirror_search(id, &prev);
         } else {
@@ -2192,6 +2279,12 @@ impl App {
         self.push_state();
         if !source {
             self.translate_load(id, started);
+            if started {
+                let url = self.tabs.get(id).map(|t| t.url.clone()).unwrap_or_default();
+                self.trouble_started(id, &url);
+            } else {
+                self.trouble_finished(id);
+            }
         }
     }
 
@@ -2589,7 +2682,10 @@ impl App {
         let sent_sites = incoming.no_sleep_sites.clone();
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
+        let old_window = self.settings.shield_window;
         self.settings.apply(incoming);
+        // Готовая страница собрана по прежним настройкам.
+        self.warm = None;
         #[cfg(target_os = "linux")]
         crate::tabs::foreign::apply(&self.win().ui, self.settings.refuses_foreign_cookies());
         crate::reports::set_auto(self.settings.crash_reports);
@@ -2621,11 +2717,13 @@ impl App {
         self.sync_tracking();
         self.sync_web_apps();
         self.sync_identity();
+        self.sync_even(old_window);
         if self.settings.proxy_choice() != old_choice {
             self.proxy_choice_changed();
         }
         self.sync_adblock();
         self.push_discord();
+        self.game_settings_changed();
         self.ai.set_google_header(self.settings.ai_google_header);
         if self.settings.no_sleep_sites != old_sites {
             self.sites_changed();
@@ -2858,7 +2956,7 @@ impl App {
     }
 
     fn persist_settings(&self) {
-        if let Err(err) = self.settings.save(&self.paths) {
+        if let Err(err) = self.settings.save_later(&self.paths) {
             eprintln!("настройки не сохранены: {err:#}");
         }
     }
@@ -2940,6 +3038,7 @@ impl App {
     /// не видно (переключили или закрыли вкладку, спрятали панель ИИ), выходит
     /// из полного экрана: окно не должно остаться без рамки и без интерфейса.
     fn sync_fullscreen(&mut self) {
+        self.end_handover(self.cur);
         let visible = match self.win().fullscreen.page {
             Some(Owner::Tab(id)) => {
                 self.active() == Some(id) && self.tabs.get(id).is_some_and(|t| t.webview.is_some())
@@ -3075,6 +3174,9 @@ impl App {
             self.close_extension_popup();
         }
         self.win_mut().overlay = open;
+        if open {
+            self.end_handover(self.cur);
+        }
         if open
             && let Some(show) = &self.mini
             && self.tabs.win_of(show.id) == Some(self.cur)
@@ -3271,11 +3373,13 @@ impl App {
             self.sync_fullscreen();
         }
         self.drop_unanswered();
+        self.drop_stale_warm();
         let idle = self.idle_limit();
         self.sleep_idle_tabs(idle);
         self.limit_live_tabs();
         self.prune_permission_asks();
         self.passwords_tick();
+        self.forget_tick();
         self.thumbs_tick();
         #[cfg(windows)]
         self.drop_idle_extension_host();
@@ -3283,7 +3387,8 @@ impl App {
         if !self.downloads.busy_untracked() {
             self.ai.sleep_if_idle(idle);
         }
-        self.sleep_web_apps(idle);
+        self.sleep_web_apps(idle, &[]);
+        self.game_step();
         if self.session_dirty {
             self.save_session();
         }
@@ -3386,7 +3491,7 @@ impl App {
         let Some(webview) = &tab.webview else {
             return;
         };
-        let asked = script::ask(webview, sleep::PROBE, move |raw| {
+        let asked = script::ask(webview, &sleep::probe(), move |raw| {
             let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
         });
         if asked {
@@ -3456,6 +3561,7 @@ impl App {
         }
         tab.webview = None;
         tab.scroll = (page.y.is_finite() && page.y > 0.0).then_some(page.y);
+        self.game_slept(id);
         self.push_state();
     }
 
@@ -3618,6 +3724,7 @@ impl App {
         self.adblock.save_if_dirty();
         self.passwords.shutdown();
         self.persist_settings();
+        crate::storage::flush();
     }
 
     // ---------- обновления ----------
@@ -3690,6 +3797,10 @@ impl App {
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
                     waking: t.is_waking(),
+                    shot: ((t.is_sleeping() || t.is_waking()) && self.tabs.is_active(t.id))
+                        .then(|| crate::tabs::thumbs::view(t.id, &t.url))
+                        .flatten()
+                        .map(|v| v.src),
                     ai: t.ai,
                     bookmarked: self.bookmarks.contains(&t.url),
                     no_sleep: t.no_sleep,

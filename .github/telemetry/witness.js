@@ -79,6 +79,13 @@
   const css = new Set();
   method(window.CSS, 'supports', (_, a) => { css.add(a.join()); if ([20, 60].includes(css.size)) tell('css-supports', css.size); });
 
+  // Проверяют, не подменено ли что: смотрят текст родных функций и описания свойств.
+  const NText = Function.prototype.toString;
+  let probes = 0;
+  method(Function.prototype, 'toString', (self) => { if (probes < 40 && /\[native code\]/.test(apply(NText, self, []))) { probes++; if (probes === 1 || probes === 15 || probes === 40) tell('lie-check', `toString ${probes}`); } });
+  const guarded = new Set([Navigator.prototype, navigator, Screen.prototype, screen, HTMLCanvasElement.prototype, P('WebGLRenderingContext'), P('CanvasRenderingContext2D'), P('AudioBuffer')]);
+  for (const n of ['getOwnPropertyDescriptor', 'getOwnPropertyNames', 'getOwnPropertyDescriptors']) method(Object, n, (_, a) => { if (guarded.has(a[0])) tell('lie-check', `${n} ${String(a[1] || '').slice(0, 30)}`); });
+
   // Рекламные API движка и доступ к кукам чужого сайта.
   each('ads-api', Document.prototype, ['browsingTopics', 'hasPrivateToken']);
   each('ads-api', Navigator.prototype, ['joinAdInterestGroup', 'runAdAuction', 'getInterestGroupAdAuctionData', 'createAuctionNonce', 'deprecatedRunAdAuctionEnforcesKAnonymity']);

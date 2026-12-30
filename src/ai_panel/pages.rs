@@ -120,7 +120,7 @@ pub fn on_navigation(url: &str, events: &EventLoopProxy<UserEvent>) -> bool {
 }
 
 /// Переход всей панели на `url`: `true` — он остаётся в панели. Адрес для вкладки
-/// уходит приложению: оно спросит панель, был ли клик (см. [`CLICK_PROBE`]).
+/// уходит приложению: оно спросит панель, был ли клик (см. [`click_probe`]).
 fn enter(url: &str, events: &EventLoopProxy<UserEvent>) -> bool {
     match decide(url) {
         Nav::Stay => true,
@@ -174,14 +174,19 @@ pub fn guard(_webview: &WebView, _events: EventLoopProxy<UserEvent>) {}
 /// Вопрос панели: сколько миллисекунд назад человек кликал или нажимал клавишу
 /// (`links::TRACKER`, `-1` — неизвестно) и не во фрейме ли страницы фокус —
 /// клики во фреймах скрипт главной страницы не видит. Ответ разбирает [`clicked`].
-pub const CLICK_PROBE: &str = "[typeof window.__bastionInputAgo === 'function' ? window.__bastionInputAgo() : -1, document.activeElement instanceof HTMLIFrameElement]";
+pub fn click_probe() -> String {
+    format!(
+        "[{}, document.activeElement instanceof HTMLIFrameElement]",
+        crate::tabs::external::input_probe()
+    )
+}
 
 /// Сколько после клика переход ещё считается «по клику». Дольше, чем у ссылок на
 /// приложения (`external::INPUT_FRESH_MS`): скрипт Google уходит со страницы не
 /// всегда сразу, а лишняя вкладка — не программа, запущенная без спроса.
 const CLICK_FRESH_MS: f64 = 3000.0;
 
-/// Ответ на [`CLICK_PROBE`]: переход начал человек — открыть его во вкладке.
+/// Ответ на [`click_probe`]: переход начал человек — открыть его во вкладке.
 /// Невнятный ответ — нет.
 pub fn clicked(raw: &str) -> bool {
     serde_json::from_str::<(f64, bool)>(raw)
@@ -345,7 +350,7 @@ mod tests {
         for raw in ["", "null", "true", "120", "[\"120\",false]", "[120]"] {
             assert!(!clicked(raw), "{raw}");
         }
-        assert!(CLICK_PROBE.contains("window.__bastionInputAgo()"));
-        assert!(crate::tabs::links::TRACKER.contains("'__bastionInputAgo'"));
+        assert!(click_probe().contains("n:'inputAgo'"));
+        assert!(crate::tabs::links::TRACKER.contains("=== 'inputAgo'"));
     }
 }
