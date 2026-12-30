@@ -223,10 +223,11 @@ impl App {
                     self.trouble_seen(tab, load, round, &look);
                 }
             }
+            Event::Failed { tab, .. } if self.tabs.get(tab).is_none() => {}
             Event::Failed { tab, kind } => {
-                if let Some(loads) = self.trouble.loads.get_mut(&tab) {
-                    loads.fail(Instant::now());
-                }
+                // На Mac о загрузке, которая не удалась, раньше отказа ничего не приходит.
+                let loads = self.trouble.loads.entry(tab).or_default();
+                loads.fail(Instant::now());
                 if self.settings.shield_help || self.trouble.cases.contains_key(&tab) {
                     self.trouble_found(tab, Trouble::of_failure(kind), 0);
                 }
