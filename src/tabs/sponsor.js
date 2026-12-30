@@ -23,7 +23,7 @@
   const known = new Map();
   async function ask(id) {
     const hash = await digest('SHA-256', new TextEncoder().encode(id));
-    // Базе уходят только первые 4 знака из 64: по ним подходят сотни роликов, нужный выбираем здесь.
+    // Базе уходят только первые 4 знака из 64: по ним подходят тысячи роликов, нужный выбираем здесь.
     const prefix = Array.from(new Uint8Array(hash, 0, 2), (b) => b.toString(16).padStart(2, '0')).join('');
     const kinds = encodeURIComponent(JSON.stringify(Object.keys(C.kinds)));
     const r = await get(`${C.api}/${prefix}?categories=${kinds}&actionType=skip`, { credentials: 'omit', referrerPolicy: 'no-referrer' });

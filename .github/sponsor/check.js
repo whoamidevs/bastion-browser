@@ -162,12 +162,12 @@ async function live(browser) {
         const x = p.querySelector('video');
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         x.muted = true;
-        for (let i = 0; i < 25 && (p.classList.contains('ad-showing') || !(x.duration > 0)); i += 1) { x.play().catch(() => {}); await sleep(1000); }
+        for (let i = 0; i < 25 && (p.classList.contains('ad-showing') || !(x.duration > 0)); i += 1) { p.mute?.(); p.playVideo?.(); await sleep(1000); }
         x.currentTime = Math.max(0, from - 1);
-        x.play().catch(() => {});
+        p.playVideo?.();
         let note = '';
         for (let i = 0; i < 60 && !note; i += 1) { await sleep(200); note = p.querySelector('[data-bastion-skip]')?.shadowRoot.textContent || ''; }
-        return { note, at: x.currentTime, to, duration: x.duration, state: p.getPlayerState?.(), error: p.querySelector('.ytp-error')?.innerText || '' };
+        return { note, at: x.currentTime, to, duration: x.duration, state: p.getPlayerState?.(), error: p.querySelector('.ytp-error')?.innerText || '', why: p.getPlayerResponse?.()?.playabilityStatus?.reason || '' };
       }, s.segment);
       if (out.note) skipped += 1;
       console.log(`${id}: вставка ${s.segment}, проба ${probe}, ответы ${answers}, ${JSON.stringify(out)} ${blocked.join(' | ')}`);
