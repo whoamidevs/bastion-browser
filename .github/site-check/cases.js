@@ -124,6 +124,7 @@ const files = {
       window: [screenX, screenY, screenLeft, outerWidth === screen.availWidth, outerHeight === screen.availHeight, e.screenX, window.at, screen.width].join(),
       media: [m('(device-width: 1920px)'), m('(device-width: ' + (1280) + 'px)'), m('(min-device-width: 1900px) and (max-device-width: 1930px)'), m('(min-width: 1px)')].join(),
       brands: ua.brands.map((b) => b.brand).sort().join('|'), full: high.fullVersionList.map((b) => b.brand).sort().join('|'), json: ua.toJSON().brands.length,
+      ads: ['browsingTopics' in document, 'attributionSrc' in HTMLImageElement.prototype, 'setAttributionReporting' in XMLHttpRequest.prototype, 'adAuctionHeaders' in HTMLIFrameElement.prototype, 'ProtectedAudience' in window].filter(Boolean).length,
       webview: [typeof chrome === 'object' && 'webview' in chrome, typeof window.taken].join(),
     };
   };`,
@@ -220,7 +221,7 @@ const want = ['actions|track.test|0', 'canvas|track.test|0', 'fonts|fonts.test|0
   const plain = 'Chromium|Microsoft Edge|Not_A Brand';
   const same = {
     life: 'сеанс,7,365,200,7,нет', referrer: 'https://ask.test/', prompt: 'NetworkError', window: '0,0,0,true,true,700,true,1920',
-    media: 'true,false,true,true', brands: plain, full: plain, json: 3, webview: 'false,undefined',
+    media: 'true,false,true,true', brands: plain, full: plain, json: 3, webview: 'false,undefined', ads: 0,
   };
   for (const [k, v] of Object.entries(same)) if (veiled[k] !== v) errors.push(`${k}: ${veiled[k]}, а ждали ${v}`);
   await sixth.waitForTimeout(600);

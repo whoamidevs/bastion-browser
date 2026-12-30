@@ -45,6 +45,15 @@
   const wv = paged && chr && chr.webview;
   const wvPost = wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
   if (C.edge && chr) try { delete chr.webview; } catch { /* движок не отдал */ }
+  // Рекламные API (темы по истории, учёт показов, торги за показ), которых в Edge нет, а в
+  // WebView2 остались: и лишняя примета, и помощь рекламным сетям.
+  if (C.edge && doc) {
+    for (const [name, ...keys] of [
+      ['Document', 'browsingTopics'], ['HTMLIFrameElement', 'browsingTopics', 'adAuctionHeaders'], ['HTMLImageElement', 'browsingTopics', 'attributionSrc'],
+      ['HTMLScriptElement', 'attributionSrc'], ['HTMLAnchorElement', 'attributionSrc'], ['HTMLAreaElement', 'attributionSrc'], ['XMLHttpRequest', 'setAttributionReporting'],
+    ]) for (const key of keys) try { delete win[name].prototype[key]; } catch { /* нет такого */ }
+    try { delete win.ProtectedAudience; } catch { /* нет такого */ }
+  }
   if (wvPost) apply(listen, win, [C.relay, (e) => { if (e.detail && e.detail.axsh) wvPost(e.detail); }, true]);
   // Linux и Mac: сообщение забирает скрипт изолированного мира по секретному имени события.
   const post = (msg) => {
