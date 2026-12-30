@@ -15,7 +15,7 @@ $env:BASTION_PEEK_LOG = "$Out\peek.log"
 $web = Serve "$Out\www" 8002 "$Out\http.log"
 $app = Start-Process $Bin 'http://127.0.0.1:8002/island.html' -PassThru -RedirectStandardError "$Out\bastion.log" -RedirectStandardOutput "$Out\bastion.out"
 # Чёлка раскрывается от движения мыши, а не от прыжка курсора: подводим по шагам.
-function Move($x, $y) {
+function Glide($x, $y) {
   foreach ($k in 5..0) { [void][W]::SetCursorPos($x + 4 * $k, $y); Start-Sleep -Milliseconds 30 }
 }
 $script:n = 0
@@ -29,7 +29,7 @@ function Video($name) {
   $s -gt 0.8
 }
 function Events { @(Select-String -Path "$Out\http.log" -Pattern 'event\?(\w+)-' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
-function Leave { Move ($r.L + 200) ($r.B - 120); Start-Sleep 1.5 }
+function Leave { Glide ($r.L + 200) ($r.B - 120); Start-Sleep 1.5 }
 try {
   Start-Sleep 15
   $r = Rect $app
@@ -39,38 +39,38 @@ try {
   Write-Host "окно $($r.L) $($r.T) $($r.Rt) $($r.B)"
   [void][W]::SetForegroundWindow($app.MainWindowHandle)
   Click ($r.L + 300) ($r.T + 300)
-  Need ((Events)[-1] -eq 'play') 'видео играет во вкладке'
+  Need (@(Events)[-1] -eq 'play') 'видео играет во вкладке'
   Keys '^t' 4
   [void](Video 'чёлка')
-  Move $x $y; Start-Sleep 2
+  Glide $x $y; Start-Sleep 2
   Need (Video 'выехало') 'навели мышь: видео выехало'
   # Кнопки чёлки шириной 400: крестик у края, левее «свернуть», «вкладка», «в окне», «играть».
   Click ($x + 83) $y
-  Need ((Events)[-1] -eq 'pause') 'пауза нажимается'
+  Need (@(Events)[-1] -eq 'pause') 'пауза нажимается'
   Need (Video 'пауза') 'на паузе видео ещё под чёлкой'
   Click ($x + 83) $y
-  Need ((Events)[-1] -eq 'play') '«играть» нажимается'
+  Need (@(Events)[-1] -eq 'play') '«играть» нажимается'
   Click ($x + 83) $y
   Leave
   Need (-not (Video 'мышь ушла')) 'мышь ушла: видео уехало'
-  Move $x $y; Start-Sleep 2
+  Glide $x $y; Start-Sleep 2
   Need (Video 'снова') 'на паузе видео выезжает снова'
   Click ($x + 158) $y
   Need (-not (Video 'свёрнут')) '«свернуть» прячет видео'
   Leave
   [void](Video 'свёрнут без мыши')
   Click $x ([Math]::Max($r.T, 0) + 5)
-  Move $x ($r.B - 120); Start-Sleep 1
-  Move $x $y; Start-Sleep 2
+  Glide $x ($r.B - 120); Start-Sleep 1
+  Glide $x $y; Start-Sleep 2
   Need (Video 'развёрнут') 'развернули: видео снова выезжает'
   Click ($x + 83) $y
-  Need ((Events)[-1] -eq 'play') 'играет перед закрытием'
+  Need (@(Events)[-1] -eq 'play') 'играет перед закрытием'
   # Крестик — у самого края экрана: мышь уводят вверх до упора.
   Click ($x + 183) ([Math]::Max($r.T, 0)) 2
   Need (-not (Video 'закрыт')) 'крестик закрывает видео'
-  Need ((Events)[-1] -eq 'pause') 'крестик ставит на паузу'
+  Need (@(Events)[-1] -eq 'pause') 'крестик ставит на паузу'
   Leave
-  Move $x $y; Start-Sleep 2
+  Glide $x $y; Start-Sleep 2
   Need (-not (Video 'закрыт совсем')) 'закрытый островок не возвращается'
 } finally {
   Stop-Process -Id $app.Id, $web.Id -Force -ErrorAction SilentlyContinue
