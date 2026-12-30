@@ -154,7 +154,7 @@ function createAdblock(ax) {
     face[m.page ? 'sees' : 'real'] = m.seen || {};
     if (!face.sees || !face.real) return;
     const box = $('#abcFace', card);
-    box.innerHTML = ax.shield.faceHtml(face.sees, face.real, m.via);
+    box.innerHTML = ax.shield.faceHtml(hostOf(ax.activeTab()?.url), face.sees, face.real, m.via);
     box.hidden = false;
     // Список занимает место замеченного: вместе они не поместились бы.
     $('#abcWatch', card).hidden = true;

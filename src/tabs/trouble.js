@@ -45,10 +45,12 @@
   // ---------- что страница говорит ----------
   const REFUSED = /access (to this page has been |is )?denied|you (have been|are|were) (been )?(temporarily )?blocked|(sorry|unfortunately),? you('ve| have) been blocked|unusual (traffic|activity)|pardon our interruption|(verify|confirm|make sure|prove|check)( that)? (you('re| are)|you’re) (a )?(human|not a (ro)?bot)|are you (a )?(robot|human)|human verification|request (was |has been )?blocked|automated (access|requests|queries)|доступ (к (сайту|странице|ресурсу) )?(временно )?(ограничен|запрещ[её]н|заблокирован)|(вы|что вы) не робот|необычн(ая|ую|ый) (активность|трафик)|подозрительн(ая|ую|ый) (активность|трафик)|checking your browser|zugriff verweigert|accès refusé|acceso denegado|accesso negato|acesso negado/i;
   const CRASHED = /client-side exception has occurred|unexpected application error|something went wrong|chunkloaderror|что-то пошло не так|произошла ошибка|algo salió mal|algo deu errado|une erreur est survenue|etwas ist schiefgelaufen/i;
+  const DOWN = /bad gateway|gateway time-?out|service (is )?(temporarily )?unavailable|internal server error|web server is down|error 5(0[0-4]|2\d)|ошибка 5(0[0-4]|2\d)|технические работы|under maintenance|scheduled maintenance/i;
   const ADS = /ad[\s-]?block|adguard|ublock|блокировщик|блокировк[аиу] рекламы|werbeblocker|bloque(ador|ur) d[e']\s?(anuncios|publicit)|広告ブロック/i;
   const PLEASE = /disabl|turn(ed|ing)? (it |your ad ?blocker )?off|deactivat|whitelist|allow(list)?|paus(e|ing)|отключ|выключ|разреш|добавьте|deaktiv|ausschalten|d[eé]sactiv|無効/i;
   // Проверка движка сама себя закрывает через несколько секунд — Rust смотрит ещё раз.
   if (text.length < 1200 && (REFUSED.test(text) || REFUSED.test(d.title))) out.says = 'refused';
+  else if (text.length < 600 && DOWN.test(`${d.title} ${text}`)) out.says = 'down';
   else if (text.length < 400 && CRASHED.test(text)) out.says = 'crashed';
   else {
     // Окно поверх страницы: что нарисовано посередине и к чему оно приколото.

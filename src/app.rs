@@ -557,6 +557,7 @@ impl App {
             UserEvent::Shield(tab) => self.push_watched(tab),
             UserEvent::Trouble(event) => self.on_trouble(event),
             UserEvent::Face { id, page, raw } => self.on_face(id, page, &raw),
+            UserEvent::Forget => self.forget_due(),
             UserEvent::NewFace => self.face_changed(true),
             #[cfg(windows)]
             UserEvent::Extensions(event) => self.on_extensions(event),
@@ -1974,6 +1975,7 @@ impl App {
         let closed = self.tabs.remove(id, remember);
         self.ai_tab_closed(closed.as_ref().and_then(|t| t.ai_query.as_deref()));
         drop(closed);
+        self.forget_tick();
         self.session_dirty = true;
         if self.tabs.count(win) == 0 {
             // Как в Chrome: последняя вкладка закрывает окно. Последнее окно закрывается

@@ -57,7 +57,7 @@ impl App {
             && self
                 .tabs
                 .get(id)
-                .is_some_and(|tab| !tab.is_internal() && self.shielded(&tab.url));
+                .is_some_and(|tab| tab.url.starts_with("http") && self.shielded(&tab.url));
         if !on {
             return rect;
         }

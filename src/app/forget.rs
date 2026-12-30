@@ -1,7 +1,8 @@
 //! Забывать сайты и менять личность (см. `tabs::forget`).
 //!
 //! «Забывать после закрытия»: пока сайт открыт хоть в одной вкладке, он работает как
-//! обычно; закрыли последнюю — через несколько секунд стираем его cookie и данные. Список
+//! обычно; закрыли последнюю — через несколько секунд стираем его cookie и данные. Ушли с
+//! сайта в той же вкладке — ждём дольше: он мог отправить на чужую страницу входа. Список
 //! того, что ещё предстоит забыть, лежит на диске: закрыли Bastion раньше — доделаем при
 //! следующем запуске. Инкогнито сюда не попадает, оно и так ничего не хранит.
 
@@ -27,6 +28,8 @@ use crate::{
 const FILE: &str = "forget.json";
 /// Столько сайт ещё помним после закрытия: вкладку можно вернуть Ctrl+Shift+T.
 const GRACE: Duration = Duration::from_secs(20);
+/// Столько сайт помним, если вкладка ушла с него дальше и ещё открыта.
+const LEFT: Duration = Duration::from_secs(10 * 60);
 /// Сколько имён из истории берём, когда стираем всё (Windows: своего списка у движка нет).
 const RECENT: usize = 600;
 
@@ -36,6 +39,10 @@ pub(super) struct State {
     seen: BTreeMap<String, BTreeSet<String>>,
     /// Закрыты, ждут [`GRACE`].
     closed: HashMap<String, Instant>,
+    /// Где вкладка была недавно: сайт → когда его там видели в последний раз.
+    trails: HashMap<TabId, HashMap<String, Instant>>,
+    /// Проверка по истечении [`GRACE`] уже заказана.
+    waking: bool,
     dirty: bool,
 }
 
@@ -60,6 +67,24 @@ impl State {
             self.closed.remove(&site);
             self.dirty |= self.seen.entry(site).or_default().insert(host);
         }
+    }
+
+    /// Во вкладке `id` сейчас сайт `site`.
+    fn stay(&mut self, id: TabId, site: &str, now: Instant) {
+        let trail = self.trails.entry(id).or_default();
+        trail.retain(|_, at| now.duration_since(*at) < LEFT);
+        trail.insert(site.to_owned(), now);
+    }
+
+    /// Сайты, на которых открытые вкладки `tabs` стоят или были недавно.
+    fn open(&mut self, tabs: &BTreeSet<TabId>, now: Instant) -> BTreeSet<String> {
+        self.trails.retain(|id, _| tabs.contains(id));
+        self.trails
+            .values()
+            .flatten()
+            .filter(|(_, at)| now.duration_since(**at) < LEFT)
+            .map(|(site, _)| site.clone())
+            .collect()
     }
 
     /// Какие сайты пора забыть: нигде не открыты дольше [`GRACE`] и не в исключениях.
@@ -105,10 +130,8 @@ impl App {
 
     /// Во вкладке открылась страница.
     pub(super) fn forget_seen(&mut self, id: TabId) {
-        if self.forgetting()
-            && let Some(tab) = self.tabs.get(id).filter(|tab| !tab.private)
-        {
-            self.forget.see(&tab.url);
+        if self.forgetting() && self.tabs.get(id).is_some_and(|tab| !tab.private) {
+            self.forget_tick();
         }
     }
 
@@ -137,21 +160,36 @@ impl App {
         self.cookie_view(live)
     }
 
-    /// Раз в тик: сайты, закрытые давно, — забыть.
+    /// Подошёл срок закрытых сайтов.
+    pub(super) fn forget_due(&mut self) {
+        self.forget.waking = false;
+        self.forget_tick();
+    }
+
+    /// Вкладка закрылась, ушла на другую страницу или прошёл тик: сайты, закрытые давно, —
+    /// забыть.
     pub(super) fn forget_tick(&mut self) {
         if self.forgetting() {
-            let open: BTreeSet<String> = self
-                .tabs
-                .iter()
-                .filter(|tab| !tab.private)
-                .filter_map(|tab| names(&tab.url).map(|(_, site)| site))
-                .collect();
-            // Настройку могли включить, когда вкладки уже открыты.
-            for url in self.tabs.iter().filter(|t| !t.private).map(|t| &t.url) {
-                self.forget.see(url);
+            let now = Instant::now();
+            let mut tabs = BTreeSet::new();
+            for tab in self.tabs.iter().filter(|tab| !tab.private) {
+                tabs.insert(tab.id);
+                self.forget.see(&tab.url);
+                if let Some((_, site)) = names(&tab.url) {
+                    self.forget.stay(tab.id, &site, now);
+                }
             }
+            let open = self.forget.open(&tabs, now);
             let kept = self.remembered();
-            let due = self.forget.due(&open, &kept, Instant::now());
+            let due = self.forget.due(&open, &kept, now);
+            if !self.forget.closed.is_empty() && !self.forget.waking {
+                self.forget.waking = true;
+                let events = self.events.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(GRACE + Duration::from_millis(500));
+                    let _ = events.send_event(UserEvent::Forget);
+                });
+            }
             if !due.is_empty() {
                 let hosts: BTreeSet<String> = due.values().flatten().cloned().collect();
                 let which = Which::Only(due.into_keys().collect());
@@ -166,6 +204,7 @@ impl App {
             // Выключили: что было открыто, больше не наше дело.
             self.forget = State {
                 dirty: true,
+                waking: self.forget.waking,
                 ..State::default()
             };
         }
@@ -256,9 +295,11 @@ impl App {
     }
 
     pub(super) fn face_changed(&mut self, data: bool) {
-        self.forget.seen.clear();
-        self.forget.closed.clear();
-        self.forget.dirty = true;
+        if data {
+            self.forget.seen.clear();
+            self.forget.closed.clear();
+            self.forget.dirty = true;
+        }
         self.reload_faces();
         self.send(&ToUi::Toast {
             text: if data {
@@ -313,6 +354,28 @@ mod tests {
         );
         assert!(state.due(&open, &kept, start + GRACE * 3).is_empty());
         assert_eq!(state.seen.len(), 1);
+    }
+
+    /// Вход через чужую страницу: сайт, который туда отправил, ещё нужен.
+    #[test]
+    fn site_left_in_the_same_tab_waits_longer() {
+        let mut state = State::default();
+        let start = Instant::now();
+        state.stay(1, "shop.example", start);
+        state.stay(1, "login.example", start + GRACE);
+        state.stay(2, "news.example", start);
+        let tabs = |ids: &[TabId]| ids.iter().copied().collect::<BTreeSet<_>>();
+        assert_eq!(state.open(&tabs(&[1, 2]), start + GRACE).len(), 3);
+        // Вторую вкладку закрыли: её сайт закрыт сразу.
+        assert_eq!(
+            state.open(&tabs(&[1]), start + GRACE),
+            set(&["login.example", "shop.example"])
+        );
+        state.stay(1, "login.example", start + LEFT);
+        assert_eq!(
+            state.open(&tabs(&[1]), start + LEFT),
+            set(&["login.example"])
+        );
     }
 
     #[test]

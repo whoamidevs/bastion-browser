@@ -134,17 +134,17 @@ function createShield(ax) {
     ['browser', 'Браузер'], ['system', 'Система'], ['langs', 'Языки'], ['zone', 'Часовой пояс'], ['screen', 'Экран'], ['window', 'Окно'], ['page', 'Размер страницы'],
     ['cpu', 'Ядер процессора'], ['memory', 'Память, ГБ'], ['gpu', 'Видеокарта'], ['canvas', 'Отпечаток картинки'], ['net', 'Сеть'], ['voices', 'Голосов для чтения'], ['from', 'Откуда вы пришли'],
   ];
-  function faceHtml(sees, real, via) {
+  function faceHtml(host, sees, real, via) {
     const line = (name, value, hid, tag) => `<div class="sh-row"><span class="sh-t"><b>${name}</b><small title="${esc(value)}">${esc(value)}</small></span><span class="sh-tag${hid ? ' ok' : ''}">${tag}</span></div>`;
     const ip = { tor: 'адрес Tor', warp: 'адрес Cloudflare', custom: 'адрес вашего прокси' }[via];
     const rows = FACE.filter(([k]) => sees[k]).map(([k, name]) => {
       const same = sees[k] === real[k];
       // Размер страницы у интерфейса другой: сравнивать не с чем.
-      if (k === 'page') return ax.B.shield_window === 'even' ? line(name, sees[k], true, 'ровный') : line(name, sees[k], false, 'настоящий');
+      if (k === 'page') return ax.B.shield_window === 'even' ? line(name, sees[k], true, 'ровный размер') : line(name, sees[k], false, 'настоящее');
       if (k === 'from') return line(name, sees[k], ax.B.shield_origin !== false, ax.B.shield_origin !== false ? 'без страницы' : 'целиком');
-      return line(name, sees[k], !same, same ? 'настоящее' : 'подмена');
+      return line(name, sees[k], !same, same ? 'настоящее' : 'подменено');
     });
-    return `<div class="sh-list sh-sees">${line('IP-адрес', ip || 'ваш настоящий', !!ip, ip ? 'скрыт' : 'виден')}${rows.join('')}</div>`;
+    return `<div class="sh-head">${icon('eye')}<b>Что видит ${esc(host)}</b></div><div class="sh-list sh-sees">${line('IP-адрес', ip || 'ваш настоящий', !!ip, ip ? 'скрыт' : 'виден')}${rows.join('')}</div>`;
   }
 
   // ---------- Настройки → Слежка ----------
@@ -181,7 +181,7 @@ function createShield(ax) {
       </div>
       <h4 data-sh>Память сайтов</h4><div class="card" data-sh>
         <div class="srow col" data-kw="cookie куки метки срок жизни год неделя день счётчик _ga узнают снова"><span class="sl"><b>Сколько живут метки слежки</b><small id="shTrailNote"></small></span>${chips(TRAIL, 'data-sh-trail', 'Сколько живут метки слежки')}</div>
-        ${row('Забывать сайт после закрытия', 'Закрыли последнюю вкладку сайта, и через полминуты стёрты его cookie, вход и всё, что он сохранил. Пока вкладка открыта, всё работает как обычно', tg('shield_forget'), 'data-kw="забывать стирать удалять cookie куки данные после закрытия вкладки автоудаление"')}
+        ${row('Забывать сайт после закрытия', 'Закрыли последнюю вкладку сайта, и через полминуты стёрты его cookie, вход и всё, что он сохранил. Ушли с сайта в той же вкладке, сотрётся через десять минут', tg('shield_forget'), 'data-kw="забывать стирать удалять cookie куки данные после закрытия вкладки автоудаление"')}
         <div data-sh-forget-on><div class="srow" data-kw="не забывать исключения помнить вход сайт"><span class="sl"><b>Не забывать</b><small>На этих сайтах вход останется. Добавить сайт можно и щитом в адресной строке</small></span></div>
         <div class="srow" data-kw="не забывать добавить сайт"><span class="inline"><input type="text" id="shKeep" placeholder="example.com" aria-label="Сайт" spellcheck="false" maxlength="2048"><button class="btn primary" data-sh-act="keep">Добавить</button></span></div>
         <div class="ns-list" id="shKept"></div></div>

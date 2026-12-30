@@ -1137,9 +1137,11 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .ck-del.sure{background:color-mix(in oklab,#e0524d 20%,transparent);color:color-mix(in oklab,#e0524d 70%,var(--t1))}
 .ck-del+.ck-del,.ck-del+.sh-box[hidden]+.ck-del{margin-top:6px}
 .sh-face .btn.sure{background:color-mix(in oklab,#e0524d 20%,transparent);color:color-mix(in oklab,#e0524d 70%,var(--t1))}
+[data-sh-forget-on]>.srow:first-child{border-top:1px solid var(--line)}
 .sh-sees{max-height:300px}
 .sh-sees .sh-t small{white-space:normal;overflow-wrap:anywhere}
 /* «Сайт не работает»: что случилось и что можно сделать (ui/trouble.js). */
+.dlp.hlp{padding:11px 6px 7px}
 .hlp .trp-head{align-items:flex-start}
 .hlp .trp-t{flex:1}
 .hlp .trp-t b,.hlp .trp-t small{line-height:1.38;overflow-wrap:anywhere}

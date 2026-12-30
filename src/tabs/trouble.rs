@@ -37,6 +37,8 @@ pub enum Event {
         tab: TabId,
         load: u64,
         round: usize,
+        /// Код ответа от движка, если страница его не знает (WebKit).
+        status: u16,
         raw: String,
     },
     /// Страница не открылась вовсе.
@@ -107,8 +109,27 @@ pub struct Look {
     /// Картинки, которые не загрузились и которые загрузились.
     pub dead: u32,
     pub alive: u32,
-    /// `refused`, `crashed`, `adwall` или пусто.
+    /// `refused`, `down`, `crashed`, `adwall` или пусто.
     pub says: String,
+}
+
+/// Код ответа, с которым открылась страница. В WebKit скрипт страницы его не видит, на Linux
+/// его говорит сам движок; 0 — узнать негде.
+#[cfg(target_os = "linux")]
+pub fn status(webview: &wry::WebView) -> u16 {
+    use webkit2gtk::{URIResponseExt, WebResourceExt, WebViewExt};
+    use wry::WebViewExtUnix;
+    webview
+        .webview()
+        .main_resource()
+        .and_then(|page| page.response())
+        .and_then(|response| u16::try_from(response.status_code()).ok())
+        .unwrap_or_default()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn status(_: &wry::WebView) -> u16 {
+    0
 }
 
 impl Look {
@@ -125,7 +146,7 @@ impl Look {
         if self.says == "adwall" {
             return Some(Trouble::Adwall);
         }
-        if (500..600).contains(&self.status) && short {
+        if self.says == "down" || ((500..600).contains(&self.status) && short) {
             return Some(Trouble::Down);
         }
         // 404 и похожие: сайт сам сказал, что страницы нет.
@@ -328,6 +349,7 @@ mod tests {
                 Trouble::Adwall,
             ),
             (r#"{"status":503,"text":60}"#, Trouble::Down),
+            (r#"{"status":0,"text":60,"says":"down"}"#, Trouble::Down),
             (
                 r#"{"status":200,"text":1500,"media":true,"dead":95,"alive":10}"#,
                 Trouble::Images,

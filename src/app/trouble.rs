@@ -204,11 +204,15 @@ impl App {
                 tab,
                 load,
                 round,
+                status,
                 raw,
             } => {
                 if same(self, tab, load)
-                    && let Some(look) = Look::parse(&raw)
+                    && let Some(mut look) = Look::parse(&raw)
                 {
+                    if look.status == 0 {
+                        look.status = status;
+                    }
                     self.trouble_seen(tab, load, round, &look);
                 }
             }
@@ -240,11 +244,13 @@ impl App {
             return;
         };
         let events = self.events.clone();
+        let status = crate::tabs::trouble::status(webview);
         script::ask(webview, crate::tabs::trouble::PROBE, move |raw| {
             let _ = events.send_event(UserEvent::Trouble(Event::Seen {
                 tab: id,
                 load,
                 round,
+                status,
                 raw,
             }));
         });

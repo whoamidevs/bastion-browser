@@ -35,6 +35,8 @@ pub enum UserEvent {
         page: bool,
         raw: String,
     },
+    /// Подошёл срок забыть закрытые сайты.
+    Forget,
     /// Данные сайтов стёрты: личность сменилась (`app::forget`).
     NewFace,
     #[cfg(windows)]

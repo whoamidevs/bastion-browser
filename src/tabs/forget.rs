@@ -22,7 +22,7 @@ impl Which {
     pub fn takes(&self, host: &str) -> bool {
         let host = host.trim_start_matches('.').to_ascii_lowercase();
         // Имя без точки — не сайт из интернета: свои страницы Bastion, localhost.
-        if !host.contains('.') || host.ends_with(".localhost") {
+        if !host.contains('.') || host == "bastion.localhost" {
             return false;
         }
         let site = crate::adblock::domain::site(&host);
