@@ -79,7 +79,12 @@ impl App {
     /// Решение для вкладки: «только сейчас», потом память. Вкладке инкогнито — решения
     /// этого сеанса инкогнито, а из обычного профиля только запреты, как в Chrome:
     /// разрешённое в обычном окне инкогнито спросит заново.
-    fn permission_state(&mut self, tab: TabId, site: Option<&str>, kind: Perm) -> Option<Decision> {
+    pub(super) fn permission_state(
+        &mut self,
+        tab: TabId,
+        site: Option<&str>,
+        kind: Perm,
+    ) -> Option<Decision> {
         if self
             .permissions
             .once

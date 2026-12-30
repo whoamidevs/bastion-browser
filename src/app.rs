@@ -11,6 +11,7 @@ mod discord;
 mod downloads_page;
 #[cfg(windows)]
 pub(crate) mod extensions;
+mod game;
 mod handover;
 mod history_page;
 mod newtab_tiles;
@@ -227,6 +228,8 @@ pub struct App {
     /// Принудительно тёмные сайты: аргумент запуска WebView2, меняется только перезапуском.
     force_dark: bool,
     updater: Updater,
+    /// Игровой режим (см. `app::game`).
+    game: game::State,
     /// Запущены сразу после обновления: скажем об этом, когда интерфейс будет готов.
     just_updated: bool,
     /// `shutdown` уже сохранил состояние.
@@ -483,6 +486,7 @@ impl App {
             importing: false,
             force_dark,
             updater,
+            game: game::State::default(),
             just_updated,
             closed: false,
             quit: false,
@@ -800,6 +804,7 @@ impl App {
                 self.push_adblock();
                 self.push_shield();
                 self.push_discord();
+                self.push_game();
                 self.push_update_offer();
                 self.push_update(false);
                 self.push_answers(false);
@@ -2669,6 +2674,7 @@ impl App {
         }
         self.sync_adblock();
         self.push_discord();
+        self.game_settings_changed();
         self.ai.set_google_header(self.settings.ai_google_header);
         if self.settings.no_sleep_sites != old_sites {
             self.sites_changed();
@@ -3330,7 +3336,8 @@ impl App {
         if !self.downloads.busy_untracked() {
             self.ai.sleep_if_idle(idle);
         }
-        self.sleep_web_apps(idle);
+        self.sleep_web_apps(idle, &[]);
+        self.game_step();
         if self.session_dirty {
             self.save_session();
         }
@@ -3503,6 +3510,7 @@ impl App {
         }
         tab.webview = None;
         tab.scroll = (page.y.is_finite() && page.y > 0.0).then_some(page.y);
+        self.game_slept(id);
         self.push_state();
     }
 

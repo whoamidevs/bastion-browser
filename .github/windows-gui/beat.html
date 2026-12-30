@@ -1,0 +1,7 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Страница</title>
+<body style="background:#eee">Каждую секунду стучит на сервер: стук пропал — вкладка спит.
+<script>
+const id = location.search.slice(1);
+document.title = id;
+setInterval(() => fetch('/beat-' + id + '?' + Date.now()).catch(() => {}), 1000);
+</script></body></html>

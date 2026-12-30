@@ -416,6 +416,8 @@ impl App {
             WindowEvent::Focused(true) => {
                 self.last_win = win;
                 self.sync_discord();
+                self.sync_minimized();
+                self.game_step();
             }
             _ => {}
         }
