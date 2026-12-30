@@ -5,9 +5,10 @@ $Out = $args[0]
 New-Item -ItemType Directory -Force $Out | Out-Null
 [IO.File]::WriteAllText("$Out\srv.py", @'
 import http.server, time, sys
+sys.stdout.reconfigure(line_buffering=True)
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
-        print(int(time.time()*1000), s.path, flush=True)
+        sys.stdout.write('%d %s\n' % (time.time()*1000, s.path))
         b = b"<!doctype html><html lang=ru><title>t</title><body style='background:#0f0'>x<script>requestAnimationFrame(()=>requestAnimationFrame(()=>fetch('/seen'+location.pathname)))</script>" if s.path.startswith('/p') else b''
         s.send_response(200); s.send_header('content-type','text/html'); s.send_header('content-length',str(len(b))); s.end_headers(); s.wfile.write(b)
     def log_message(s,*a): pass

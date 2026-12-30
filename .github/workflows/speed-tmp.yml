@@ -5,33 +5,15 @@ on:
     paths: [.github/workflows/speed-tmp.yml, .github/windows-gui/newtab-speed.ps1]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: windows-latest
-    strategy:
-      matrix:
-        name: [old, new]
-    env:
-      RUSTFLAGS: -C target-feature=+crt-static
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { fetch-depth: 0 }
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - if: matrix.name == 'old'
-        shell: bash
-        run: rm -rf src ui && git checkout 945807b -- src ui
-      - run: cargo build --release --locked
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: { name: "exe-${{ matrix.name }}", path: target/release/bastion.exe, retention-days: 1 }
   speed:
-    needs: build
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: { path: exe }
+        with: { path: exe, run-id: 52647357385, github-token: "${{ github.token }}" }
       - shell: pwsh
         run: .github/windows-gui/newtab-speed.ps1 "$env:RUNNER_TEMP\speed" "old=$(Resolve-Path exe\exe-old\bastion.exe)" "new=$(Resolve-Path exe\exe-new\bastion.exe)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
