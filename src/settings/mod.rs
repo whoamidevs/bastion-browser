@@ -357,8 +357,15 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    // Вне Linux — только в тестах: там сразу пишется лишь выбор видеокарты.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn save(&self, paths: &storage::Paths) -> anyhow::Result<()> {
         storage::write_json(&paths.root.join(FILE), self)
+    }
+
+    /// То же в фоне: настройки меняются движением ползунка, и окно не должно ждать диск.
+    pub fn save_later(&self, paths: &storage::Paths) -> anyhow::Result<()> {
+        storage::write_json_later(&paths.root.join(FILE), self)
     }
 
     /// Выбор прокси для `net`.

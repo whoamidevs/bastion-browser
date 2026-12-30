@@ -212,6 +212,27 @@ pub fn build_tab(
     events: &EventLoopProxy<UserEvent>,
     spec: TabSpec<'_>,
 ) -> Result<WebView> {
+    build(window, context, events, spec, true)
+}
+
+/// То же без загрузки: спрятанная пустая страница, которой адрес дадут позже
+/// (`app/warm.rs`). Обработчики и скрипты на ней уже стоят.
+pub fn build_blank(
+    window: &Window,
+    context: &mut WebContext,
+    events: &EventLoopProxy<UserEvent>,
+    spec: TabSpec<'_>,
+) -> Result<WebView> {
+    build(window, context, events, spec, false)
+}
+
+fn build(
+    window: &Window,
+    context: &mut WebContext,
+    events: &EventLoopProxy<UserEvent>,
+    spec: TabSpec<'_>,
+    load: bool,
+) -> Result<WebView> {
     // С подменой Referer страница грузится после `identity::install`: иначе первый
     // документ ушёл бы без неё. User-Agent wry ставит ещё до первого запроса.
     // На Windows и Mac запрет на локальную сеть ставится на готовый webview, а на Mac —
@@ -234,7 +255,7 @@ pub fn build_tab(
     } else {
         builder
     };
-    let builder = if defer {
+    let builder = if defer || !load {
         builder
     } else {
         builder.with_url(spec.url)
@@ -242,7 +263,7 @@ pub fn build_tab(
     let builder = tab_builder(builder, events, &spec);
     let webview = build_child(builder, window).context("не удалось создать webview вкладки")?;
     finish_tab(&webview, events, spec.clone());
-    if defer {
+    if defer && load {
         webview
             .load_url(spec.url)
             .context("не удалось открыть страницу вкладки")?;

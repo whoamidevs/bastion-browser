@@ -1545,7 +1545,7 @@
   // ---------- контент и новая вкладка (ui/newtab.js) ----------
   Live.start({ host: $('#ntWall'), send, onStill: () => applyAppearance() });
   const newtab = createNewtab({
-    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings,
+    esc, send, ms, speed, setOverlay, applyAppearance, saveSettings, warm: () => warm(),
     get A() { return A; },
     toast: (t) => toast(t),
     pickWallpaper: (file, before) => panels.pickWallpaper(file, before), pickVideo: (file, before) => panels.pickVideo(file, before),
@@ -1963,6 +1963,7 @@
   let sugItems = [];
   let sugSel = 0;
   let sugTimer;
+  let sugAsked = -1000;
   // Что набрано руками: стрелки подставляют в поле выбранную подсказку, а строка
   // самого запроса возвращает набранное. Пока ходят стрелками, список не перестраивается.
   let sugTyped = '';
@@ -1976,9 +1977,27 @@
     const q = src.value.trim();
     sugQ = q;
     if (!q) { hideSug(); return; }
+    // Буква после паузы уходит сразу, а не через 40 мс; чаще — только последняя.
     clearTimeout(sugTimer);
-    sugTimer = setTimeout(() => send({ cmd: 'suggest', q }), 40);
+    const ask = () => { sugAsked = performance.now(); send({ cmd: 'suggest', q }); };
+    const wait = 40 - (performance.now() - sugAsked);
+    if (wait > 0) sugTimer = setTimeout(ask, wait); else ask();
     renderSug();
+    // Подсказки — раньше: страница для новой вкладки готовится, пока их читают.
+    warm();
+  }
+  // На пустой вкладке сейчас откроют сайт: Rust готовит для него страницу заранее
+  // (src/app/warm.rs). Повтор только продлевает ей жизнь, поэтому не чаще раза в 10 с.
+  let warmTab = 0;
+  let warmAt = 0;
+  function warm() {
+    const t = activeTab();
+    if (!t || t.url !== NEWTAB) return;
+    const now = performance.now();
+    if (warmTab === t.id && now - warmAt < 10000) return;
+    warmTab = t.id;
+    warmAt = now;
+    send({ cmd: 'warm' });
   }
   const sugHost = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
   // Набранное — как есть, дописанное подсказкой — жирным.
@@ -2666,6 +2685,7 @@
 
   // ---------- приём сообщений из Rust ----------
   function render() {
+    if (activeTab()?.url !== NEWTAB) warmTab = 0;
     renderSpaces();
     renderTabs();
     renderContent();

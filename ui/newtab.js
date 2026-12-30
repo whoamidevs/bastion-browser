@@ -185,6 +185,8 @@ function createNewtab(ax) {
     if (e.target.closest('.tile-x')) removeTile(tile);
     else if (e.target.closest('.tile-go')) ax.send({ cmd: 'navigate', input: tile.dataset.url });
   });
+  // Мышь на плитке — сейчас щёлкнут: страница для сайта готовится заранее.
+  tilesEl.addEventListener('mouseover', (e) => { if (e.target.closest('.tile-go')) ax.warm(); });
   // Средняя кнопка — в новой вкладке, как у ссылок.
   tilesEl.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   tilesEl.addEventListener('auxclick', (e) => {

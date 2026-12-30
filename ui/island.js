@@ -675,8 +675,11 @@ function createIsland(ax) {
     const m = model();
     // Место под чёлку; пока из неё выехало видео, чёлка шириной с него, и вкладки
     // расступаются шире (а потом смыкаются обратно).
-    const z = place(m);
-    const want = enabled && !!z && busy(m);
+    // Пока показывать нечего, место не ищем: расчёт обходит все вкладки ряда и был
+    // дороже остальной перерисовки вместе взятой.
+    const has = busy(m);
+    const z = has || shown ? place(m) : null;
+    const want = enabled && !!z && has;
     const vid = want && m.video && !collapsed;
     // Надпись в чёлке с видео — слева, без него — посередине: где она сейчас (до смены).
     const slide = vid !== el.classList.contains('vid') && shown ? titleX() : null;

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, now_secs, read_json, write_json_later};
 use crate::ipc::Suggestion;
 
 const FILE: &str = "bookmarks.json";
@@ -52,7 +52,7 @@ impl Bookmarks {
     }
 
     pub fn save(&self, paths: &Paths) -> anyhow::Result<()> {
-        write_json(&paths.root.join(FILE), &self.items)
+        write_json_later(&paths.root.join(FILE), &self.items)
     }
 
     /// Все закладки по порядку (новые — в конце, перетаскивание переставляет):

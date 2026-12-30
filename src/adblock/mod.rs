@@ -730,10 +730,10 @@ impl Manager {
             .map_err(anyhow::Error::from)
             .and_then(|()| {
                 if let Some(tally) = &tally {
-                    crate::storage::write_json(&self.dir.join(WATCHERS), tally)?;
+                    crate::storage::write_json_later(&self.dir.join(WATCHERS), tally)?;
                 }
                 if state {
-                    crate::storage::write_json(&self.dir.join(STATE), &self.saved)?;
+                    crate::storage::write_json_later(&self.dir.join(STATE), &self.saved)?;
                 }
                 Ok(())
             });
