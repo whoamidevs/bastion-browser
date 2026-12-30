@@ -5,7 +5,8 @@ import http.server, socketserver, sys
 PORT = int(sys.argv[1])
 PAGE = f"""<html lang="ru"><meta charset="utf-8"><title>Темы</title><body><h1>Темы</h1>
 <img src="http://files.shop.localhost:{PORT}/own.png"><img src="http://other.localhost:{PORT}/alien.png">
-<a id="get" href="/theme.zip">Скачать</a><script>
+<a id="get" href="/theme.zip">Скачать</a>
+<a href="/tab.zip" target="_blank" style="display: block; margin-top: 60px; height: 70vh; background: #dde">Скачать в новой вкладке</a><script>
 fetch('/tell?from=' + encodeURIComponent(document.referrer));
 setTimeout(() => document.getElementById('get').click(), 2000);
 </script></body></html>""".encode()
@@ -14,8 +15,10 @@ setTimeout(() => document.getElementById('get').click(), 2000);
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         referer = self.headers.get("Referer", "-")
-        print(self.path, referer, flush=True)
-        if self.path == "/theme.zip":
+        # Одной строкой за раз: запросы идут разом, и print из разных потоков смешал бы их.
+        sys.stdout.write(f"{self.path} {referer} | {self.headers.get('User-Agent')} | {self.headers.get('Sec-CH-UA', '-')}\n")
+        sys.stdout.flush()
+        if self.path.endswith(".zip"):
             if referer == "-":
                 self.close_connection = True
                 return
@@ -31,7 +34,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         if kind == "application/zip":
-            self.send_header("Content-Disposition", 'attachment; filename="theme.zip"')
+            self.send_header("Content-Disposition", f'attachment; filename="{self.path[1:]}"')
         self.end_headers()
         self.wfile.write(body)
 
