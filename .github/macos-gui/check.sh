@@ -85,11 +85,11 @@ start "http://good.localhost:8012/"
 said() { grep -q -h "$1" "$out"/bastion-*.{err,log}; }
 need() { local what=$1; shift; if "$@"; then echo "ok $what"; else echo "!!! $what" | tee -a "$out/fail.txt"; fi; }
 for _ in $(seq 90); do said "правила WebKit \(прочитаны\|скомпилированы\)" && break; sleep 1; done
-go "blank.localhost:8012/" 14; shot trouble-blank; need "пустая страница замечена" said "взгляд 1: Some(Blank)"
-go "refused.localhost:8012/" 14; shot trouble-refused; need "отказ замечен" said "взгляд 1: Some(Refused)"
-for site in cookie keep; do d key 17 cmd; sleep 2; go "$site.localhost:8012/" 4; shot "even-$site"; d key 13 cmd; sleep 1; done
+go "http://blank.localhost:8012/" 14; shot trouble-blank; need "пустая страница замечена" said "взгляд 1: Some(Blank)"
+go "http://refused.localhost:8012/" 14; shot trouble-refused; need "отказ замечен" said "взгляд 1: Some(Refused)"
+for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; shot "even-$site"; d key 13 cmd; sleep 1; done
 sleep 32
-for site in cookie keep; do d key 17 cmd; sleep 2; go "$site.localhost:8012/" 4; done
+for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; done
 grep tell "$out/trouble.log"
 last() { grep "^$1 /tell" "$out/trouble.log" | tail -1 | grep -q "$2"; }
 need "закрытый сайт забыт" last cookie "cookie=&store=&"
