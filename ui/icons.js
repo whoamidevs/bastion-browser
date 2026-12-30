@@ -49,6 +49,7 @@ const ICONS = {
   database: '<ellipse cx="12" cy="6" rx="7" ry="2.5"/><path d="M5 6v12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
   monitor: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/>',
   keyboard: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 13.5h.01M17 13.5h.01M10 13.5h4"/>',
+  alert: '<path d="M12 4.2 20.8 19.4a.9.9 0 0 1-.8 1.3H4a.9.9 0 0 1-.8-1.3zM12 10v4.4M12 17.4v.1"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   arrowR: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   arrowL: '<path d="M19 12H5M11 6l-6 6 6 6"/>',

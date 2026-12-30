@@ -18,7 +18,7 @@
 #include <webkit2/webkit-web-extension.h>
 
 /* Режимы — как referer_mode в src/tabs/identity.rs. */
-enum { KEEP = 0, OFF = 1, SITE = 2, CUSTOM = 3 };
+enum { KEEP = 0, OFF = 1, SITE = 2, CUSTOM = 3, ORIGIN = 4 };
 
 static guint mode = KEEP;
 static gchar *custom;
@@ -32,7 +32,7 @@ static void set_referer(guint32 next, const gchar *value)
 {
     g_free(custom);
     custom = g_strdup(value);
-    mode = next <= CUSTOM ? next : KEEP;
+    mode = next <= ORIGIN ? next : KEEP;
     if (mode == CUSTOM && !*custom)
         mode = KEEP;
 }
@@ -202,6 +202,30 @@ static guint space_of_uri(const gchar *uri)
     return space;
 }
 
+/* Хосты одного сайта: совпадают последние части имени — две, а у «co.uk» и похожих три
+ * (как `base` в src/tabs/shield.js). */
+static const gchar *base_of(const gchar *host)
+{
+    const gchar *parts[3] = {host, host, host};
+    guint n = 0;
+    for (const gchar *at = host + strlen(host); at > host && n < 3; at--)
+        if (at[-1] == '.')
+            parts[n++] = at;
+    if (n < 2)
+        return host;
+    gboolean country = strlen(parts[0]) == 2 && parts[0] - parts[1] - 1 <= 3;
+    return !country ? parts[1] : n > 2 ? parts[2] : host;
+}
+
+static gboolean same_site(const gchar *a, const gchar *b)
+{
+    gchar *first = host_of(a), *second = host_of(b);
+    gboolean same = first && second && !g_ascii_strcasecmp(base_of(first), base_of(second));
+    g_free(first);
+    g_free(second);
+    return same;
+}
+
 /* Страница с адресом `page` не может запросить `target`. */
 static gboolean crosses_into_local(const gchar *page, const gchar *target)
 {
@@ -273,18 +297,29 @@ static gboolean on_send_request(WebKitWebPage *page, WebKitURIRequest *request,
     if (!g_hash_table_contains(tabs, &id))
         return FALSE;
     gboolean ask = gpc && !gpc_excepted(webkit_web_page_get_uri(page));
-    if (mode == KEEP && !ask)
+    guint how = mode;
+    /* Выбор защиты от слежки: на сайтах без защиты не действует. */
+    if (how == ORIGIN && gpc_excepted(webkit_web_page_get_uri(page)))
+        how = KEEP;
+    if (how == KEEP && !ask)
         return FALSE;
     SoupMessageHeaders *headers = webkit_uri_request_get_http_headers(request);
     if (!headers)
         return FALSE;
     if (ask)
         soup_message_headers_replace(headers, "Sec-GPC", "1");
-    if (mode == KEEP)
+    if (how == KEEP)
         return FALSE;
-    if (mode == OFF) {
+    if (how == ORIGIN) {
+        /* Чужому сайту — без страницы, с которой ушёл запрос. */
+        const gchar *from = soup_message_headers_get_one(headers, "Referer");
+        gchar *site = from && !same_site(from, webkit_uri_request_get_uri(request)) ? site_of(from) : NULL;
+        if (site)
+            soup_message_headers_replace(headers, "Referer", site);
+        g_free(site);
+    } else if (how == OFF) {
         soup_message_headers_remove(headers, "Referer");
-    } else if (mode == CUSTOM) {
+    } else if (how == CUSTOM) {
         soup_message_headers_replace(headers, "Referer", custom);
     } else {
         gchar *site = site_of(webkit_uri_request_get_uri(request));
@@ -451,6 +486,24 @@ int main(void)
             fprintf(stderr, "%s -> %s: %s, а должен быть %s\n",
                     cases[i].page ? cases[i].page : "(нет)", cases[i].target,
                     got ? "запрещён" : "разрешён", cases[i].blocked ? "запрещён" : "разрешён");
+        }
+    }
+    static const struct {
+        const gchar *a, *b;
+        gboolean same;
+    } sites[] = {
+        {"https://www.example.com/a?b", "https://img.example.com/", TRUE},
+        {"https://example.com/", "https://example.com:8443/", TRUE},
+        {"https://a.shop.co.uk/", "https://shop.co.uk/", TRUE},
+        {"https://one.co.uk/", "https://two.co.uk/", FALSE},
+        {"https://example.com/", "https://example.org/", FALSE},
+        {"https://mail.ru/", "https://e.mail.ru/", TRUE},
+        {"about:blank", "https://example.org/", FALSE},
+    };
+    for (gsize i = 0; i < G_N_ELEMENTS(sites); i++) {
+        if (same_site(sites[i].a, sites[i].b) != sites[i].same) {
+            failed++;
+            fprintf(stderr, "%s и %s: ошибка в том, один ли это сайт\n", sites[i].a, sites[i].b);
         }
     }
     if (failed) {

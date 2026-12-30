@@ -105,7 +105,10 @@ function createAdblock(ax) {
       <p class="ab-who" id="abcWho" hidden></p>
       <label class="trp-row ab-row" id="abcRow"><span class="pm-name"><span id="abcSite"></span></span><input type="checkbox" class="tg" id="abSite"></label>
       <div class="sh-box" id="abcWatch"></div>
+      <button class="btn ck-del" data-ab-act="face" id="abcFaceBtn">${icon('eye')}<span>Что сайт видит обо мне</span></button>
+      <div class="sh-box" id="abcFace" hidden></div>
       ${cookieBtnHtml()}
+      <button class="btn ck-del" data-ab-act="help">${icon('alert')}<span>Сайт не работает?</span></button>
       <div class="pm-foot"><button class="lnk" data-ab-act="settings">${icon('shield')}Реклама</button><button class="lnk" data-ab-act="shield">${icon('eyeOff')}Слежка</button></div>`;
   }
 
@@ -151,9 +154,25 @@ function createAdblock(ax) {
     const html = ax.shield.enabled() ? ax.shield.cardHtml(t, host) : '';
     if (!box || (html === shownWatch && box.childElementCount)) return;
     shownWatch = html;
-    box.hidden = !html;
+    box.hidden = !html || !$('#abcFace', card).hidden;
     box.innerHTML = html;
     if (cardOpen()) { place(); sendHole(holeRect()); }
+  }
+
+  // «Что сайт видит обо мне»: ответы страницы и ответы без защиты приходят по отдельности.
+  let face = {};
+  function onFace(m) {
+    if (!cardOpen() || m.id !== cardTab) return;
+    face[m.page ? 'sees' : 'real'] = m.seen || {};
+    if (!face.sees || !face.real) return;
+    const box = $('#abcFace', card);
+    box.innerHTML = ax.shield.faceHtml(hostOf(ax.activeTab()?.url), face.sees, face.real, m.via);
+    box.hidden = false;
+    // Список занимает место замеченного: вместе они не поместились бы.
+    $('#abcWatch', card).hidden = true;
+    $('#abcFaceBtn', card).hidden = true;
+    place();
+    sendHole(holeRect());
   }
 
   function place() {
@@ -202,6 +221,7 @@ function createAdblock(ax) {
       closeCard();
       return;
     }
+    if (e.target.id === 'shKeepSite') { ax.shield.keep(hostOf(ax.activeTab()?.url), !!e.target.checked); return; }
     if (e.target.id !== 'abSite') return;
     // Rust запомнит сайт и обновит страницу: изменение видно сразу.
     ax.send({ cmd: 'adblock_site', on: !!e.target.checked });
@@ -212,6 +232,8 @@ function createAdblock(ax) {
     if (del) { cookieBtnClick(del, ax.send, closeCard); return; }
     const b = e.target.closest('button[data-ab-act]');
     if (b && b.dataset.abAct === 'settings') { closeCard(); ax.openSettings('security'); }
+    if (b && b.dataset.abAct === 'face') { face = {}; ax.send({ cmd: 'shield_face' }); }
+    if (b && b.dataset.abAct === 'help') { closeCard(); ax.help(); }
     if (b && b.dataset.abAct === 'shield') { closeCard(); ax.openSettings('shield'); }
   });
   document.addEventListener('mousedown', (e) => {
@@ -330,5 +352,5 @@ function createAdblock(ax) {
     if (m.id === ax.activeTab()?.id) renderOmni(t);
   }
 
-  return { onWatched, renderOmni, sectionHtml, syncSheet, onState, onBlocked, close: closeCard, isOpen: cardOpen };
+  return { onWatched, onFace, renderOmni, sectionHtml, syncSheet, onState, onBlocked, close: closeCard, isOpen: cardOpen };
 }

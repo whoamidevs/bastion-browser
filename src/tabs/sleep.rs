@@ -38,21 +38,24 @@ pub const DRAFT_TRACKER: &str = r"(() => {
     const t = e.composedPath()[0];
     if (e.isTrusted && t && !skip.test(t.type || '')) field = t;
   }, true);
-  Object.defineProperty(window, '__bastionDraft', {
-    value: () => {
-      const f = field;
-      if (!f || !f.isConnected) return false;
-      const text = typeof f.value === 'string' ? f.value : f.textContent;
-      return (text || '').trim() !== '';
-    },
-  });
+  const draft = () => {
+    const f = field;
+    if (!f || !f.isConnected) return false;
+    const text = typeof f.value === 'string' ? f.value : f.textContent;
+    return (text || '').trim() !== '';
+  };
+  addEventListener('__BASTION__', (e) => { if (e.detail.n === 'draft') e.detail.r = draft(); }, true);
 })();";
 
 /// Вопрос странице перед усыплением: место прокрутки и остался ли недописанный текст.
-pub const PROBE: &str = "(() => ({ y: window.scrollY, \
-    keep: typeof window.__bastionDraft === 'function' && window.__bastionDraft() }))()";
+pub fn probe() -> String {
+    format!(
+        "({{ y: window.scrollY, keep: {} === true }})",
+        super::hidden::ask("draft", "")
+    )
+}
 
-/// Ответ страницы на [`PROBE`].
+/// Ответ страницы на [`probe`].
 #[derive(Debug, Default, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct PageState {

@@ -100,7 +100,7 @@ impl super::App {
     }
 
     /// Webview, чьи cookie нужны: самой вкладки (у инкогнито они свои) или общие.
-    fn cookie_view(&mut self, tab: Option<TabId>) -> anyhow::Result<&WebView> {
+    pub(super) fn cookie_view(&mut self, tab: Option<TabId>) -> anyhow::Result<&WebView> {
         let Some(id) = tab else {
             return self.cookie_host();
         };

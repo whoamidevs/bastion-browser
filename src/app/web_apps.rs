@@ -256,7 +256,7 @@ impl App {
                 continue;
             }
             let (id, events) = (app.id, self.events.clone());
-            let asked = script::ask(&app.webview, sleep::PROBE, move |raw| {
+            let asked = script::ask(&app.webview, &sleep::probe(), move |raw| {
                 let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
             });
             if asked {

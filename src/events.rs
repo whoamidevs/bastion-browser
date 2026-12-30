@@ -27,6 +27,18 @@ pub enum UserEvent {
     Adblock(crate::adblock::Event),
     /// Защита от слежки заметила новое на странице вкладки (или страница сменилась).
     Shield(TabId),
+    /// Сайт не открылся или сломался (`app::trouble`).
+    Trouble(crate::tabs::trouble::Event),
+    /// Что видит страница вкладки (`page`) и что видно без защиты.
+    Face {
+        id: TabId,
+        page: bool,
+        raw: String,
+    },
+    /// Подошёл срок забыть закрытые сайты.
+    Forget,
+    /// Данные сайтов стёрты: личность сменилась (`app::forget`).
+    NewFace,
     #[cfg(windows)]
     Extensions(crate::app::extensions::Event),
     /// Прокси вкладок перестал или снова начал отвечать (`net::relay`).
@@ -95,7 +107,7 @@ pub enum UserEvent {
     /// Вкладка замолчала [`crate::tabs::sound::HOLD`] назад: погасить значок звука,
     /// если звук так и не вернулся.
     TabQuiet(TabId),
-    /// Страница ответила, что играет (`tabs::media::QUERY`), — для островка.
+    /// Страница ответила, что играет (`tabs::media::query`), — для островка.
     TabMedia {
         id: TabId,
         raw: String,

@@ -1,0 +1,6 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Слепок</title>
+<body>
+<script src="mask.js"></script>
+<script>mask().then((m) => fetch('/done' + location.search, { method: 'POST', body: JSON.stringify(m) })).then(() => { document.title = 'Готово'; });</script>

@@ -1,13 +1,13 @@
 [Adblock Plus 2.0]
 ! Title: Bastion: телеметрия сайтов
-! Version: 202612271700
-! Last modified: 27 Dec 2026 17:00 UTC
+! Version: 202612301200
+! Last modified: 30 Dec 2026 12:00 UTC
 ! License: MIT
 ! Homepage: https://github.com/whoamidevs/bastion-browser
 !
 ! То, что EasyPrivacy и RU Counters пропускают: отчёты, которые популярные сайты шлют сами
-! себе, и обмен куками между рекламными сетями. Собрано обходом 1200 популярных сайтов
-! из 60 стран (.github/telemetry), каждое правило проверено на том же обходе.
+! себе, и обмен куками между рекламными сетями. Собрано двумя обходами популярных сайтов
+! из 60 стран (.github/telemetry, 1201 и 1313 сайтов), каждое правило проверено на них же.
 ! Чего здесь нет намеренно: проверок «вы не робот», согласий на куки и флагов функций,
 ! без них сайты не открываются или ломаются.
 !
@@ -687,3 +687,126 @@
 ||xchat.xfinity.com/tagserver/incrementality/onEvent
 ||zhihu.com/sc-profiler
 ||zoon.ru/stat.php
+
+! ---------- второй обход: что ещё прошло через все списки ----------
+/.events-handler/future.$xmlhttprequest,ping
+||castlereach.com^$third-party
+||sierraflow.net^$third-party
+||hexcask.com^$third-party
+||farawayinstallation.com^$third-party
+||maze.co^$third-party
+||uxfeedback.ru^$third-party
+||data.tm-awx.com^
+||affinity-track.prod.tech.as-nmt.de^
+||conversionsapigateway.com^
+||pixel.sojern.com^
+||tracking-app.diginetica.net^
+||trex.media^$third-party
+||sales-ninja.me/bundle/*/events
+||api.thatsnoble.com/conversion_event
+||edge.cscbandit.com^$third-party
+||fingerprint-scan.com/api/ingest-fingerprint
+||global-h5uni.checktrustworthiness.com/report
+||studio.icecat.biz/api/*/statistics/
+||piano.io/page/track/
+||tinypass.com/api/*/anon/error/log
+||rokt-api.com/*/errors
+||inside.chat/api/visitor/chattabstats
+||api-iam.intercom.io/messenger/web/events
+||intercom.com/va/
+||ces.googleapis.com/cclog/
+||cloud.google.com/log
+||browser.events.data.microsoft.com^
+||browser-intake-datadoghq.com^
+||sentry.dev/api/event/
+||clickstream.halfpipe.nike.com^
+||halfpipe.nike.com/*/TrackEvent
+||nike.com/*/TrackEvent
+||unagi.amazon.
+||atv-ps.primevideo.com/cdp/usage/
+||api-gtm.grubhub.com/clickstream/
+||s.deepl.com/client-events
+||apx.talkspace.com/mp/
+||luckyorange.com/events/
+||sst-irec.r-99.com^
+||skyscanner.com/g/aps/public/
+||skyscanner.net/g/aps/public/
+||mos.ru/api/analytics-forwarder/
+||ads-proxy-aka.prod.bo.canal.canalplustech.pro^
+||adit.gw.infojobs.net^
+||airtable.com/api/internal/stats-batch
+||rent.com/api/analytics
+||faro-receiver-prod.
+||eventbrite.com/api/*/log_engagement
+||vinted.*/tracking-events/
+||analytics.swiggy.com^
+||magnific.com/aud/collect
+||freepik.com/aud/collect
+||nordstrom.com/api/checkout/web/metrics
+||pbd.yahoo.com/analytics/
+||api.youla.ru/api/*/events/
+||streams.bestbuy.com/customer/web-streams/
+||bestbuy.com/services/conversation/web/api/*/logger
+||experienceai.hp.com/api/track
+||owp.klarna.com/*/telemetry
+||banki.ru/mybanki/api/*/send-event
+||my.cdek.ru/api/metrics
+||cb-api.jetblue.com/cb-logger/
+||commerce.adobe.com/watson/log
+||vc.ru/*/stats/hit
+||vc.ru/*/stats/event
+||dtf.ru/*/stats/hit
+||dtf.ru/*/stats/event
+||raiffeisen.ru/pas/pulse/metrics
+||usa.experian.com/api/clickstream/
+||otto.de/sda-hoarding/monitoring/
+||shein.com/api/zpnv/report/
+||badoo.com/jss/js_error
+||e.postman.com/events
+||pm.redbull.com/api/event
+||tbank.ru/web-fingerprint/
+||tbank-online.com/web-fingerprint/
+||open.weixin.qq.com/pcopensdk/report
+||tiara.kakaocorp.com/track
+||eventbrite.com/api/*/analytics/
+||alfabank.ru/conductor/metrics
+||jet-external.com/realtime-events/
+||pla-tk.flipkart.net^
+||vanguard.com/*/api/log
+||ss.calendly.com/prod-sync
+||pm.web.proxad.net/api/event
+||match.com/reg/regapi/track/
+||render.com/pan/api/event
+||hertz.com/metrics/
+||hertz.com/ecom/collect
+||aws.api.snapchat.com/snapchat.ab.exposure_service.
+||webassistant-prod.microsoft.com/t/
+||marketing-core.skyeng.ru/track-hits/
+||dropbox.com/web-grpc/edison/marketing_tracker.
+||dropbox.com/web-grpc/edison/ux_analytics.
+||ss-analytics.ee.co.uk^
+||shopee.*/experiment/performance
+||resources.nvidia.com/api/public/*/page_views/
+||collector.pabs.comcast.com^
+||events.ddl.tf1.fr^
+||s.c-ctrip.com/bee/
+||avito.ru/web/*/pixel/
+||ok.ru/web-api/*/resource-timings/
+||yandex.ru/static-mon/
+||mercadolibre.com/melidata/
+||chase.com/splitio/events/
+||reco.chase.com/events/
+||execute-api.us-west-2.amazonaws.com/*/event/setup
+||player-api.instaread.co/api/metrics/
+||cologger.shopping.naver.com^
+||kassir.ru/api/events/
+||api.community.fox.com/*/metrics
+||domain.com.au/phoenix/api/stats
+||domain.com.au/user-behaviour-api/
+||forms.timeout.com/api/pv/
+||platform.grcv.io/json/rum
+||gog.com/productcard/users/activity/
+||vtb.ru/openapi/*/eventpost/
+||web.de/magazine/ajax/metrics/
+||seznam.cz/sync-cookies
+||misc-functions.vercel.app/api/metrics

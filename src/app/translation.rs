@@ -149,7 +149,7 @@ impl App {
         };
         page.probes += 1;
         let (epoch, events) = (page.epoch, self.events.clone());
-        script::ask(webview, translate::PROBE, move |raw| {
+        script::ask(webview, &translate::probe(), move |raw| {
             let _ = events.send_event(UserEvent::Translate(Event::Probed {
                 tab: id,
                 epoch,
@@ -170,7 +170,7 @@ impl App {
                 return;
             }
             // Переведённая страница из кэша «назад-вперёд»: начинаем с оригинала.
-            self.eval(id, translate::REVERT);
+            self.eval(id, &translate::revert_script());
         }
         if resume {
             // Тот же адрес, но новый документ (F5, пробуждение): переводим снова,
@@ -435,7 +435,7 @@ impl App {
         if let Some(page) = self.translate.pages.get_mut(&id) {
             page.stop(epoch, stage);
         }
-        self.eval(id, translate::REVERT);
+        self.eval(id, &translate::revert_script());
         self.push_translate(id);
     }
 

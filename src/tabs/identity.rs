@@ -105,10 +105,11 @@ impl Prefs {
             || (cfg!(windows) && (self.language() || self.asks()))
     }
 
-    /// Запросы со страниц — с просьбой не продавать данные (`Sec-GPC`) или без точной
-    /// версии браузера.
+    /// Запросы со страниц правит защита от слежки: просьба не продавать данные (`Sec-GPC`),
+    /// подсказки о браузере и компьютере, страница, с которой пришли.
     fn asks(&self) -> bool {
-        self.shield.enabled && (self.shield.gpc || self.shield.traits)
+        self.shield.enabled
+            && (self.shield.gpc || self.shield.traits || self.shield.edge || self.shield.origin)
     }
 
     /// Сайтам называем другой язык (на Windows — и заголовком `Accept-Language`).
@@ -151,6 +152,11 @@ static PREFS: RwLock<Prefs> = RwLock::new(Prefs {
         gpc: false,
         traits: false,
         fonts: false,
+        edge: false,
+        window: super::shield::Window::Real,
+        trail: super::shield::Trail::Keep,
+        origin: false,
+        prompts: false,
         sites: Vec::new(),
     },
     sponsor: Vec::new(),
@@ -414,6 +420,59 @@ fn coarse_versions(hint: &str) -> String {
     out
 }
 
+/// Список браузеров из подсказки `Sec-CH-UA` — такой, какой шлёт обычный Edge: WebView2
+/// называет в нём и себя («Microsoft Edge WebView2»), и сайты видят, что это не Edge.
+/// Порядок остальных трёх Chromium выбирает по номеру версии. `None` — менять нечего.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn edge_brands(hint: &str) -> Option<String> {
+    const ORDER: [[usize; 3]; 6] = [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ];
+    if !hint.contains("WebView2") {
+        return None;
+    }
+    let (mut edge, mut chromium, mut grease) = (None, None, None);
+    for item in hint.split(", ") {
+        let name = item.strip_prefix('"')?.split('"').next()?;
+        match name {
+            "Microsoft Edge WebView2" => {}
+            "Microsoft Edge" => edge = Some(item),
+            "Chromium" => chromium = Some(item),
+            _ => grease = Some(item),
+        }
+    }
+    let (edge, chromium, grease) = (edge?, chromium?, grease?);
+    let version: usize = chromium
+        .split("v=\"")
+        .nth(1)?
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()?;
+    let mut out = [""; 3];
+    for (item, place) in [grease, chromium, edge].into_iter().zip(ORDER[version % 6]) {
+        out[place] = item;
+    }
+    Some(out.join(", "))
+}
+
+/// Referer для запроса к `request` без страницы, если это другой сайт. `None` — как есть.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn origin_only(referer: &str, request: &str) -> Option<String> {
+    use crate::adblock::domain::site;
+    let (from, to) = (Url::parse(referer).ok()?, Url::parse(request).ok()?);
+    if site(from.host_str()?) == site(to.host_str()?) {
+        return None;
+    }
+    let origin = format!("{}/", from.origin().ascii_serialization());
+    (origin != referer).then_some(origin)
+}
+
 /// Версия Windows в подсказке — только десятая или одиннадцатая.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn coarse_windows(hint: &str) -> &'static str {
@@ -456,10 +515,12 @@ fn referer_for(prefs: &Prefs, request: &str) -> Rewrite {
 }
 
 /// Режим для расширения веб-процесса на Linux (src/tabs/webext.c) и свой адрес:
-/// 0 — как есть, 1 — не отправлять, 2 — с того же сайта, 3 — свой адрес.
+/// 0 — как есть, 1 — не отправлять, 2 — с того же сайта, 3 — свой адрес, 4 — чужим
+/// сайтам без страницы (выбор защиты от слежки).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn referer_mode(prefs: &Prefs) -> (u32, String) {
     match prefs.referer {
+        Referer::Default if prefs.shield.enabled && prefs.shield.origin => (4, String::new()),
         Referer::Default => (0, String::new()),
         Referer::Custom if prefs.referer_custom.is_empty() => (0, String::new()),
         Referer::Off => (1, String::new()),
@@ -817,6 +878,26 @@ mod platform {
         builder
     }
 
+    /// Заголовок запроса, если он есть.
+    fn header(headers: &ICoreWebView2HttpRequestHeaders, name: PCWSTR) -> Option<String> {
+        let mut has = BOOL::default();
+        let mut raw = PWSTR::null();
+        // SAFETY: заголовки живого запроса, указатели на локальные переменные.
+        unsafe {
+            headers.Contains(name, &mut has).ok()?;
+            if !has.as_bool() {
+                return None;
+            }
+            headers.GetHeader(name, &mut raw).ok()?;
+        }
+        Some(take_pwstr(raw))
+    }
+
+    fn put(headers: &ICoreWebView2HttpRequestHeaders, name: PCWSTR, value: &str) {
+        // SAFETY: заголовки живого запроса, строка живёт до конца вызова.
+        let _ = unsafe { headers.SetHeader(name, &HSTRING::from(value)) };
+    }
+
     /// Подсказки, которые сайт попросил через `Accept-CH`, — без точных версий: те же,
     /// что `navigator.userAgentData` отдаёт скриптам (`shield.js`).
     fn coarse_hints(headers: &ICoreWebView2HttpRequestHeaders) {
@@ -829,20 +910,47 @@ mod platform {
             (w!("Sec-CH-UA-Full-Version-List"), super::coarse_versions),
             (w!("Sec-CH-UA-Platform-Version"), windows),
         ] {
-            let mut has = BOOL::default();
-            let mut raw = PWSTR::null();
-            // SAFETY: заголовки живого запроса, указатели на локальные переменные.
-            let value = unsafe {
-                if headers.Contains(name, &mut has).is_err()
-                    || !has.as_bool()
-                    || headers.GetHeader(name, &mut raw).is_err()
-                {
-                    continue;
-                }
-                coarse(&take_pwstr(raw))
+            if let Some(value) = header(headers, name) {
+                put(headers, name, &coarse(&value));
+            }
+        }
+        // Скорость сети: то же, что `navigator.connection` отвечает скриптам.
+        for (name, value) in [(w!("RTT"), "50"), (w!("Downlink"), "10"), (w!("ECT"), "4g")] {
+            if header(headers, name).is_some() {
+                put(headers, name, value);
+            }
+        }
+    }
+
+    /// Список браузеров — как у обычного Edge ([`super::edge_brands`]).
+    fn edge_hints(headers: &ICoreWebView2HttpRequestHeaders) {
+        thread_local! {
+            /// Последний ответ: список один и тот же у всех запросов.
+            static LAST: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
+        }
+        for name in [w!("Sec-CH-UA"), w!("Sec-CH-UA-Full-Version-List")] {
+            let Some(value) = header(headers, name) else {
+                continue;
             };
-            // SAFETY: как выше.
-            let _ = unsafe { headers.SetHeader(name, &HSTRING::from(value)) };
+            LAST.with(|last| {
+                let mut last = last.borrow_mut();
+                if last.0 != value {
+                    let Some(brands) = super::edge_brands(&value) else {
+                        return;
+                    };
+                    *last = (value, brands);
+                }
+                put(headers, name, &last.1);
+            });
+        }
+    }
+
+    /// Память компьютера — та же, что `navigator.deviceMemory` отвечает скриптам.
+    fn device_hints(headers: &ICoreWebView2HttpRequestHeaders, memory: u8) {
+        for name in [w!("Device-Memory"), w!("Sec-CH-Device-Memory")] {
+            if header(headers, name).is_some() {
+                put(headers, name, &memory.to_string());
+            }
         }
     }
 
@@ -887,6 +995,23 @@ mod platform {
                 }
                 if prefs.shield.traits && !agent {
                     coarse_hints(&headers);
+                }
+                if prefs.shield.edge && !agent {
+                    edge_hints(&headers);
+                }
+                if let Some(memory) = prefs.shield.memory_hint() {
+                    device_hints(&headers, memory);
+                }
+                if prefs.shield.origin
+                    && prefs.referer == Referer::Default
+                    && let Some(from) = header(&headers, w!("Referer"))
+                {
+                    let mut raw = PWSTR::null();
+                    // SAFETY: как выше.
+                    unsafe { request.Uri(&mut raw)? };
+                    if let Some(origin) = super::origin_only(&from, &take_pwstr(raw)) {
+                        put(&headers, w!("Referer"), &origin);
+                    }
                 }
             }
         }
@@ -1224,6 +1349,48 @@ mod tests {
         assert_eq!(coarse_windows("\"15.0.0\""), "\"19.0.0\"");
         assert_eq!(coarse_windows("\"10.0.0\""), "\"10.0.0\"");
         assert_eq!(coarse_windows(""), "\"10.0.0\"");
+    }
+
+    #[test]
+    fn brands_like_plain_edge() {
+        let hint = r#""Microsoft Edge";v="158", "Chromium";v="158", "Not.A/Brand";v="24", "Microsoft Edge WebView2";v="158""#;
+        assert_eq!(
+            edge_brands(hint).as_deref(),
+            Some(r#""Chromium";v="158", "Not.A/Brand";v="24", "Microsoft Edge";v="158""#)
+        );
+        // Порядок у следующей версии — как у настоящего Edge 159.
+        let next = hint
+            .replace("158", "159.0.1")
+            .replace("Not.A/Brand", "Not/A)Brand");
+        assert_eq!(
+            edge_brands(&next).as_deref(),
+            Some(r#""Microsoft Edge";v="159.0.1", "Not/A)Brand";v="24", "Chromium";v="159.0.1""#)
+        );
+        assert_eq!(edge_brands(r#""Chromium";v="158""#), None);
+        assert_eq!(edge_brands("WebView2"), None);
+    }
+
+    #[test]
+    fn other_sites_do_not_see_the_page() {
+        let page = "https://news.example.com/story?q=secret";
+        assert_eq!(
+            origin_only(page, "https://ads.test/pixel").as_deref(),
+            Some("https://news.example.com/")
+        );
+        assert_eq!(origin_only(page, "https://cdn.example.com/a.js"), None);
+        // Движок и сам уже отрезал страницу.
+        assert_eq!(
+            origin_only("https://example.com/", "https://ads.test/"),
+            None
+        );
+        assert_eq!(origin_only("", "https://ads.test/"), None);
+        let mut prefs = Prefs::default();
+        prefs.shield.origin = true;
+        assert_eq!(referer_mode(&prefs).0, 0);
+        prefs.shield.enabled = true;
+        assert_eq!(referer_mode(&prefs).0, 4);
+        prefs.referer = Referer::Off;
+        assert_eq!(referer_mode(&prefs).0, 1);
     }
 
     #[test]

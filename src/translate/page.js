@@ -2,7 +2,9 @@
 // и сам вызывает: start — начать, take — отдать порцию текста, apply — вставить
 // перевод, revert — вернуть оригинал. Сама страница ничего не запрашивает.
 (() => {
-  if (window.__bastionTr) return;
+  const known = { n: 'translate' };
+  dispatchEvent(new CustomEvent('__BASTION__', { detail: known }));
+  if (known.r) return;
   // Код, поля ввода, редактируемое и помеченное «не переводить» не трогаем.
   const SKIP = 'script,style,noscript,template,code,pre,kbd,samp,var,textarea,input,svg,math,iframe,object,canvas,'
     + '[translate="no"],.notranslate,[contenteditable]:not([contenteditable="false"])';
@@ -282,7 +284,11 @@
     doneAttr = new WeakMap();
   }
 
-  Object.defineProperty(window, '__bastionTr', {
-    value: Object.freeze({ start, take, apply, revert, active: () => on }),
-  });
+  const answers = { start, take, apply, revert, active: () => on };
+  addEventListener('__BASTION__', (e) => {
+    const d = e.detail;
+    if (d.n !== 'translate') return;
+    const [what, ...args] = d.a || [];
+    d.r = what ? answers[what](...args) : true;
+  }, true);
 })();

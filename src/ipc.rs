@@ -332,6 +332,20 @@ pub struct SettingsIn {
     pub shield_stay: Option<bool>,
     #[serde(default)]
     pub shield_deaf: Option<bool>,
+    #[serde(default)]
+    pub shield_edge: Option<bool>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_window: Option<crate::tabs::shield::Window>,
+    #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
+    pub shield_trail: Option<crate::tabs::shield::Trail>,
+    #[serde(default)]
+    pub shield_origin: Option<bool>,
+    #[serde(default)]
+    pub shield_prompts: Option<bool>,
+    #[serde(default)]
+    pub shield_forget: Option<bool>,
+    #[serde(default)]
+    pub shield_help: Option<bool>,
     /// Подмена User-Agent и Referer; нет поля — не менять, неизвестный выбор — тоже.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub user_agent: Option<crate::tabs::identity::Agent>,
@@ -1035,6 +1049,24 @@ pub enum UiCmd {
     ShieldForget {
         site: String,
     },
+    /// «Не забывать этот сайт» после закрытия (`on`) или снова забывать.
+    ShieldRemember {
+        site: String,
+        on: bool,
+    },
+    /// «Что сайт видит обо мне» на активной вкладке.
+    ShieldFace,
+    /// «Сменить личность»: другой отпечаток; `data` — и стереть данные сайтов.
+    ShieldNewFace {
+        #[serde(default)]
+        data: bool,
+    },
+    /// Окошко «Сайт не работает»: что сделать на активной вкладке.
+    Trouble {
+        act: crate::app::trouble::Act,
+        #[serde(default)]
+        step: Option<crate::tabs::trouble::Step>,
+    },
     /// «Не спрашивать» для всех сайтов (`block`) или снова спрашивать.
     PermissionDefault {
         kind: crate::storage::permissions::Perm,
@@ -1479,6 +1511,7 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         UiCmd::AdblockAllow { site }
         | UiCmd::AdblockForget { site }
         | UiCmd::ShieldAllow { site }
+        | UiCmd::ShieldRemember { site, .. }
         | UiCmd::ShieldForget { site } => {
             short(site, 2048, "site")?;
         }
@@ -1853,11 +1886,26 @@ pub enum ToUi<'a> {
         tor: bool,
         /// Известные программы записи действий.
         recorders: Vec<&'static str>,
+        /// Какие сайты не забывать после закрытия.
+        remember: &'a [String],
     },
     /// Замечено на странице вкладки.
     Watched {
         id: u64,
         items: Vec<crate::tabs::shield::Item>,
+    },
+    /// Ответ на `UiCmd::ShieldFace`: что видит страница (`page`) или что видно без защиты.
+    Face {
+        id: u64,
+        page: bool,
+        /// Как страница ходит в сеть: чей IP-адрес видит сайт.
+        via: crate::tabs::trouble::Via,
+        seen: std::collections::BTreeMap<String, String>,
+    },
+    /// Сайт во вкладке не открылся или сломался; `null` — уже всё в порядке.
+    Trouble {
+        id: u64,
+        view: Option<crate::app::trouble::View>,
     },
     /// Заблокировано на странице вкладки (и всего).
     Blocked {
@@ -2083,6 +2131,8 @@ impl ToUi<'_> {
             | Self::Game { .. }
             | Self::Blocked { .. }
             | Self::Shield { .. }
+            | Self::Trouble { .. }
+            | Self::Face { .. }
             | Self::Watched { .. }
             | Self::Proxy(_)
             | Self::Translate(_)

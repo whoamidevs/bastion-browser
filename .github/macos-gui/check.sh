@@ -79,6 +79,29 @@ error() { BASTION_PROFILE="$RUNNER_TEMP/error-$1"; mkdir -p "$BASTION_PROFILE"; 
   grep -qh "страница не открылась: $1" "$out/bastion-$k".{err,log} || echo "!!! нет страницы ошибки $1" | tee -a "$out/fail.txt"; }
 error Offline "http://localhost:8129/"
 error Dns "https://no-such-host.invalid/"
+# «Сайт не работает», ровный размер страницы и «Забывать сайт после закрытия»: сайты —
+# .github/linux-gui/trouble.py, что они узнали, видно в их журнале.
+for name in good blank refused cookie keep; do echo "127.0.0.1 $name.localhost"; done | sudo tee -a /etc/hosts > /dev/null
+python3 "$here/../linux-gui/trouble.py" 8012 > "$out/trouble.log" 2>&1 &
+trouble=$!
+BASTION_PROFILE="$RUNNER_TEMP/trouble"; mkdir -p "$BASTION_PROFILE"
+echo '{"onboarded":true,"check_updates":false,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false,"shield_window":"even","shield_trail":"day","shield_forget":true,"shield_remember":["keep.localhost"]}' > "$BASTION_PROFILE/settings.json"
+start "http://good.localhost:8012/"
+said() { grep -q -h "$1" "$out"/bastion-*.{err,log}; }
+need() { local what=$1; shift; if "$@"; then echo "ok $what"; else echo "!!! $what" | tee -a "$out/fail.txt"; fi; }
+for _ in $(seq 90); do said "правила WebKit \(прочитаны\|скомпилированы\)" && break; sleep 1; done
+go "http://blank.localhost:8012/" 14; shot trouble-blank; need "пустая страница замечена" said "взгляд 1: Some(Blank)"
+go "http://refused.localhost:8012/" 14; shot trouble-refused; need "отказ замечен" said "взгляд 1: Some(Refused)"
+for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; shot "even-$site"; d key 13 cmd; sleep 1; done
+sleep 32
+for site in cookie keep; do d key 17 cmd; sleep 2; go "http://$site.localhost:8012/" 4; done
+grep tell "$out/trouble.log"
+last() { grep "^$1 /tell" "$out/trouble.log" | tail -1 | grep -q "$2"; }
+need "закрытый сайт забыт" last cookie "cookie=&store=&"
+need "сайт из «Не забывать» помнит" last keep "me%3D1.*store=1"
+need "сайт открывали два раза" [ "$(grep -c '^cookie /tell' "$out/trouble.log")" = 2 ]
+need "ровный размер" last cookie "size=[0-9]*00x[0-9]*00"
+kill $pid $trouble; sleep 1; kill -9 $pid 2>/dev/null
 # Первый запуск: приветствие.
 BASTION_PROFILE="$RUNNER_TEMP/first"; mkdir -p "$BASTION_PROFILE"; start; sleep 8; shot first-run; kill $pid
 BASTION_PROFILE="$RUNNER_TEMP/profile"

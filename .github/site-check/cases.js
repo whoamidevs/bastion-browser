@@ -77,6 +77,57 @@ const files = {
     pc.close();
     return [found.length > 0, c.iceTransportPolicy, bare, c.iceServers.flatMap((v) => v.urls).map((u) => u.replace(host + ':' + port, 'h')).join(' ')].join('|');
   };`,
+  // Сайт проверяет, не подменены ли функции браузера: спрашивает их текст из чистого фрейма,
+  // наследует от них класс, портит им прототип, смотрит стек ошибки и ровность заливки.
+  'https://lie.test/': '<meta charset="utf-8"><body><script src="https://lie.test/s.js"></script>',
+  'https://lie.test/s.js': `window.lies = () => {
+    const f = document.createElement('iframe'); document.body.append(f);
+    const text = f.contentWindow.Function.prototype.toString;
+    const got = [];
+    const get = (o, k) => Object.getOwnPropertyDescriptor(o, k).get;
+    const list = { width: get(Screen.prototype, 'width'), cores: get(Navigator.prototype, 'hardwareConcurrency'), canvas: HTMLCanvasElement.prototype.toDataURL, zone: Date.prototype.getTimezoneOffset, text: CanvasRenderingContext2D.prototype.measureText };
+    for (const [k, fn] of Object.entries(list)) {
+      if (!/^function [\\w ]+\\(\\) \\{ \\[native code\\] \\}$/.test(text.call(fn))) got.push(k + ': текст');
+      if (Object.getOwnPropertyNames(fn).join() !== 'length,name' || 'prototype' in fn) got.push(k + ': свойства');
+      const say = (go) => { try { go(); return 'без ошибки'; } catch (e) { return e.constructor.name + ' ' + e.message; } };
+      if (/=>|apply|Proxy|Reflect/.test(say(() => class extends fn {}) + say(() => new fn()))) got.push(k + ': ошибка');
+      if (!/^TypeError Cyclic/.test(say(() => Object.setPrototypeOf(fn, Object.create(fn))))) got.push(k + ': прототип');
+      try { fn.call(null); got.push(k + ': без ошибки'); } catch (e) { if (/Proxy|Reflect|Object\\.apply/.test(e.stack)) got.push(k + ': стек'); }
+    }
+    const x = Object.assign(document.createElement('canvas'), { width: 40, height: 40 }).getContext('2d');
+    x.fillStyle = 'rgb(120, 60, 200)'; x.fillRect(0, 0, 40, 40);
+    const d = x.getImageData(0, 0, 40, 40).data;
+    if (d.some((v, i) => v !== [120, 60, 200, 255][i % 4])) got.push('заливка');
+    return got.join('; ');
+  };`,
+  // Обычный Edge в окне на весь экран, метки живут недолго, чужая страница — без адреса.
+  'https://ask.test/search?q=secret': '<meta charset="utf-8"><body><a id="a" href="https://mask.test/">x</a>',
+  'https://mask.test/': '<meta charset="utf-8"><body><script src="https://mask.test/s.js"></script>',
+  'https://mask.test/s.js': `addEventListener('click', (e) => { window.at = e.screenX === e.clientX; }); window.mask = async () => {
+    const days = async (name) => { const c = (await cookieStore.getAll()).find((v) => v.name === name); return !c ? 'нет' : c.expires === null || c.expires === undefined ? 'сеанс' : Math.round((c.expires - Date.now()) / 864e5); };
+    const year = '; max-age=31536000; path=/';
+    document.cookie = '_ga=GA1.1.1234567890.1234567890' + year;
+    document.cookie = 'visitor=a1b2c3d4e5f6a7b8c9d0' + year;
+    document.cookie = 'theme=dark' + year;
+    document.cookie = 'consent=a1b2c3d4e5f6a7b8c9d0' + '; expires=' + new Date(Date.now() + 200 * 864e5).toUTCString() + '; path=/';
+    await cookieStore.set({ name: 'store', value: 'a1b2c3d4e5f6a7b8c9d0', expires: Date.now() + 300 * 864e5 });
+    document.cookie = 'gone=1' + year; document.cookie = 'gone=; max-age=0; path=/';
+    const life = [];
+    for (const n of ['_ga', 'visitor', 'theme', 'consent', 'store', 'gone']) life.push(await days(n));
+    const m = (q) => matchMedia(q).matches;
+    const e = new MouseEvent('click', { clientX: 5, clientY: 6, screenX: 700, screenY: 900 });
+    const ua = navigator.userAgentData;
+    const high = await ua.getHighEntropyValues(['fullVersionList']);
+    const prompt = await navigator.credentials.get({ identity: { providers: [{ configURL: 'https://mask.test/fedcm.json', clientId: '1' }] } }).then(() => 'пустил', (x) => x.name);
+    return {
+      life: life.join(), referrer: document.referrer, prompt,
+      window: [screenX, screenY, screenLeft, outerWidth === screen.availWidth, outerHeight === screen.availHeight, e.screenX, window.at, screen.width].join(),
+      media: [m('(device-width: 1920px)'), m('(device-width: ' + (1280) + 'px)'), m('(min-device-width: 1900px) and (max-device-width: 1930px)'), m('(min-width: 1px)')].join(),
+      brands: ua.brands.map((b) => b.brand).sort().join('|'), full: high.fullVersionList.map((b) => b.brand).sort().join('|'), json: ua.toJSON().brands.length,
+      ads: ['browsingTopics' in document, 'attributionSrc' in HTMLImageElement.prototype, 'setAttributionReporting' in XMLHttpRequest.prototype, 'adAuctionHeaders' in HTMLIFrameElement.prototype, 'ProtectedAudience' in window].filter(Boolean).length,
+      webview: [typeof chrome === 'object' && 'webview' in chrome, typeof window.taken].join(),
+    };
+  };`,
   // Свои скрипты сайта: тот же адрес, похожее имя, адрес с кучей скриптов.
   'http://site.test/s.js': `${watch} new MutationObserver(() => {}).observe(document.body, { childList: true, subtree: true });`,
   'http://sitecdn.test/s.js': watch,
@@ -141,6 +192,40 @@ const want = ['actions|track.test|0', 'canvas|track.test|0', 'fonts|fonts.test|0
   for (const [k, v] of Object.entries(expect)) if (hidden[k] !== v) errors.push(`${k}: ${hidden[k]}, а ждали ${v}`);
   if (!hidden.fonts.startsWith('true,true|')) errors.push(`шрифт ${rare}: ${hidden.fonts}`);
   if (process.env.SHOW) console.log(rare, hidden);
+  await fourth.goto('https://lie.test/');
+  const lies = await fourth.evaluate(() => window.lies());
+  if (lies) errors.push(`подмену видно: ${lies}`);
+  // Приметы самого Bastion и окна, срок меток, адрес чужой страницы.
+  const mask = await browser.newContext({ viewport: { width: 1280, height: 720 }, screen: { width: 1280, height: 720 } });
+  const posted = [];
+  await mask.exposeBinding('__host', (_, text) => posted.push(text));
+  await mask.addInitScript(`{
+    const brands = [{ brand: 'Not_A Brand', version: '99' }, { brand: 'Microsoft Edge WebView2', version: '158' }, { brand: 'Chromium', version: '158' }, { brand: 'Microsoft Edge', version: '158' }];
+    const P = NavigatorUAData.prototype;
+    for (const [k, v] of [['brands', { get() { return brands; } }]]) Object.defineProperty(P, k, { ...Object.getOwnPropertyDescriptor(P, k), ...v });
+    const high = P.getHighEntropyValues;
+    P.getHighEntropyValues = { getHighEntropyValues(k) { return high.call(this, k).then((v) => ({ ...v, brands, fullVersionList: brands })); } }.getHighEntropyValues;
+    P.toJSON = { toJSON() { return { brands, mobile: false, platform: 'Windows' }; } }.toJSON;
+    window.chrome = window.chrome || {};
+    Object.defineProperty(chrome, 'webview', { configurable: true, value: { postMessage: (m) => __host(JSON.stringify(m)) } });
+  }`);
+  await mask.addInitScript(code.replace('__CONFIG__', () => JSON.stringify({ ...config, channel: '', edge: true, window: true, trail: 7, origin: true, prompts: true, relay: 'r-event' })));
+  await mask.route('**/*', (r) => r.fulfill({ body: files[r.request().url()] || '', contentType: r.request().url().endsWith('.js') ? 'text/javascript' : 'text/html' }));
+  const sixth = await mask.newPage();
+  sixth.on('pageerror', (e) => errors.push(e.message));
+  await sixth.goto('https://ask.test/search?q=secret');
+  await sixth.evaluate(() => { const m = document.createElement('meta'); m.name = 'referrer'; m.content = 'unsafe-url'; document.head.append(m); document.getElementById('a').click(); });
+  await sixth.waitForURL('https://mask.test/');
+  await sixth.mouse.click(200, 300);
+  const veiled = await sixth.evaluate(() => window.mask());
+  const plain = 'Chromium|Microsoft Edge|Not_A Brand';
+  const same = {
+    life: 'сеанс,7,365,200,7,нет', referrer: 'https://ask.test/', prompt: 'NetworkError', window: '0,0,0,true,true,700,true,1920',
+    media: 'true,false,true,true', brands: plain, full: plain, json: 3, webview: 'false,undefined', ads: 0,
+  };
+  for (const [k, v] of Object.entries(same)) if (veiled[k] !== v) errors.push(`${k}: ${veiled[k]}, а ждали ${v}`);
+  await sixth.waitForTimeout(600);
+  if (!posted.some((t) => t.includes('"window"'))) errors.push(`окно не замечено: ${posted}`);
   // Прокси включён: ни одного пакета мимо него. Сначала без защиты — что проверка их видит.
   const host = Object.values(require('os').networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address;
   const spy = require('dgram').createSocket('udp4');

@@ -17,8 +17,8 @@
 //!   со своей громкостью, а множитель им даёт наш `GainNode` — иначе вышло бы k².
 //!
 //! Браузер задаёт множитель через [`apply`] (`script::run`, без жеста пользователя)
-//! в главном фрейме; тот пересылает его своим фреймам `postMessage` с меткой
-//! `__bastionVolume`, фреймы — своим. Новый фрейм сам спрашивает множитель у родителя.
+//! в главном фрейме; тот пересылает его своим фреймам `postMessage` со случайной
+//! меткой (см. `hidden`), фреймы — своим. Новый фрейм сам спрашивает множитель у родителя.
 //! Фрейм принимает множитель только от родителя, поэтому страница своим сообщением
 //! может поменять громкость только себе и своим фреймам. Сообщения с меткой страницы
 //! не видят, а ошибки скрипта не выходят наружу и не пишутся в консоль.
@@ -32,7 +32,7 @@ pub const FULL: u8 = 100;
 /// Скрипт в каждом фрейме вкладки (см. описание модуля).
 pub const SCRIPT: &str = r#"(() => {
   const W = window;
-  const TAG = '__bastionVolume';
+  const TAG = '__BASTION__v';
   const call = Reflect.apply;
   const desc = Object.getOwnPropertyDescriptor;
   const quiet = (f) => { try { return f(); } catch {} };
@@ -268,7 +268,7 @@ pub const SCRIPT: &str = r#"(() => {
         setK(v);
       }
     }), true);
-    Object.defineProperty(W, TAG, { value: (v) => { setK(v); } });
+    W.addEventListener('__BASTION__', (e) => { if (e.detail.n === 'volume') setK(e.detail.a[0]); }, true);
     if (!top) tell(up, '?');
   });
 })();"#;
@@ -317,7 +317,7 @@ pub const SUPPORTED: bool = !cfg!(target_os = "linux");
 
 pub fn apply(volume: u8) -> String {
     let k = f64::from(page_volume(volume)) / f64::from(FULL);
-    format!("typeof window.__bastionVolume === 'function' && window.__bastionVolume({k})")
+    super::hidden::ask("volume", &k.to_string())
 }
 
 #[cfg(test)]
@@ -326,15 +326,12 @@ mod tests {
 
     #[test]
     fn apply_passes_a_fraction() {
-        assert_eq!(
-            apply(40),
-            "typeof window.__bastionVolume === 'function' && window.__bastionVolume(0.4)"
-        );
-        assert!(apply(100).ends_with("window.__bastionVolume(1)"));
-        assert!(apply(5).ends_with("window.__bastionVolume(0.05)"));
-        assert!(apply(1).ends_with("window.__bastionVolume(0.01)"));
+        assert!(apply(40).ends_with("({n:'volume',a:[0.4]})"));
+        assert!(apply(100).ends_with("a:[1]})"));
+        assert!(apply(5).ends_with("a:[0.05]})"));
+        assert!(apply(1).ends_with("a:[0.01]})"));
         // Больше 100 % не бывает.
-        assert!(apply(250).ends_with("window.__bastionVolume(1)"));
+        assert!(apply(250).ends_with("a:[1]})"));
         assert_eq!(clamp(101), FULL);
         assert_eq!(clamp(35), 35);
     }
@@ -343,10 +340,10 @@ mod tests {
     fn zero_volume() {
         if ZERO_IS_MUTE {
             // Звук движка выключен, страница звучит на 1 % — WebView2 видит, что она играет.
-            assert!(apply(0).ends_with("window.__bastionVolume(0.01)"));
+            assert!(apply(0).ends_with("a:[0.01]})"));
             assert!(engine_muted(false, 0));
         } else {
-            assert!(apply(0).ends_with("window.__bastionVolume(0)"));
+            assert!(apply(0).ends_with("a:[0]})"));
             assert!(!engine_muted(false, 0));
         }
         assert_eq!(page_volume(7), 7);
@@ -357,10 +354,9 @@ mod tests {
 
     #[test]
     fn script_answers_apply() {
-        // Браузер зовёт ту же функцию, что ставит скрипт, и её метка — та же, что в сообщениях.
-        assert!(SCRIPT.contains("const TAG = '__bastionVolume';"));
-        assert!(SCRIPT.contains("Object.defineProperty(W, TAG,"));
-        assert!(apply(50).contains("window.__bastionVolume("));
+        // Браузер задаёт тот самый вопрос, на который отвечает скрипт.
+        assert!(SCRIPT.contains("e.detail.n === 'volume'"));
+        assert!(apply(50).contains("n:'volume'"));
         // Ничего не пишет в консоль.
         assert!(!SCRIPT.contains("console."));
     }

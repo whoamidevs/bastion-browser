@@ -64,7 +64,7 @@ try {
   Need ($spoof.audio -ne $off.audio) 'отпечаток звука другой'
   Need ($spoof.cores -eq 8) "процессор подменён ($($spoof.cores))"
   Need ($spoof.lang -eq 'de-DE,de' -and $spoof.accept -like 'de-DE*') "язык подменён на странице и в запросах ($($spoof.accept))"
-  Need ($off.rtc -eq 'function' -and $spoof.rtc -eq 'undefined') 'WebRTC убран'
+  Need ($off.rtc -eq 'address' -and $spoof.rtc -eq 'hidden') "WebRTC не выдаёт адрес ($($off.rtc), $($spoof.rtc))"
   Need ($watch.native -and $spoof.native) 'функции выглядят родными'
 
   # «Настройки → Слежка»: раздел открывается мышью, а уровень «Максимум» записывается.

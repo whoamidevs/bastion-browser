@@ -29,7 +29,12 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 use super::TabId;
 use crate::{events::UserEvent, storage::passwords::normalize_origin};
 
-pub const PAGE_SCRIPT: &str = include_str!("password.js");
+const PAGE_SCRIPT: &str = include_str!("password.js");
+
+/// Скрипт захвата формы для страницы.
+pub fn page_script() -> String {
+    super::hidden::script(PAGE_SCRIPT)
+}
 const FILL_SCRIPT: &str = include_str!("password_fill.js");
 const MAX_MESSAGE: usize = 16 * 1024;
 /// Щелчок по полю: координаты и адрес документа.
@@ -259,7 +264,7 @@ pub fn install(webview: &WebView, tab: TabId, private: bool, events: &EventLoopP
     }
     // Тот же мир, что у обработчика: страница и её фреймы скрипта не видят.
     manager.add_script(&UserScript::for_world(
-        PAGE_SCRIPT,
+        &page_script(),
         UserContentInjectedFrames::TopFrame,
         UserScriptInjectionTime::Start,
         WORLD,
@@ -309,7 +314,7 @@ pub fn install(webview: &WebView, tab: TabId, private: bool, events: &EventLoopP
 pub fn install(webview: &WebView, tab: TabId, private: bool, events: &EventLoopProxy<UserEvent>) {
     use crate::mac::hooks;
 
-    hooks::script(webview, "passwords", PAGE_SCRIPT, true, Some(WORLD));
+    hooks::script(webview, "passwords", &page_script(), true, Some(WORLD));
     let events = events.clone();
     hooks::listen(webview, "bastionPassword", Some(WORLD), move |message| {
         // Документ называет сам WebKit: и фрейм, и старая страница посреди перехода

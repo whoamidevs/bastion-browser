@@ -1,11 +1,17 @@
 //! Защита от слежки: замеченное на странице — в окошко щита, исключения и кнопка
 //! в нём (см. `crate::tabs::shield`).
 
+use std::collections::BTreeMap;
+
 use super::App;
 use crate::{
+    events::UserEvent,
     ipc::ToUi,
-    tabs::{TabId, shield, sleep},
+    tabs::{TabId, hidden, script, shield, sleep},
 };
+
+/// Вопросы «Что сайт видит обо мне».
+const FACE: &str = include_str!("../tabs/face.js");
 
 impl App {
     /// Защита действует на странице `url`.
@@ -20,11 +26,51 @@ impl App {
         });
     }
 
+    /// «Что сайт видит обо мне»: одни и те же вопросы — странице активной вкладки и
+    /// интерфейсу, где защиты нет. Ответы приходят по одному.
+    pub(super) fn shield_face(&self) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        let Some(webview) = &tab.webview else {
+            return;
+        };
+        let js = hidden::script(FACE);
+        for (page, view) in [(true, webview), (false, &self.win().ui)] {
+            let (id, events) = (tab.id, self.events.clone());
+            script::ask(view, &js, move |raw| {
+                let _ = events.send_event(UserEvent::Face { id, page, raw });
+            });
+        }
+    }
+
+    pub(super) fn on_face(&self, id: TabId, page: bool, raw: &str) {
+        // Ответ страницы: только короткие строки под известными именами.
+        let mut seen: BTreeMap<String, String> = serde_json::from_str(raw).unwrap_or_default();
+        seen.retain(|key, value| {
+            *value = value.chars().take(200).collect();
+            key.len() < 16
+        });
+        let via = self
+            .tabs
+            .iter()
+            .find(|tab| tab.id == id)
+            .map(|tab| self.trouble_via(&tab.url))
+            .unwrap_or_default();
+        self.send(&ToUi::Face {
+            id,
+            page,
+            via,
+            seen,
+        });
+    }
+
     pub(super) fn push_shield(&self) {
         self.send(&ToUi::Shield {
             sites: &self.settings.shield_sites,
             tor: crate::net::tor_on(),
             recorders: shield::recorder_names(),
+            remember: &self.settings.shield_remember,
         });
     }
 
@@ -41,6 +87,7 @@ impl App {
     fn shield_sites_changed(&mut self) {
         self.persist_settings();
         self.sync_identity();
+        self.sync_even(self.settings.shield_window);
         self.push_shield();
         self.push_state();
     }
