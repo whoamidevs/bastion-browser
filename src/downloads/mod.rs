@@ -33,7 +33,7 @@ pub use self::webview2::{cancel, install, keep, poll};
 #[cfg(target_os = "macos")]
 pub use crate::mac::download::{cancel, install, poll};
 use crate::{
-    storage::{Paths, now_secs, read_json, write_json},
+    storage::{Paths, now_secs, read_json, write_json_later},
     tabs::TabId,
 };
 
@@ -228,7 +228,7 @@ impl Downloads {
             return Ok(());
         }
         let kept: Vec<&Download> = self.items.iter().filter(|d| !d.private).collect();
-        write_json(&paths.root.join(FILE), &kept)?;
+        write_json_later(&paths.root.join(FILE), &kept)?;
         self.dirty = false;
         Ok(())
     }

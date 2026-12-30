@@ -26,6 +26,7 @@ mod tab_groups;
 mod task_manager;
 mod translation;
 mod waking;
+mod warm;
 mod web_apps;
 mod windows;
 mod workspaces;
@@ -149,6 +150,8 @@ pub struct App {
     leaving_token: u64,
     /// Страница только что закрытой вкладки — для `activate`.
     lingering: Option<WebView>,
+    /// Готовая страница для новой вкладки, в которой начали печатать (`app/warm.rs`).
+    warm: Option<warm::Warm>,
     /// Окружение вкладок инкогнито, пока открыто хоть одно окно инкогнито.
     incognito: Option<tab_webview::Incognito>,
     /// Окно, где лежит спрятанный webview окружения инкогнито.
@@ -430,6 +433,7 @@ impl App {
             leaving: Vec::new(),
             leaving_token: 0,
             lingering: None,
+            warm: None,
             incognito: None,
             incognito_win: 0,
             ai,
@@ -1099,6 +1103,7 @@ impl App {
                 }
             }
             UiCmd::Suggest { q } => self.suggest(&q),
+            UiCmd::Warm => self.warm_up(),
             UiCmd::Weather { city } => self.ask_weather(city.trim()),
             UiCmd::QuickSearch { q, alt } => self.quick_search(&q, &alt),
             UiCmd::Overview { open } => self.set_overview(open),
@@ -1191,6 +1196,7 @@ impl App {
                     self.settings.colors.page = page;
                     if scheme_changed {
                         self.settings.colors.scheme = scheme;
+                        self.warm = None;
                         self.apply_site_theme();
                         // Страница Google в панели перекрашивается не сразу.
                         if self.ai.webview.is_some() {
@@ -1670,6 +1676,7 @@ impl App {
             self.mini_finish(side);
         }
         self.tabs.set_active(id);
+        self.drop_stale_warm();
         match leaving {
             Some(page) => self.begin_handover(page, id),
             None => self.end_handover(win),
@@ -1795,8 +1802,15 @@ impl App {
             zoom,
             private: tab.private,
         };
-        let webview =
-            tab_webview::build_tab(&self.wins[at].window, &mut self.context, &self.events, spec)?;
+        let webview = match self.take_warm(&spec) {
+            Some(webview) => webview,
+            None => tab_webview::build_tab(
+                &self.wins[at].window,
+                &mut self.context,
+                &self.events,
+                spec,
+            )?,
+        };
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.webview = Some(webview);
             tab.loading = true;
@@ -2633,6 +2647,8 @@ impl App {
         let old_sites = self.settings.no_sleep_sites.clone();
         let old_frequent = self.settings.newtab_frequent;
         self.settings.apply(incoming);
+        // Готовая страница собрана по прежним настройкам.
+        self.warm = None;
         #[cfg(target_os = "linux")]
         crate::tabs::foreign::apply(&self.win().ui, self.settings.refuses_foreign_cookies());
         crate::reports::set_auto(self.settings.crash_reports);
@@ -2901,7 +2917,7 @@ impl App {
     }
 
     fn persist_settings(&self) {
-        if let Err(err) = self.settings.save(&self.paths) {
+        if let Err(err) = self.settings.save_later(&self.paths) {
             eprintln!("настройки не сохранены: {err:#}");
         }
     }
@@ -3318,6 +3334,7 @@ impl App {
             self.sync_fullscreen();
         }
         self.drop_unanswered();
+        self.drop_stale_warm();
         let idle = self.idle_limit();
         self.sleep_idle_tabs(idle);
         self.limit_live_tabs();
@@ -3665,6 +3682,7 @@ impl App {
         self.adblock.save_if_dirty();
         self.passwords.shutdown();
         self.persist_settings();
+        crate::storage::flush();
     }
 
     // ---------- обновления ----------

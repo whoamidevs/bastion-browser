@@ -4,9 +4,10 @@
 //! (`search_suggest`) и описаны в PRIVACY.md. Адреса (`youtube.com/…`)
 //! и длинный вставленный текст никуда не уходят.
 //!
-//! Сеть — системный curl в своём потоке, как у перевода и обновлений. В пути
-//! один запрос: пока он идёт, копится только последний набранный текст, так что
-//! быстрый набор не превращается в очередь запросов.
+//! Сеть — системный curl в своих потоках, как у перевода и обновлений. В пути не
+//! больше [`WORKERS`] запросов: пока они идут, копится только последний набранный текст,
+//! так что быстрый набор не превращается в очередь запросов. С одним запросом первая
+//! буква задерживала бы подсказки для всего слова.
 
 use std::{
     collections::VecDeque,
@@ -33,6 +34,8 @@ const MAX_ITEM: usize = 200;
 const MAX_RESPONSE: u64 = 64 * 1024;
 /// Запомненные ответы: стёрли букву и набрали снова — подсказки сразу, без сети.
 const CACHE: usize = 64;
+/// Сколько запросов идёт сразу.
+const WORKERS: usize = 3;
 
 /// Ответ системы на набранный текст.
 #[derive(Debug)]
@@ -83,16 +86,20 @@ impl Remote {
             return Some(items.clone());
         }
         if !self.started {
-            let slot = self.slot.clone();
-            let events = events.clone();
-            let spawned = thread::Builder::new()
-                .name("suggest".into())
-                .spawn(move || run(&slot, &events));
-            if let Err(err) = spawned {
-                eprintln!("подсказки поиска: поток не запустился: {err}");
+            for _ in 0..WORKERS {
+                let slot = self.slot.clone();
+                let events = events.clone();
+                let spawned = thread::Builder::new()
+                    .name("suggest".into())
+                    .spawn(move || run(&slot, &events));
+                match spawned {
+                    Ok(_) => self.started = true,
+                    Err(err) => eprintln!("подсказки поиска: поток не запустился: {err}"),
+                }
+            }
+            if !self.started {
                 return Some(Vec::new());
             }
-            self.started = true;
         }
         let job = Job {
             engine,

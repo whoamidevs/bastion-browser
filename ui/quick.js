@@ -35,6 +35,7 @@ function createQuick(ax) {
   // Выбирали стрелками или мышью: новый ответ не сбивает выбор.
   let moved = false;
   let timer = 0;
+  let asked = -1000;
   let activeAt = null;
   let openedAt = 0;
   const isOpen = () => box.classList.contains('on');
@@ -139,7 +140,10 @@ function createQuick(ax) {
     if (alt === norm(q)) alt = '';
     moved = false;
     clearTimeout(timer);
-    timer = setTimeout(() => ax.send({ cmd: 'quick_search', q, alt }), q ? 40 : 0);
+    // Буква после паузы уходит сразу; чаще 40 мс — только последняя.
+    const ask = () => { asked = performance.now(); ax.send({ cmd: 'quick_search', q, alt }); };
+    const wait = 40 - (performance.now() - asked);
+    if (q && wait > 0) timer = setTimeout(ask, wait); else ask();
     render();
   }
 

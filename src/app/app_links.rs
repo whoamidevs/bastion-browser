@@ -60,6 +60,7 @@ impl App {
             .iter()
             .filter_map(|t| t.webview.as_ref())
             .chain(apps)
+            .chain(self.warm_webview())
         {
             identity::apply(webview);
         }

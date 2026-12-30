@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use super::{Paths, now_secs, read_json, write_json};
+use super::{Paths, now_secs, read_json, write_json_later};
 
 pub const FILE: &str = "permissions.json";
 /// Больше сайтов не помним: самые давние вытесняются.
@@ -82,7 +82,7 @@ impl Permissions {
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
-        write_json(&paths.root.join(FILE), self)
+        write_json_later(&paths.root.join(FILE), self)
     }
 
     pub fn sites(&self) -> &[Site] {
