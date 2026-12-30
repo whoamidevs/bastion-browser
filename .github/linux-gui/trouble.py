@@ -2,15 +2,15 @@
 # отвечать, решает имя сайта. trouble.py <порт>
 import http.server, socketserver, sys
 
-APP = b"document.body.innerHTML = '<h1>\xd0\xa0\xd0\xb0\xd0\xb1\xd0\xbe\xd1\x82\xd0\xb0\xd0\xb5\xd1\x82</h1><p>' + 'text '.repeat(200) + '</p>';"
+APP = "document.body.innerHTML = '<h1>Работает</h1><p>' + 'текст '.repeat(200) + '</p>';".encode()
 # Рассказывает, помнят ли здесь человека и какого размера страница.
-TELL = b"""<html lang="ru"><body><h1>\xd0\xa1\xd0\xb0\xd0\xb9\xd1\x82</h1><script>
-document.body.append('text '.repeat(200));
+TELL = """<html lang="ru"><meta charset="utf-8"><body><h1>Сайт</h1><script>
+document.body.append('текст '.repeat(200));
 fetch('/tell?cookie=' + encodeURIComponent(document.cookie) + '&store=' + (localStorage.me || '') + '&size=' + innerWidth + 'x' + innerHeight + '&from=' + encodeURIComponent(document.referrer)).then(() => {
   document.cookie = 'me=1; max-age=9999999'; localStorage.me = 1;
   document.cookie = '_ga=GA1.1.1234567890.1234567890; max-age=9999999';
 });
-</script></body></html>"""
+</script></body></html>""".encode()
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -19,7 +19,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         sys.stdout.write(f"{name} {self.path}\n")
         sys.stdout.flush()
         if self.path == "/ad_header.js":
-            return self.answer(200, APP, "text/javascript")
+            return self.answer(200, APP, "text/javascript; charset=utf-8")
         if self.path.startswith("/tell") or self.path == "/favicon.ico":
             return self.answer(200, b"", "text/plain")
         if name == "blank":
