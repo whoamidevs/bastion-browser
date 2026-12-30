@@ -167,6 +167,9 @@ pub struct SettingsIn {
     pub double_search: bool,
     pub sleep_minutes: u32,
     pub live_tabs: u32,
+    /// Усыплять раньше таймера, когда мало памяти. Нет поля — не менять.
+    #[serde(default)]
+    pub low_memory_sleep: Option<bool>,
     /// Сайты «не усыплять»; чистят настройки. Нет поля или не список — не менять.
     #[serde(default, deserialize_with = "crate::tabs::identity::lenient")]
     pub no_sleep_sites: Option<Vec<String>>,
@@ -1600,6 +1603,8 @@ pub struct TabView<'a> {
     pub url: &'a str,
     pub loading: bool,
     pub sleeping: bool,
+    /// Почему спит; у бодрствующей — `None`.
+    pub slept: Option<crate::tabs::sleep::Reason>,
     /// Страница просыпается: вместо неё видна заглушка.
     pub waking: bool,
     /// Картинка страницы для этой заглушки, если страницу успели снять.
@@ -1879,6 +1884,8 @@ pub enum ToUi<'a> {
     Game {
         on: bool,
         exe: &'a str,
+        /// Точно игра, а не незнакомая программа на весь экран.
+        sure: bool,
     },
     /// Защита от слежки: сайты-исключения и включён ли Tor (пояс в нём — UTC).
     Shield {

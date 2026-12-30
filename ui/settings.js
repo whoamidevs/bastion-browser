@@ -465,10 +465,11 @@ function createPanels(ax) {
         <h4>Сон вкладок</h4><div class="card">
           ${row('Фоновых вкладок в памяти', '<span id="liveOut"></span>', range(`min="1" max="${LIVE_MAX + 1}" step="1" data-bkey="live_tabs"`), 'data-kw="живые вкладки лимит без ограничения сколько"')}
           ${row('Усыплять вкладки', '<span id="sleepOut"></span>', range('min="0" max="120" step="5" data-bkey="sleep_minutes"'), 'data-kw="сон спящие таймер минуты"')}
+          ${row('Раньше срока, если мало памяти', 'Свободно меньше 15% — вкладки, спрятанные мини-приложения и панель ИИ засыпают через минуту. Выключено — нехватка памяти срок не меняет', toggle('data-bkey', 'low_memory_sleep'), 'data-kw="сон усыплять раньше не хватает памяти оперативка"')}
         </div>
         <div id="gameBox"><h4>Игровой режим</h4><div class="card">
           ${row('Освобождать память для игр', '<span id="gameNote"></span>', toggle('data-bkey', 'game_mode'), 'data-kw="игра игры игровой режим гейминг фпс fps steam полный экран память"')}
-          <div class="srow" id="gameNow" data-kw="игровой режим не игра"><span class="sl"><b></b><small></small></span><span class="sc"><button class="btn" data-act="game-not">Это не игра</button></span></div>
+          <div class="srow" id="gameNow" data-kw="игровой режим не игра"><span class="sl"><b></b><small></small></span><span class="sc"><button class="btn" data-act="game-yes">Это игра</button><button class="btn" data-act="game-not">Это не игра</button></span></div>
           <div class="srow" id="gameAdd" data-kw="игровой режим добавить игру программу exe"><span class="inline"><input type="text" id="gameIn" placeholder="cs2.exe" aria-label="Программа игры" spellcheck="false" maxlength="2048"><button class="btn primary" data-act="game-add">Добавить игру</button></span></div>
           <div class="ns-list" id="gameList"></div>
         </div></div>
@@ -933,9 +934,9 @@ function createPanels(ax) {
       : row('Пока ни одного сайта', 'Или правой кнопкой по вкладке — «Не усыплять на этом сайте»', '');
   }
   // Игровой режим: идёт ли игра, говорит Rust; списки программ — в настройках.
-  let game = { on: false, exe: '' };
+  let game = { on: false, exe: '', sure: false };
   function onGame(m) {
-    game = { on: !!m.on, exe: String(m.exe || '') };
+    game = { on: !!m.on, exe: String(m.exe || ''), sure: !!m.sure };
     if (built) syncGame(sheet);
   }
   const gameList = (key) => (Array.isArray(ax.B[key]) ? ax.B[key] : []);
@@ -947,14 +948,16 @@ function createPanels(ax) {
     $('#gameBox', box).hidden = ax.system().platform !== 'windows';
     const on = ax.B.game_mode !== false;
     $('#gameNote', box).textContent = +ax.B.sleep_minutes
-      ? 'Запустили игру — фоновые вкладки, спрятанные мини-приложения и панель ИИ сразу засыпают. Вкладки со звуком, загрузкой, недописанным текстом и сайты с доступом к микрофону остаются'
+      ? 'Запустили игру — фоновые вкладки, спрятанные мини-приложения и панель ИИ сразу засыпают, не дожидаясь срока выше. Вкладки со звуком, загрузкой, недописанным текстом и сайты с доступом к микрофону остаются'
       : 'Запустили игру — Bastion переходит в экономный режим. Вкладки не засыпают: вы выключили сон вкладок выше';
     const [apps, not] = [gameList('game_apps'), gameList('game_ignore')];
     const now = $('#gameNow', box);
     now.hidden = !on || (!game.on && !game.exe) || not.includes(game.exe);
-    $('b', now).textContent = game.on ? 'Сейчас идёт игра' : 'Последняя игра';
-    $('small', now).textContent = game.exe || 'Программа на весь экран';
-    $('button', now).hidden = !game.exe;
+    $('b', now).textContent = game.sure || apps.includes(game.exe) ? (game.on ? 'Сейчас идёт игра' : 'Последняя игра') : 'Похоже на игру';
+    $('small', now).textContent = !game.exe ? 'Программа на весь экран' : game.sure || apps.includes(game.exe) ? game.exe : `${game.exe} была на весь экран. Вкладки из-за неё не засыпают`;
+    $('[data-act=game-not]', now).hidden = !game.exe;
+    // Незнакомая программа на весь экран: вкладки не усыпляет, пока её не назовут игрой.
+    $('[data-act=game-yes]', now).hidden = !game.exe || !!game.sure || apps.includes(game.exe);
     $('#gameAdd', box).hidden = !on;
     el.hidden = !on;
     const key = JSON.stringify([apps, not]);
@@ -962,7 +965,7 @@ function createPanels(ax) {
     gameKey = key;
     const item = (s, list, note) => row(esc(s), note, `<button class="ib sm" data-game-rm="${esc(s)}" data-list="${list}" title="Убрать из списка">${icon('x')}</button>`);
     el.innerHTML = [...apps.slice().reverse().map((s) => item(s, 'game_apps', 'Всегда игра')), ...not.slice().reverse().map((s) => item(s, 'game_ignore', 'Не игра'))].join('')
-      || row('Игры Bastion узнаёт сам', 'Из Steam, Epic Games и других магазинов, те, что помнит Windows, и программы на весь экран. Не узнал — впишите имя программы', '');
+      || row('Игры Bastion узнаёт сам', 'Из Steam, Epic Games и других магазинов, те, что помнит Windows, а программу на весь экран предложит назвать игрой. Не узнал — впишите имя программы', '');
   }
   function setGame(exe, to) {
     const other = to === 'game_apps' ? 'game_ignore' : 'game_apps';
@@ -1437,6 +1440,7 @@ function createPanels(ax) {
       case 'ck-no': askCookies(null); break;
       case 'ns-add': addSleepSite(); break;
       case 'game-add': addGame(); break;
+      case 'game-yes': if (game.exe) setGame(game.exe, 'game_apps'); break;
       case 'game-not': if (game.exe) setGame(game.exe, 'game_ignore'); break;
       case 'px-bypass-add': addBypassSite(); break;
       case 'tor-circuit': ax.send({ cmd: 'tor_circuit' }); break;

@@ -165,6 +165,8 @@ pub struct Tab {
     pub scroll: Option<f64>,
     /// Когда запрошено усыпление: ждём от страницы позицию прокрутки.
     pub sleep_requested: Option<Instant>,
+    /// Почему вкладка спит (или уснула в прошлый раз).
+    pub slept: sleep::Reason,
     /// В странице недописанный текст: не усыпляем, пока вкладку снова не откроют.
     pub keep_alive: bool,
     /// Человек попросил эту вкладку не усыплять (кнопка в адресной строке).
@@ -533,6 +535,7 @@ impl TabStore {
             last_active: Instant::now(),
             scroll: None,
             sleep_requested: None,
+            slept: sleep::Reason::default(),
             keep_alive: false,
             no_sleep: false,
             opener: None,
