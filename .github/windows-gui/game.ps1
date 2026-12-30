@@ -73,12 +73,14 @@ try {
   }
   Need ($n.three -ge 1) 'открытая вкладка осталась живой'
 
-  Stop-Process -Id $play.Id -Force; Start-Sleep 2
-  # Щелчок по странице выводит окно вперёд, как это сделал бы человек.
-  Click ($r.L + 200) ($r.B - 60) 1
+  # Окно возвращается вперёд само или щелчком; сообщение держится пару секунд.
+  Stop-Process -Id $play.Id -Force; Start-Sleep -Milliseconds 900
   (Shot $r "$Out\2-back.png").Dispose()
+  Click ($r.L + 200) ($r.B - 60) 1
+  (Shot $r "$Out\3-click.png").Dispose()
   $n = Beats 5
   Need ($n.three -ge 2) 'после игры открытая вкладка работает'
+  if ($Case -in 'off', 'ignore') { Need ($n.one -ge 2 -and $n.two -ge 2) 'и после игры фоновые вкладки живые' }
 } finally {
   if ($play) { Stop-Process -Id $play.Id -Force -ErrorAction SilentlyContinue }
   Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
