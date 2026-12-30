@@ -64,7 +64,8 @@ impl App {
             && let Some(slept) = self.game.note.take()
         {
             self.enter(win);
-            let text = format!("Пока вы играли, Bastion усыпил {}", tabs_word(slept));
+            // Число — в начале: в узкой адресной строке конец сообщения обрезан.
+            let text = format!("Усыплено вкладок: {slept}, пока шла игра");
             self.send(&ToUi::Toast { text: &text });
         }
     }
@@ -149,34 +150,5 @@ impl App {
             self.sync_minimized();
         }
         self.enter(back);
-    }
-}
-
-/// «1 вкладку», «3 вкладки», «12 вкладок».
-fn tabs_word(n: usize) -> String {
-    let word = match (n % 10, n % 100) {
-        (_, 11..=14) => "вкладок",
-        (1, _) => "вкладку",
-        (2..=4, _) => "вкладки",
-        _ => "вкладок",
-    };
-    format!("{n} {word}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::tabs_word;
-
-    #[test]
-    fn counts_tabs_in_russian() {
-        for (n, want) in [
-            (1, "1 вкладку"),
-            (3, "3 вкладки"),
-            (5, "5 вкладок"),
-            (12, "12 вкладок"),
-            (21, "21 вкладку"),
-        ] {
-            assert_eq!(tabs_word(n), want);
-        }
     }
 }
