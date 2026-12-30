@@ -20,7 +20,7 @@ try {
   Need (Seen '/own.png http://shop.localhost:8013/*') 'поддомену: Referer на месте'
   Need (Seen '/alien.png -') 'чужому сайту Referer не ушёл'
   Need (Seen '/tell?from=http%3A%2F%2Fshop.localhost%3A8013%2F *') 'document.referrer своего сайта на месте'
-  Need ((Get-Content "$Out\profile\downloads.json" -Raw -ErrorAction SilentlyContinue) -match 'theme\.zip') 'файл скачался'
+  Need (Test-Path "$HOME\Downloads\theme.zip") 'файл скачался'
 } finally {
   if ($app) { Family $app.Id | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } }
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
