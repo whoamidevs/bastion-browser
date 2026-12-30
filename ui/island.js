@@ -82,6 +82,10 @@ function createIsland(ax) {
   // островка или ушли с вкладки, где оно на паузе). Отпускает, когда вкладку открыли,
   // закрыли или на другой вкладке заиграло видео.
   let hold = null;
+  // Вкладки, чьё видео в островке закрыли крестиком: пока оно не заиграет снова или
+  // вкладку не откроют, островок о нём молчит. Значение — вкладка уже замолчала (звук
+  // стихает не сразу после паузы, и сам он островок вернуть не должен).
+  const closed = new Map();
   let lastActive;
   let peeking = null; // вкладка, чьё видео сейчас показано из чёлки
   let testPeeked = false;
@@ -103,7 +107,12 @@ function createIsland(ax) {
     if (!enabled) return null;
     const tabs = ax.tabs();
     const now = performance.now();
+    for (const id of closed.keys()) if (!tabs.some((t) => t.id === id)) closed.delete(id);
     for (const t of tabs) {
+      if (closed.has(t.id)) {
+        if (!t.audible) closed.set(t.id, true);
+        else if (closed.get(t.id)) closed.delete(t.id);
+      }
       if (t.audible && !t.sleeping) {
         // Зазвучала — спросим страницу, видео ли это (ответ — в onMedia).
         if (!since.has(t.id)) { since.set(t.id, now); ask(t.id); }
@@ -112,7 +121,7 @@ function createIsland(ax) {
     for (const id of since.keys()) if (!tabs.some((t) => t.id === id)) since.delete(id);
     let best = null;
     for (const t of tabs) {
-      if (t.id === ax.active() || !since.has(t.id) || !isVideo(t.id)) continue;
+      if (t.id === ax.active() || !since.has(t.id) || !isVideo(t.id) || closed.has(t.id)) continue;
       if (!best || since.get(t.id) > since.get(best.id)) best = t;
     }
     // Заиграло другое видео — вкладку на паузе больше не держим.
@@ -171,6 +180,7 @@ function createIsland(ax) {
   const badge = (name) => { const e = ext(name); return `<span class="isl-ext">${e ? ax.esc(e) : icon('file')}</span>`; };
   const btn = (a, ic, title, cls = '') => `<button class="ib sm${cls}" data-a="${a}" title="${title}">${icon(ic)}</button>`;
   const fold = () => btn('fold', 'fold', 'Свернуть островок', ' isl-fold');
+  const shut = () => btn('shut', 'x', 'Закрыть: видео на паузу, островок уберётся');
   // Название — со страницы (что за видео), иначе заголовок вкладки.
   const titleOf = (t) => media.get(t.id)?.title || t.title || host(t.url);
   const playingOf = (t) => { const i = media.get(t.id); return i ? i.playing : !!t.audible; };
@@ -247,6 +257,7 @@ function createIsland(ax) {
       showPip ? btn('pip', 'pip', 'Видео в окне — его можно таскать и закрыть') : '',
       btn('go', 'arrowR', 'Перейти на вкладку'),
       fold(),
+      shut(),
     ].join('');
   }
   // Загрузка в раскрытой вширь чёлке (Linux): первая идущая или только что скачанная.
@@ -286,7 +297,7 @@ function createIsland(ax) {
       <span class="isl-cv">${ax.favHtml(t.url)}</span>
       <span class="isl-m"><b>${ax.esc(titleOf(t))}</b><span>${ax.esc(sub)}</span></span>
       <span class="isl-a">${player ? `<span class="isl-p">${player}</span>` : ''}${pip}
-        ${btn('go', 'arrowR', 'Перейти на вкладку')}</span>
+        ${btn('go', 'arrowR', 'Перейти на вкладку')}${shut()}</span>
     </div>`;
   }
   function rowsHtml(m) {
@@ -640,6 +651,7 @@ function createIsland(ax) {
     const prev = lastActive;
     lastActive = now;
     if (hold === now) hold = null;
+    closed.delete(now);
     // Ушли с вкладки, где включали видео (пусть оно на паузе или без звука), — островок
     // её подхватит: из него видео можно досмотреть. Ответ страницы — в onMedia.
     const left = enabled && prev != null && ax.tabs().find((t) => t.id === prev && !t.sleeping && /^https?:/.test(t.url));
@@ -835,6 +847,19 @@ function createIsland(ax) {
     ax.collapse(on);
     sync();
   }
+  // Крестик: видео на паузу, островок уезжает и сам не возвращается (см. `closed`).
+  function close(id) {
+    const i = media.get(id);
+    const t = ax.tabs().find((x) => x.id === id);
+    closed.set(id, !t || !t.audible);
+    if (hold === id) hold = null;
+    if (i) i.playing = false;
+    if (i && i.pip) ax.send({ cmd: 'media', id, action: 'unpip' });
+    ax.send({ cmd: 'media', id, action: 'pause' });
+    if (peeking === id) ax.send({ cmd: 'media', id, action: 'unpeek' });
+    collapseAll();
+    sync();
+  }
   el.addEventListener('click', (e) => {
     // Свёрнутый: клик по полоске — развернуть.
     if (collapsed) { setCollapsed(false); return; }
@@ -855,6 +880,7 @@ function createIsland(ax) {
         press(id, a);
         return;
       }
+      if (a === 'shut') { close(id); return; }
       if (a === 'pip' || a === 'unpip') {
         hold = id;
         setOpen(false);
@@ -910,7 +936,7 @@ function createIsland(ax) {
     if (m.info && typeof m.info === 'object') media.set(id, m.info); else media.delete(id);
     // Видео в островке встало на паузу (кликом по нему или кнопкой) — держим вкладку,
     // чтобы из островка можно было продолжить.
-    if (peeking === id && m.info && !m.info.playing) hold = id;
+    if (peeking === id && m.info && !m.info.playing && !closed.has(id)) hold = id;
     // С этой вкладки ушли, а там видео, которое смотрели (не немое превью): держим её.
     if (leaving === id) {
       leaving = null;
@@ -945,6 +971,7 @@ function createIsland(ax) {
     done = null;
     hold = null;
     leaving = null;
+    closed.clear();
     since.clear();
     media.clear();
   }
