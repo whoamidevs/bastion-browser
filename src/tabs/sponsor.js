@@ -101,7 +101,7 @@
     box?.remove();
     cancel(hide);
     box = D.createElement('div');
-    box.setAttribute('data-bastion-skip', '');
+    box.setAttribute('data-skip-note', '');
     box.style.cssText = 'position:absolute;left:12px;bottom:76px;z-index:70;max-width:calc(100% - 24px)';
     const root = box.attachShadow({ mode: 'open' });
     const sheet = new CSSStyleSheet();

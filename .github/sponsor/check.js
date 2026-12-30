@@ -54,7 +54,7 @@ async function fake(browser, name, { segments, status = 200, url = `https://www.
     page, asked,
     play: (at) => page.evaluate(async (t) => { const x = document.querySelector('video'); x.currentTime = t; await x.play(); }, at),
     at: () => page.evaluate(() => document.querySelector('video').currentTime),
-    note: () => page.evaluate(() => document.querySelector('[data-bastion-skip]')?.shadowRoot.querySelector('span').textContent || ''),
+    note: () => page.evaluate(() => document.querySelector('[data-skip-note]')?.shadowRoot.querySelector('span').textContent || ''),
   };
   try { await act(v); } catch (e) { is(name, false, e.message); }
   await context.close();
@@ -79,7 +79,7 @@ async function fakes(browser) {
     is('один запрос с 4 знаками хеша, без номера ролика', v.asked.length === 1 && q.url.startsWith(`${API}/${hash.slice(0, 4)}?`) && !q.url.includes(ID), q.url);
     is('без cookie и адреса страницы', !q.headers.cookie && !q.headers.referer);
     if (process.env.SHOT) await v.page.screenshot({ path: process.env.SHOT });
-    await v.page.locator('[data-bastion-skip] button').click();
+    await v.page.locator('[data-skip-note] button').click();
     await wait(1200);
     const t = await v.at();
     is('«Вернуть» возвращает и больше не пропускает', t > 2.5 && t < 5, t);
@@ -166,7 +166,7 @@ async function live(browser) {
         x.currentTime = Math.max(0, from - 1);
         p.playVideo?.();
         let note = '';
-        for (let i = 0; i < 60 && !note; i += 1) { await sleep(200); note = p.querySelector('[data-bastion-skip]')?.shadowRoot.textContent || ''; }
+        for (let i = 0; i < 60 && !note; i += 1) { await sleep(200); note = p.querySelector('[data-skip-note]')?.shadowRoot.textContent || ''; }
         return { note, at: x.currentTime, to, duration: x.duration, state: p.getPlayerState?.(), error: p.querySelector('.ytp-error')?.innerText || '', why: p.getPlayerResponse?.()?.playabilityStatus?.reason || '' };
       }, s.segment);
       if (out.note) skipped += 1;
