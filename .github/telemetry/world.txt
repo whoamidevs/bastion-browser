@@ -79,3 +79,20 @@ eventbrite.com ticketmaster.com meetup.com change.org gofundme.com wikihow.com i
 
 # Поездки, одежда, еда
 qatarairways.com klm.com turkishairlines.com singaporeair.com accor.com hyatt.com ihg.com agoda.com hostelworld.com vrbo.com lonelyplanet.com timeout.com farfetch.com net-a-porter.com mytheresa.com gucci.com louisvuitton.com mango.com pullandbear.com bershka.com primark.com decathlon.com lego.com disney.com starbucks.com mcdonalds.com kfc.com dominos.com pizzahut.com coca-cola.com redbull.com
+
+# Ещё: магазины и услуги, где вы сами вводите данные
+sephora.com ulta.com nordstrom.com macys.com gap.com oldnavy.com lululemon.com underarmour.com newbalance.com puma.com asics.com converse.com vans.com skechers.com crocs.com levi.com calvinklein.com tommy.com ralphlauren.com michaelkors.com
+gucci.com louisvuitton.com farfetch.com ssense.com net-a-porter.com mytheresa.com asos.com boohoo.com prettylittlething.com shein.com temu.com wish.com dhgate.com banggood.com gearbest.com newegg.com bhphotovideo.com microcenter.com adorama.com
+wayfair.com overstock.com crateandbarrel.com westelm.com potterybarn.com williams-sonoma.com homedepot.com lowes.com acehardware.com harborfreight.com autozone.com advanceautoparts.com chewy.com petco.com petsmart.com instacart.com doordash.com grubhub.com ubereats.com
+cvs.com walgreens.com riteaid.com goodrx.com webmd.com healthline.com mayoclinic.org clevelandclinic.org medicalnewstoday.com drugs.com verywellhealth.com zocdoc.com betterhelp.com talkspace.com
+# Деньги, жильё, работа, знакомства
+chase.com bankofamerica.com wellsfargo.com capitalone.com discover.com citi.com usbank.com pnc.com schwab.com fidelity.com vanguard.com etrade.com robinhood.com sofi.com nerdwallet.com bankrate.com creditkarma.com experian.com equifax.com transunion.com intuit.com hrblock.com wise.com revolut.com n26.com klarna.com affirm.com
+zillow.com realtor.com redfin.com trulia.com apartments.com rent.com rightmove.co.uk zoopla.co.uk immobilienscout24.de idealista.com seloger.com glassdoor.com ziprecruiter.com monster.com careerbuilder.com dice.com upwork.com fiverr.com freelancer.com
+match.com okcupid.com bumble.com hinge.co tinder.com badoo.com eharmony.com
+# Поездки
+southwest.com united.com delta.com aa.com jetblue.com alaskaair.com britishairways.com lufthansa.com airfrance.com klm.com emirates.com qatarairways.com turkishairlines.com ryanair.com easyjet.com wizzair.com kayak.com skyscanner.net momondo.com priceline.com hotwire.com orbitz.com travelocity.com hostelworld.com hertz.com avis.com enterprise.com amtrak.com trainline.com omio.com blablacar.com marriott.com hilton.com hyatt.com ihg.com accor.com
+# Учёба, программы, справка
+khanacademy.org coursera.org udemy.com edx.org skillshare.com brilliant.org quizlet.com chegg.com grammarly.com wolframalpha.com britannica.com dictionary.com merriam-webster.com thesaurus.com howstuffworks.com wikihow.com instructables.com allrecipes.com foodnetwork.com epicurious.com seriouseats.com bonappetit.com
+hubspot.com salesforce.com zendesk.com intercom.com mailchimp.com sendgrid.com twilio.com stripe.com squareup.com shopify.com wix.com squarespace.com webflow.com godaddy.com namecheap.com cloudflare.com digitalocean.com heroku.com vercel.com netlify.com datadoghq.com newrelic.com splunk.com atlassian.com asana.com monday.com airtable.com miro.com figma.com canva.com
+# Новости и журналы, где много рекламы
+usatoday.com sfgate.com chicagotribune.com bostonglobe.com seattletimes.com denverpost.com mirror.co.uk express.co.uk thesun.co.uk metro.co.uk standard.co.uk independent.co.uk telegraph.co.uk dailystar.co.uk people.com eonline.com tmz.com usmagazine.com variety.com hollywoodreporter.com deadline.com rollingstone.com billboard.com pitchfork.com esquire.com gq.com vogue.com elle.com cosmopolitan.com allure.com glamour.com menshealth.com womenshealthmag.com self.com shape.com

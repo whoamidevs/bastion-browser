@@ -4,6 +4,9 @@
 // Bastion, как их применяет браузер. Видно, что утекает мимо списков и не сломалась ли страница.
 // Каждый сайт — главная, согласие с куками (иначе счётчики в Европе молчат), мышь и
 // прокрутка, одна внутренняя страница и уход с неё: многое отправляется именно при уходе.
+// С SHIELD страницы открываются ещё и под «Максимумом» защиты от слежки (src/tabs/shield.js):
+// видно, что сайт узнаёт даже так, какие метки человека он ставит сам и кому их передаёт, и
+// по каким приметам понять, что страницу сломала защита.
 // node crawl.js <папка для итогов> [доля/долей] [сайт…]; нужен playwright-core и Chrome.
 const fs = require('fs');
 const path = require('path');
@@ -45,6 +48,23 @@ if (process.env.JUDGE) {
   ask = (u, s, t) => new Promise((ok) => { waiting.push(ok); judge.stdin.write(`${JSON.stringify({ u, s, t })}\n`); });
 }
 
+// Щит «Максимум» с теми же списками, что в src/tabs/shield.rs.
+let shield = '';
+if (process.env.SHIELD) {
+  const root = path.join(__dirname, '../..');
+  const rust = fs.readFileSync(path.join(root, 'src/tabs/shield.rs'), 'utf8');
+  const list = (name) => {
+    const from = rust.indexOf(`const ${name}:`);
+    const body = rust.slice(rust.indexOf('= &[', from) + 3, rust.indexOf('\n];', from) + 2);
+    const json = body.match(/"(?:[^"\\]|\\.)*"|\/\/.*|[^"/]+|\//g).map((t) => (t[0] === '"' ? t : t.startsWith('//') ? '' : t.replace(/[&\s]/g, '').replace(/\(/g, '[').replace(/\)/g, ']'))).join('');
+    return JSON.parse(json.replace(/,+\]/g, ']'));
+  };
+  shield = fs.readFileSync(path.join(root, 'src/tabs/shield.js'), 'utf8').replace('__CONFIG__', () => JSON.stringify({
+    seed: 20261230, channel: 's-event', tz: 'UTC', lang: '', canvas: 'noise', audio: 'noise', device: 'common', rtc: true, ip: false, stay: true, deaf: false, replay: true, voices: true,
+    gpc: true, traits: true, fonts: true, sites: [], zones: list('ZONES'), gpus: list('GPUS'), skip: list('SKIP'), recorders: list('RECORDERS'), common: list('FONTS'),
+  }));
+}
+
 const names = new Map();
 async function cname(host) {
   if (!names.has(host)) {
@@ -82,23 +102,50 @@ async function leave(page) {
   await page.waitForTimeout(1000);
 }
 
-// Сколько на странице всего: по этому видно, не сломала ли её блокировка.
-const look = (page) => Promise.race([page.evaluate(() => ({
-  text: document.body ? document.body.innerText.length : 0,
-  imgs: [...document.images].filter((i) => i.naturalWidth > 40 && i.offsetWidth > 40).length,
-  tall: document.documentElement.scrollHeight,
-  links: document.links.length,
-})), new Promise((ok) => setTimeout(() => ok({ hung: 1 }), 8000))]).catch(() => ({ gone: 1 }));
+// Сколько на странице всего и на что похожа сломанная: по этому видно, не помешала ли защита.
+const look = (page) => Promise.race([page.evaluate(() => {
+  const seen = (el) => el.offsetWidth > 2 && el.offsetHeight > 2;
+  const text = document.body ? document.body.innerText : '';
+  const [w, h] = [innerWidth, innerHeight];
+  // Что лежит поверх страницы в девяти точках окна.
+  const over = new Map();
+  for (const x of [0.2, 0.5, 0.8]) for (const y of [0.2, 0.5, 0.8]) {
+    let el = document.elementFromPoint(w * x, h * y);
+    while (el && el !== document.body && el.parentElement && getComputedStyle(el).position !== 'fixed') el = el.parentElement;
+    if (el && getComputedStyle(el).position === 'fixed') over.set(el, (over.get(el) || 0) + 1);
+  }
+  const [cover, points] = [...over].sort((a, b) => b[1] - a[1])[0] || [null, 0];
+  const root = document.querySelector('#root, #app, #__next, #__nuxt, #___gatsby, [data-reactroot], app-root');
+  return {
+    text: text.length, head: text.trim().slice(0, 160),
+    imgs: [...document.images].filter((i) => i.naturalWidth > 40 && i.offsetWidth > 40).length,
+    dead: [...document.images].filter((i) => i.complete && !i.naturalWidth && i.src && seen(i)).length,
+    tall: document.documentElement.scrollHeight, links: document.links.length,
+    buttons: [...document.querySelectorAll('button, input, select, textarea')].filter(seen).length,
+    nodes: document.querySelectorAll('*').length, frames: [...document.querySelectorAll('iframe')].filter(seen).length,
+    points, cover: cover ? (cover.innerText || '').trim().slice(0, 300) : '',
+    locked: [document.body, document.documentElement].some((el) => el && getComputedStyle(el).overflowY === 'hidden') ? 1 : 0,
+    root: root ? root.innerText.trim().length : -1, title: document.title.slice(0, 80), state: document.readyState,
+    captcha: document.querySelectorAll('iframe[src*="captcha"], iframe[src*="challenges.cloudflare"], iframe[src*="arkoselabs"], #challenge-form, #px-captcha').length,
+    spin: [...document.querySelectorAll('[class*="spinner" i], [class*="loader" i], [class*="loading" i], [class*="skeleton" i], [aria-busy="true"]')].filter(seen).length,
+  };
+}), new Promise((ok) => setTimeout(() => ok({ hung: 1 }), 8000))]).catch(() => ({ gone: 1 }));
 
-// Главная страница как есть или со списками: статус, наполнение, ошибки скриптов.
-async function glance(browser, site, block, shot) {
+// Главная страница: как есть, со списками ('lists'), со щитом ('shield') или со всем сразу
+// ('all'). Статус, наполнение, ошибки скриптов.
+async function glance(browser, site, mode, shot) {
+  const block = mode === 'lists' || mode === 'all';
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 }, ignoreHTTPSErrors: true, locale: 'en-US' });
   const r = { status: 0, errors: [] };
   try {
     if (block) await filter(ctx);
+    if (shield && (mode === 'shield' || mode === 'all')) await ctx.addInitScript(shield);
     const page = await ctx.newPage();
     page.on('dialog', (d) => d.dismiss().catch(() => {}));
-    page.on('pageerror', (e) => { if (r.errors.length < 20) r.errors.push(String(e.message || e).slice(0, 120)); });
+    page.on('pageerror', (e) => { if (r.errors.length < 20) r.errors.push([String(e.message || e).slice(0, 120), hostOf((/https?:[^\s)]+/.exec(e.stack || '') || [''])[0])]); });
+    // Остановленные и сами не загрузившиеся скрипты.
+    r.cut = []; r.lost = [];
+    page.on('response', (q) => { const t = q.request(); if (t.resourceType() === 'script' && q.status() >= 400) (t.__rule ? r.cut : r.lost).push(q.url().split(/[?#]/)[0].slice(0, 160)); });
     const res = await page.goto(/^https?:/.test(site) ? site : `https://${site}`, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => null);
     r.status = res ? res.status() : 0;
     await page.waitForTimeout(6000);
@@ -116,7 +163,7 @@ async function filter(ctx) {
     let page = '';
     let main = false;
     try { const f = q.frame(); main = q.isNavigationRequest() && !f.parentFrame(); let t = f; while (t.parentFrame()) t = t.parentFrame(); page = t.url(); } catch { /* воркер */ }
-    const rule = main || !/^https?:/.test(q.url()) || !/^http/.test(page) ? '' : await ask(q.url(), page, TYPE[q.resourceType()] || 'other');
+    const rule = main || !/^https?:/.test(q.url()) || !/^http/.test(page) ? '' : shield && q.resourceType() === 'ping' ? 'ping' : await ask(q.url(), page, TYPE[q.resourceType()] || 'other');
     if (!rule) { await route.continue().catch(() => {}); return; }
     q.__rule = rule;
     if (q.__e) q.__e.x = rule;
@@ -129,14 +176,46 @@ const poor = (plain, now) => plain.status > 0 && plain.status < 400 && plain.tex
 
 // Сравнение «как есть» и «со списками». Разошлось — ещё раз: сайты и сами меняются от раза к разу.
 async function compare(browser, site) {
-  const c = { plain: await glance(browser, site, false), now: await glance(browser, site, true) };
+  const full = shield ? 'all' : 'lists';
+  const c = { plain: await glance(browser, site, ''), now: await glance(browser, site, full) };
   if (poor(c.plain, c.now)) {
     const shot = path.join(out, site.replace(/[^a-z0-9.-]/gi, '_'));
-    c.plain2 = await glance(browser, site, false, `${shot}-plain.jpg`);
-    c.now2 = await glance(browser, site, true, `${shot}-now.jpg`);
+    c.plain2 = await glance(browser, site, '', `${shot}-plain.jpg`);
+    c.now2 = await glance(browser, site, full, `${shot}-now.jpg`);
     c.broken = poor(c.plain2, c.now2);
+    // Кто виноват: списки или подмена.
+    if (c.broken && shield) {
+      c.lists = await glance(browser, site, 'lists');
+      c.shield = await glance(browser, site, 'shield');
+      c.why = [poor(c.plain2, c.lists) && 'lists', poor(c.plain2, c.shield) && 'shield'].filter(Boolean);
+    }
   }
   return c;
+}
+
+// Похожее на метку человека: длинный кусок с цифрами, но не время.
+const marks = (value) => {
+  let v = String(value);
+  try { v = decodeURIComponent(v); } catch { /* как есть */ }
+  return [...new Set(v.split(/[^A-Za-z0-9-]+/).filter((t) => t.length >= 8 && t.length <= 80 && /\d/.test(t) && !/^1[5-9]\d{8}(\d{3})?$/.test(t) && !/^20\d\d-?\d\d-?\d\d/.test(t) && new Set(t).size > 4))].slice(0, 6);
+};
+
+// Метки, которые сайт хранит у себя, и кому из чужих их передал: в адресе, в теле запроса.
+async function trail(ctx, page, sent) {
+  const own = base(hostOf(page.url()));
+  const now = Date.now() / 1000;
+  const kept = (await ctx.cookies().catch(() => [])).filter((c) => base(c.domain.replace(/^\./, '')) === own)
+    .map((c) => ['cookie', c.name, c.expires > 0 ? Math.round((c.expires - now) / 86400) : 0, c.httpOnly ? 1 : 0, marks(c.value)]);
+  const local = await Promise.race([page.evaluate(() => Object.entries(localStorage).slice(0, 300).map(([k, v]) => [k, String(v).slice(0, 3000)])), new Promise((ok) => setTimeout(() => ok([]), 3000))]).catch(() => []);
+  for (const [k, v] of local) kept.push(['local', k.slice(0, 80), 3650, 0, marks(v)]);
+  const other = sent.filter((q) => base(q.host) !== own);
+  const lead = (list) => [...new Set(other.filter((q) => list.some((t) => q.all.includes(t))).map((q) => q.host))].slice(0, 12);
+  const ids = kept.filter((k) => k[4].length).map(([where, name, days, http, list]) => [where, name.slice(0, 80), days, http, list.length, lead(list)]);
+  // Адрес открытой страницы у чужих: в параметрах или в Referer.
+  const slug = new URL(page.url()).pathname.split('/').filter((x) => x.length > 11).pop() || '';
+  const read = slug ? [...new Set(other.filter((q) => q.all.includes(slug)).map((q) => q.host))].slice(0, 40) : [];
+  const refs = [...new Set(other.filter((q) => slug && q.ref.includes(slug)).map((q) => q.host))].slice(0, 40);
+  return { ids, slug: slug ? 1 : 0, read, refs };
 }
 
 async function visit(browser, site) {
@@ -152,10 +231,18 @@ async function visit(browser, site) {
       facts.add(JSON.stringify([kind, info, urls.slice(0, 2), frame.parentFrame() ? hostOf(frame.url()) : '']));
     });
     if (ask) await filter(ctx);
+    // Свидетель ниже щита: видит, что сайт узнал бы и под защитой.
     await ctx.addInitScript(relay + script('../site-check/truth.js') + script('witness.js'));
+    if (shield) await ctx.addInitScript(shield);
+    const sent = [];
     ctx.on('request', (q) => {
       const url = q.url();
       if (!/^(https?|wss?):/.test(url) || seen.size > 4000) return;
+      if (shield && sent.length < 5000) {
+        let all = url.slice(0, 8000) + (q.postDataBuffer() || Buffer.alloc(0)).subarray(0, 20000).toString('latin1');
+        try { all += decodeURIComponent(all); } catch { /* как есть */ }
+        sent.push({ q, host: hostOf(url), all, ref: q.headers().referer || '' });
+      }
       let frame = '';
       try { const f = q.frame(); frame = f.parentFrame() ? hostOf(f.url()) : ''; } catch { frame = 'воркер'; }
       const key = `${q.method()} ${q.resourceType()} ${url.split(/[?#]/)[0].slice(0, 300)}`;
@@ -227,6 +314,7 @@ async function visit(browser, site) {
       await page.waitForTimeout(1500);
       await leave(page);
     }
+    if (shield) r.trail = await trail(ctx, page, sent.filter((x) => !x.q.__rule)).catch(() => null);
     await Promise.race([Promise.all(jobs), new Promise((ok) => setTimeout(ok, 3000))]);
   } catch (e) { r.fail = String(e).slice(0, 200); }
   await Promise.race([ctx.close().catch(() => {}), new Promise((ok) => setTimeout(ok, 10000))]);
@@ -244,7 +332,7 @@ async function visit(browser, site) {
   await Promise.all(Array.from({ length: 4 }, async () => {
     for (let site; (site = queue.shift());) {
       const row = await Promise.race([visit(browser, site), new Promise((ok) => setTimeout(() => ok({ site, fail: 'долго', reqs: [], facts: [] }), 120000))]);
-      if (ask) row.look = await Promise.race([compare(browser, site), new Promise((ok) => setTimeout(() => ok({ fail: 'долго' }), 150000))]);
+      if (ask) row.look = await Promise.race([compare(browser, site), new Promise((ok) => setTimeout(() => ok({ fail: 'долго' }), 200000))]);
       file.write(`${JSON.stringify(row)}\n`);
       console.log(site, row.status, row.fail || '', `запросов ${row.reqs.length}`, row.agreed || '', row.look && row.look.broken ? 'СЛОМАН' : '');
     }

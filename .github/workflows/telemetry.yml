@@ -48,7 +48,7 @@ jobs:
           name: judge
           path: ${{ runner.temp }}/judge
       - run: chmod +x "$RUNNER_TEMP/judge/judge"
-      - run: JUDGE="$RUNNER_TEMP/judge/judge" NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
+      - run: SHIELD=1 JUDGE="$RUNNER_TEMP/judge/judge" NODE_PATH="$RUNNER_TEMP/pw/node_modules" xvfb-run -a -s '-screen 0 1440x900x24' node .github/telemetry/crawl.js "$RUNNER_TEMP/out" ${{ matrix.part }}/20
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: part-${{ matrix.part }}
