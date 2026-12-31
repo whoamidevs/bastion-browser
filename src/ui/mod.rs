@@ -243,6 +243,8 @@ fn respond(
         .status(status)
         .header(CONTENT_TYPE, mime)
         .header("Content-Security-Policy", CSP)
+        // Значки сайтов (`/favicon.ico`) просит сам интерфейс: сайт не должен узнать, что это Bastion.
+        .header("Referrer-Policy", "no-referrer")
         .header("X-Content-Type-Options", "nosniff")
         .header("Cache-Control", "no-store")
         .body(body)
@@ -253,6 +255,12 @@ fn respond(
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sites_do_not_learn_about_bastion_from_icons() {
+        let answer = respond(StatusCode::OK, "text/html", Cow::Borrowed(b""));
+        assert_eq!(answer.headers()["Referrer-Policy"], "no-referrer");
+    }
 
     #[test]
     fn mac_key_hints() {
