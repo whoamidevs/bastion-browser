@@ -20,7 +20,10 @@ use crate::{
     net::Mode,
     tabs::{
         TabId, script, sleep,
-        trouble::{Event, Facts, LOOKS, Loads, Look, OWN_PAGE, SLOW, Step, Trouble, Via},
+        trouble::{
+            CIRCUIT_SETTLE, CIRCUIT_WAIT, CIRCUITS, Event, Facts, LOOKS, Loads, Look, OWN_PAGE,
+            SLOW, Step, Trouble, Via,
+        },
     },
 };
 
@@ -49,7 +52,20 @@ struct Case {
     tried: Vec<Step>,
     /// Что пробуем сейчас.
     trial: Option<Trial>,
+    /// Какую цепочку Tor пробуем подряд и какая загрузка была до неё.
+    circuit: u8,
+    before: u64,
     at: Instant,
+}
+
+impl Case {
+    /// Подбираем цепочку Tor, с которой сайт ответит.
+    fn seeks_circuit(&self) -> bool {
+        self.trouble.silent()
+            && self
+                .trial
+                .is_some_and(|trial| trial.step == Step::Circuit && trial.stage == Stage::Wait)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +97,9 @@ pub struct View {
     step: Option<Step>,
     steps: Vec<Step>,
     via: Via,
+    /// Какую цепочку Tor пробуем и сколько их будет.
+    circuit: u8,
+    circuits: u8,
 }
 
 /// Щелчок в окошке.
@@ -225,11 +244,18 @@ impl App {
                     self.trouble_seen(tab, load, round, &look);
                 }
             }
+            Event::Circuit { tab, attempt } => self.trouble_circuit_silent(tab, attempt),
             Event::Failed { tab, .. } if self.tabs.get(tab).is_none() => {}
             Event::Failed { tab, kind } => {
                 // На Mac о загрузке, которая не удалась, раньше отказа ничего не приходит.
-                let loads = self.trouble.loads.entry(tab).or_default();
-                loads.fail(Instant::now());
+                let now = Instant::now();
+                self.trouble.loads.entry(tab).or_default().fail(now);
+                let old = self.trouble.cases.get(&tab).is_some_and(|case| {
+                    case.seeks_circuit() && now.duration_since(case.at) < CIRCUIT_SETTLE
+                });
+                if old {
+                    return;
+                }
                 if self.settings.shield_help || self.trouble.cases.contains_key(&tab) {
                     self.trouble_found(tab, Trouble::of_failure(kind), 0);
                 }
@@ -268,6 +294,13 @@ impl App {
 
     fn trouble_seen(&mut self, id: TabId, load: u64, round: usize, look: &Look) {
         let trouble = look.trouble();
+        // Сайт ответил, пусть и капчей: цепочка подошла, дальше решает человек.
+        if trouble != Some(Trouble::Blank)
+            && self.trouble.cases.get(&id).is_some_and(Case::seeks_circuit)
+        {
+            self.trouble_close(id);
+            return;
+        }
         #[cfg(debug_assertions)]
         eprintln!("подсказка: вкладка {id}, взгляд {round}: {trouble:?} {look:?}");
         if round == SLOW_ROUND {
@@ -321,6 +354,9 @@ impl App {
                 Some(Trial {
                     stage: Stage::Ask, ..
                 }) => return,
+                Some(_) if case.seeks_circuit() && trouble.silent() && case.circuit < CIRCUITS => {
+                    self.trouble_next_circuit(id);
+                }
                 Some(trial) => {
                     case.trouble = trouble;
                     case.status = status;
@@ -353,6 +389,8 @@ impl App {
                 status,
                 tried: Vec::new(),
                 trial: None,
+                circuit: 0,
+                before: 0,
                 at: Instant::now(),
             },
         );
@@ -420,6 +458,8 @@ impl App {
                 .tabs
                 .get(id)
                 .map_or(Via::Plain, |tab| self.trouble_via(&tab.url)),
+            circuit: case.circuit,
+            circuits: CIRCUITS,
         };
         self.send(&ToUi::Trouble {
             id,
@@ -497,7 +537,12 @@ impl App {
             step,
             stage: Stage::Wait,
         });
+        case.circuit = 0;
         let host = case.host.clone();
+        if step == Step::Circuit {
+            self.trouble_next_circuit(id);
+            return;
+        }
         self.push_trouble(id);
         match step {
             Step::NoBlock => self.adblock_list(&host, true),
@@ -515,10 +560,52 @@ impl App {
                 self.reload_tab(id);
                 return;
             }
-            Step::Circuit => self.new_tor_circuit(),
-            Step::Retry => {}
+            Step::Circuit | Step::Retry => {}
         }
         self.reload_tab_with(id, matches!(step, Step::NoBlock | Step::NoShield));
+    }
+
+    /// Новая цепочка Tor и страница заново; не ответит и с ней — следующая, до [`CIRCUITS`].
+    fn trouble_next_circuit(&mut self, id: TabId) {
+        if !self.net.new_circuit() {
+            // Tor сам ещё подключается.
+            self.trouble_failed(id, Step::Circuit);
+            return;
+        }
+        let before = self.trouble.loads.get(&id).map_or(0, |loads| loads.load);
+        let Some(case) = self.trouble.cases.get_mut(&id) else {
+            return;
+        };
+        case.circuit += 1;
+        case.before = before;
+        case.at = Instant::now();
+        let attempt = case.circuit;
+        self.push_trouble(id);
+        self.trouble_by_hand(id);
+        self.reload_tab_with(id, false);
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(CIRCUIT_WAIT);
+            let _ = events.send_event(UserEvent::Trouble(Event::Circuit { tab: id, attempt }));
+        });
+    }
+
+    /// Прошло [`CIRCUIT_WAIT`]: если сайт с этой цепочкой молчит, берём следующую.
+    fn trouble_circuit_silent(&mut self, id: TabId, attempt: u8) {
+        let load = self.trouble.loads.get(&id).map_or(0, |loads| loads.load);
+        let loading = self.tabs.get(id).is_some_and(|tab| tab.loading);
+        let silent = self.trouble.cases.get(&id).is_some_and(|case| {
+            // На Windows загрузка начинается с ответом сайта, в WebKit — с запросом.
+            let quiet = if cfg!(windows) {
+                load == case.before
+            } else {
+                loading
+            };
+            case.seeks_circuit() && case.circuit == attempt && quiet
+        });
+        if silent {
+            self.trouble_found(id, Trouble::Slow, 0);
+        }
     }
 
     /// Возвращает то, что поменял шаг.

@@ -23,8 +23,8 @@ function createTrouble(ax) {
     images: (c) => [`На ${c.host} не видно картинок`, 'Их мог остановить блокировщик'],
     loop: (c) => [`${c.host} открывается по кругу`, 'Обычно так бывает, когда сайту не нравится защита'],
     down: (c) => [`${c.host} сейчас не работает`, `Сайт ответил ошибкой${c.status ? ` ${c.status}` : ''}. Защита тут ни при чём, попробуйте чуть позже`],
-    slow: (c) => [`${c.host} не отвечает`, c.steps.includes('direct') ? `Дело может быть в ${proxy(c)}: этот сайт можно открыть напрямую` : c.steps.includes('proxied') ? `Он открыт напрямую, мимо ${proxy(c)}: этот сайт стоит в списке исключений` : c.steps.includes('warp') ? 'Если его блокирует провайдер, поможет WARP' : 'Сайт перегружен или связь слабая'],
-    offline: (c) => [`${c.host} не открылся`, c.steps.includes('direct') ? `С ${proxy(c)} он недоступен, но его можно открыть напрямую` : c.steps.includes('proxied') ? `Напрямую он недоступен. Он стоит в списке сайтов мимо ${proxy(c)}` : c.steps.includes('circuit') ? 'Поможет другая цепочка Tor' : 'Если его блокирует провайдер, поможет WARP'],
+    slow: (c) => [`${c.host} не отвечает`, c.steps.includes('direct') ? `Дело может быть в ${proxy(c)}: этот сайт можно открыть напрямую` : c.steps.includes('proxied') ? `Он открыт напрямую, мимо ${proxy(c)}: этот сайт стоит в списке исключений` : c.steps.includes('circuit') ? 'Он может не пускать с этого адреса Tor. Поможет другая цепочка' : c.steps.includes('warp') ? 'Если его блокирует провайдер, поможет WARP' : 'Сайт перегружен или связь слабая'],
+    offline: (c) => [`${c.host} не открылся`, c.steps.includes('direct') ? `С ${proxy(c)} он недоступен, но его можно открыть напрямую` : c.steps.includes('proxied') ? `Напрямую он недоступен. Он стоит в списке сайтов мимо ${proxy(c)}` : c.steps.includes('circuit') ? 'Он может не пускать с этого адреса Tor. Поможет другая цепочка' : 'Если его блокирует провайдер, поможет WARP'],
     proxy: (c) => [`${c.host} не открылся`, 'Прокси не ответил'],
     certificate: (c) => [`${c.host}: плохой сертификат`, 'Сайт не доказал, что он настоящий. Лучше не вводить на нём данные'],
     asked: (c) => (c.steps.length ? ['Попробуем починить', `Начните с первого. Выключится только на ${c.host}, и всё можно вернуть`] : ['Защита тут ни при чём', `На ${c.host} она уже выключена. Похоже, дело в самом сайте`]),
@@ -36,7 +36,7 @@ function createTrouble(ax) {
     direct: ['globe', (c) => (c.via === 'warp' ? 'Открыть без WARP' : 'Открыть без прокси'), 'Сайт увидит ваш настоящий IP-адрес'],
     proxied: ['shield', (c) => `Открыть через ${proxy(c)}`],
     warp: ['shield', () => 'Включить WARP', 'Все вкладки пойдут через Cloudflare'],
-    circuit: ['reload', () => 'Построить новую цепочку Tor'],
+    circuit: ['reload', () => 'Подобрать другую цепочку Tor', 'Загрузки и соединения в других вкладках прервутся'],
     retry: ['reload', () => 'Попробовать ещё раз'],
   };
   // Что сделано — для «Заработало?».
@@ -46,13 +46,14 @@ function createTrouble(ax) {
   function html(c) {
     const head = (ic, title, note, close = true) => `<div class="trp-head"><span class="trp-ic hlp-ic">${icon(ic)}</span>
       <span class="trp-t"><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${close ? `<button class="ib sm pm-x" data-hlp="close" title="Закрыть">${icon('x')}</button>` : ''}</div>`;
+    if (c.stage === 'wait' && c.step === 'circuit') return head('reload', 'Подбираю цепочку Tor', `${c.host} · попытка ${c.circuit} из ${c.circuits}`);
     if (c.stage === 'wait') return head('reload', 'Открываю заново', `${c.host} ${done(c) || ''}`);
     if (c.stage === 'ask') {
       return `${head('check', 'Теперь работает?', `${c.host} открыт ${done(c) || 'заново'}`)}
         <div class="xap-acts pm-acts"><button class="btn ghost" data-hlp="failed">Не помогло</button><span class="grow"></span>
           <button class="btn" data-hlp="undo">${['direct', 'proxied'].includes(c.step) ? 'Вернуть' : 'Вернуть защиту'}</button><button class="btn primary" data-hlp="keep">Да, оставить</button></div>`;
     }
-    const [title, note] = c.step && c.steps.length ? ['Не помогло, я всё вернул', 'Попробуйте другое'] : c.step ? ['Это не помогло', `Всё вернул как было. Похоже, ${c.host} сейчас не работает сам по себе`] : (WHAT[c.trouble] || WHAT.blank)(c);
+    const [title, note] = c.step === 'circuit' && c.steps.length ? [`${c.host} не пускает`, c.circuit > 1 ? `Не открылся и с ${c.circuit} новыми цепочками Tor` : 'Новая цепочка Tor не помогла'] : c.step && c.steps.length ? ['Не помогло, я всё вернул', 'Попробуйте другое'] : c.step ? ['Это не помогло', `Всё вернул как было. Похоже, ${c.host} сейчас не работает сам по себе`] : (WHAT[c.trouble] || WHAT.blank)(c);
     const steps = c.steps.map((s) => {
       const [ic, name, warn] = STEP[s];
       return `<button class="pm-row hlp-step" data-hlp="do" data-step="${s}">${icon(ic)}<span><b>${esc(name(c))}</b>${warn ? `<small>${esc(warn)}</small>` : ''}</span></button>`;

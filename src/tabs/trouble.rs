@@ -24,6 +24,14 @@ pub const SLOW: Duration = Duration::from_secs(25);
 /// Столько раз подряд открылась одна и та же страница за [`LOOP_TIME`] — ходит по кругу.
 const LOOP: usize = 5;
 const LOOP_TIME: Duration = Duration::from_secs(25);
+/// Сколько цепочек Tor пробуем подряд, пока сайт не ответит. vsthemes.org пускал с 4–6
+/// адресов Tor из десяти: одной новой цепочки мало, а восьми почти всегда хватает.
+pub const CIRCUITS: u8 = 8;
+/// Сколько ждём ответа с одной цепочкой. С отвергнутого адреса соединение часто просто
+/// молчит, а движок ждал бы его минутами.
+pub const CIRCUIT_WAIT: Duration = Duration::from_secs(if cfg!(windows) { 20 } else { 30 });
+/// Отказ сразу после смены цепочки — от прежнего, только что разорванного соединения.
+pub const CIRCUIT_SETTLE: Duration = Duration::from_millis(700);
 /// Столько после отказа начавшаяся загрузка — наша же страница ошибки.
 pub const OWN_PAGE: Duration = Duration::from_millis(1500);
 
@@ -41,6 +49,8 @@ pub enum Event {
         status: u16,
         raw: String,
     },
+    /// С цепочкой Tor номер `attempt` сайт так и не ответил ([`CIRCUIT_WAIT`]).
+    Circuit { tab: TabId, attempt: u8 },
     /// Страница не открылась вовсе.
     Failed { tab: TabId, kind: error_page::Kind },
 }
@@ -205,6 +215,11 @@ impl Trouble {
         }
     }
 
+    /// Сайт не ответил вовсе, а не ответил отказом: дело может быть в адресе.
+    pub fn silent(self) -> bool {
+        matches!(self, Self::Offline | Self::Slow | Self::Proxy)
+    }
+
     /// Что предложить: сначала то, что помогает чаще. Пусто — помочь нечем.
     /// `tried` — что уже не помогло.
     pub fn steps(self, facts: Facts, tried: &[Step]) -> Vec<Step> {
@@ -250,7 +265,8 @@ impl Trouble {
             // Поддельный сертификат — причина не ходить на сайт, а не обходить проверку.
             Self::Certificate => out.push(Step::Retry),
         }
-        out.retain(|step| *step == Step::Retry || !tried.contains(step));
+        // Другая цепочка Tor — каждый раз другой адрес: пробовать можно снова.
+        out.retain(|step| matches!(step, Step::Retry | Step::Circuit) || !tried.contains(step));
         // По отдельности не помогло — вместе.
         if tried.contains(&Step::NoBlock)
             && tried.contains(&Step::NoSpoof)
@@ -404,6 +420,12 @@ mod tests {
         assert_eq!(
             Trouble::Refused.steps(tor, &[]),
             [Step::NoSpoof, Step::Circuit]
+        );
+        // Не помогла одна цепочка — может помочь другая.
+        assert!(
+            Trouble::Offline
+                .steps(tor, &[Step::Circuit])
+                .contains(&Step::Circuit)
         );
         // Мимо Tor не предлагаем никогда.
         for trouble in [Trouble::Blank, Trouble::Offline, Trouble::Asked] {
