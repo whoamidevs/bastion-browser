@@ -1,0 +1,24 @@
+name: Временно — vsthemes
+on:
+  push:
+    branches: [claude/project-thread-lg19fi]
+    paths: [.github/tmp/**]
+permissions:
+  contents: read
+jobs:
+  site:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [firefox, default, firefox-tor, default-tor]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - shell: pwsh
+        run: |
+          mkdir exe | Out-Null
+          curl.exe -sSL --fail -o exe\Setup.exe https://github.com/whoamidevs/bastion-browser/releases/download/v0.12.2/Bastion-Setup-x64.exe
+          Start-Process exe\Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs\Bastion" -Recurse -Filter bastion.exe | Select-Object -First 1).FullName
+          Get-Process bastion -ErrorAction SilentlyContinue | Stop-Process -Force
+          .github/tmp/site.ps1 $exe "$env:RUNNER_TEMP\site" ${{ matrix.case }}
