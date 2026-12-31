@@ -15,6 +15,8 @@ src/
                    ссылки на приложения (external.rs), чистка меток (tracking.rs), пробуждение
   translate/       перевод страниц: сбор текста на странице, запросы к Google, язык
   ai_panel/        панель AI Mode
+  app/extensions/  расширения на Windows: каталог Bastion с GitHub (gallery.rs), магазины Chrome
+                   (store.rs) и Firefox (firefox.rs), окошки, chrome.history
   app/trouble.rs   подсказка «Сайт не работает»; app/forget.rs — забывание сайтов
   web_apps.rs      мини-приложения рядом со страницей: список, живые страницы и их сон
                    (открыть и спрятать — app/web_apps.rs)
@@ -34,7 +36,10 @@ ui/                интерфейс: HTML, CSS и чистый JS без фр�
                    меню вкладки — tabmenu.js, быстрый поиск — quick.js, обзор вкладок — overview.js,
                    окошко ссылок на приложения — applink.js,
                    панель мини-приложений — webapps.js, расход памяти у настроек — memcost.js,
-                   выбор функций в приветствии и настройках — features.js)
+                   выбор функций в приветствии и настройках — features.js,
+                   карточки расширений Bastion — extstore.js)
+extensions/        расширения Bastion: исходники, собранные пакеты и каталог, который
+                   браузер читает с GitHub (extensions/README.md)
 assets/            логотип, иконка и скрипт, который их рисует; adblock/ — встроенные
                    списки фильтров (build.rs сжимает их в программу)
 ```
