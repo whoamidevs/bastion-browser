@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Видеопульт</title><link rel="stylesheet" href="ui.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Видеопульт</b><small>Наведите мышь на видео</small></div></header>
+<div class="card">
+  <label class="row"><span>Пульт над видео</span><input type="checkbox" data-key="panel"></label>
+  <label class="row"><span>Клавиши S, D и R<small>Медленнее, быстрее, обычная скорость</small></span><input type="checkbox" data-key="keys"></label>
+  <label class="row"><span>Помнить скорость сайта</span><input type="checkbox" data-key="remember"></label>
+</div>
+<div id="saved" hidden><h2>Скорость по сайтам</h2><div class="card" id="sites"></div></div>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

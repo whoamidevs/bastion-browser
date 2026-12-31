@@ -545,6 +545,7 @@ mod tests {
     #[test]
     fn newest_install_replaces_history() {
         let entry = |id: &str, enabled, page: bool, api, installed| Entry {
+            version: None,
             id: id.into(),
             name: id.into(),
             enabled,

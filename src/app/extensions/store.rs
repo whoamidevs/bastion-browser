@@ -36,6 +36,18 @@ pub(crate) struct Info {
     pub(super) unsupported: Vec<String>,
 }
 
+impl Info {
+    /// Расширение самого Bastion: доступ описан на его карточке.
+    pub(super) fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            hosts: Vec::new(),
+            permissions: Vec::new(),
+            unsupported: Vec::new(),
+        }
+    }
+}
+
 impl Package {
     /// `stage` — временная папка загрузки, в ней `extension` — готовые файлы;
     /// `folder` — куда они переедут после «Установить».
@@ -161,6 +173,17 @@ pub(super) fn prepare(root: &Path, id: String, chromium: u64) -> Result<Package>
         info,
         "WebView2 не загрузил расширение",
     ))
+}
+
+/// Ключ `key` из имени расширения и ID, который Chromium из него посчитает: первые 16 байт
+/// SHA-256 ключа, каждая половина байта — буква от `a` до `p`.
+pub(super) fn key_and_id(source: &str, name: &str) -> (String, String) {
+    let key = format!("bastion-{source}:{name}");
+    let id = Sha256::digest(key.as_bytes())[..16]
+        .iter()
+        .flat_map(|b| [char::from(b'a' + (b >> 4)), char::from(b'a' + (b & 15))])
+        .collect();
+    (STANDARD.encode(key), id)
 }
 
 pub(super) fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {

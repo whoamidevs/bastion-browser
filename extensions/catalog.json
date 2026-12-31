@@ -1,0 +1,65 @@
+{
+  "format": 1,
+  "items": [
+    {
+      "slug": "video",
+      "name": "Видеопульт",
+      "version": "1.0.0",
+      "about": "Скорость до 4×, звук до 400 % и повтор отрывка для видео на любом сайте.",
+      "how": "Наведите мышь на видео, и сверху появится пульт. С клавиатуры: S медленнее, D быстрее, R обычная скорость.",
+      "access": "Работает на страницах всех сайтов, чтобы находить на них видео. Помнит только скорость для каждого сайта.",
+      "size": 28664,
+      "sha256": "c52a066c5580bf2e5e45cc96b6e015d949ea582f78097fcca934283a85495ec7",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmN2E1OSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U4MzY0ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDYgMzQuNXY1OWE1IDUgMCAwIDAgNy43MDAgNC4yMDBsNDQuNTAwLTI5LjUwMGE1IDUgMCAwIDAgMC04LjQwMEw1My43MDAgMzAuMzAwYTUgNSAwIDAgMC03LjcwMCA0LjIwMHoiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMjkgNDZ2MzYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii42NSIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
+    },
+    {
+      "slug": "marker",
+      "name": "Маркер",
+      "version": "1.0.0",
+      "about": "Выделяйте важное на страницах цветом и пишите заметки. Они останутся, когда вы вернётесь.",
+      "how": "Выделите текст и выберите цвет. Щелчок по выделенному открывает заметку, а все выделения собраны в окошке расширения.",
+      "access": "Работает на страницах всех сайтов, чтобы выделять на них текст. Выделения хранятся только на этом компьютере.",
+      "size": 32492,
+      "sha256": "e2e24ec213383b57e9a4326a965120c83befef2e3f8cf974a0dcb0ee9f23d71d",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmZDc1ZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2Y3YTkxYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyNCIgeT0iODIiIHdpZHRoPSI4MCIgaGVpZ2h0PSIxOCIgcng9IjYiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iLjg1Ii8+PHBhdGggZD0iTTQ3IDcwIDgzIDI1YTcgNyAwIDAgMSA5LjgwMC0xLjEwMGw3LjgwMCA2LjIwMGE3IDcgMCAwIDEgMS4xMDAgOS44MDBMNjYgODV6IiBmaWxsPSIjMmEyYTMzIi8+PHBhdGggZD0iTTQ3IDcwbDE5IDE1LTcgNS41MDAtMTcuNTAwLjUwMC0xLjUwMC0zeiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg=="
+    },
+    {
+      "slug": "focus",
+      "name": "Фокус",
+      "version": "1.0.0",
+      "about": "Прячет отвлекающие сайты на время работы и показывает, сколько осталось.",
+      "how": "Нажмите значок, выберите минуты и начните. Сайты из вашего списка закроет спокойный экран, пока время не выйдет.",
+      "access": "Работает на страницах всех сайтов, чтобы закрыть те, что в вашем списке. Адреса никуда не отправляются.",
+      "size": 28772,
+      "sha256": "fb67cd0d8c7ff6b50c889379a82b0b289343cbd938d9c988257cc5abec0b8068",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzRmYjNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzI1NjNlYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSIzNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjM4IiBzdHJva2Utd2lkdGg9IjExIi8+PHBhdGggZD0iTTY0IDI5YTM1IDM1IDAgMSAxLTMzLjMwMCA0NS44MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iMTEiIGZpbGw9IiNmZmYiLz48L3N2Zz4="
+    },
+    {
+      "slug": "cat",
+      "name": "Кот",
+      "version": "1.0.0",
+      "about": "Пиксельный кот гуляет по нижнему краю страниц, спит и мурчит, когда его гладят.",
+      "how": "Погладьте кота мышью, поднимите и перенесите. Окрас, имя, размер и характер выбираются в окошке расширения.",
+      "access": "Работает на страницах всех сайтов, чтобы кот мог по ним гулять. Содержимое страниц не читает.",
+      "size": 29959,
+      "sha256": "3f2f6faf300d39289ae6d939eb9cef667208d56502028b57d0df344f849ed8d6",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2E3OGJmYSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzZkNGJlMCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNMzEgMzJhNCA0IDAgMCAxIDYuNzAwLTNMNTIgNDEuNjAwYTQ2IDQ2IDAgMCAxIDI0IDBMOTAuMzAwIDI5YTQgNCAwIDAgMSA2LjcwMCAzdjM2YzAgMTctMTQuODAwIDMwLTMzIDMwUzMxIDg1IDMxIDY4eiIgZmlsbD0iI2ZmZiIvPjxlbGxpcHNlIGN4PSI1MCIgY3k9IjY1IiByeD0iNC41MDAiIHJ5PSI3IiBmaWxsPSIjM2EyYTc4Ii8+PGVsbGlwc2UgY3g9Ijc4IiBjeT0iNjUiIHJ4PSI0LjUwMCIgcnk9IjciIGZpbGw9IiMzYTJhNzgiLz48cGF0aCBkPSJNNTkuNTAwIDc3aDlMNjQgODJ6IiBmaWxsPSIjZmY4ZmEzIiBzdHJva2U9IiNmZjhmYTMiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg=="
+    },
+    {
+      "slug": "sky",
+      "name": "Атмосфера",
+      "version": "1.0.0",
+      "about": "Снег, дождь, лепестки, листья или светлячки поверх любой страницы. И гирлянда к празднику.",
+      "how": "Нажмите значок и выберите погоду. Щелчкам и чтению она не мешает, а в фоновых вкладках стоит.",
+      "access": "Работает на страницах всех сайтов, чтобы рисовать поверх них. Содержимое страниц не читает.",
+      "size": 31221,
+      "sha256": "f22ac70c71b80d494a542ec067e9842019756c191bfd0f3f31a48bd7f4a924cd",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzVhZDFlNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJhN2ZkMCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48ZyBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIj48ZyBpZD0iYSI+PHBhdGggZD0iTTY0IDY0VjI2TTUyLjUwMCAzMy41MDAgNjQgNDRsMTEuNTAwLTEwLjUwMCIvPjwvZz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSg2MCA2NCA2NCkiLz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSgxMjAgNjQgNjQpIi8+PHVzZSBocmVmPSIjYSIgdHJhbnNmb3JtPSJyb3RhdGUoMTgwIDY0IDY0KSIvPjx1c2UgaHJlZj0iI2EiIHRyYW5zZm9ybT0icm90YXRlKDI0MCA2NCA2NCkiLz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSgzMDAgNjQgNjQpIi8+PC9nPjwvc3ZnPg=="
+    }
+  ]
+}

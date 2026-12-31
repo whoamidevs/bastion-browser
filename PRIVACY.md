@@ -77,6 +77,10 @@ _English version below._
 - WARP, свой прокси и расширения на это время не действуют, местоположение сайтам не отдаётся, WebRTC выключен.
 - Cookie, история и входы общие с обычным режимом: сайт, где вы вошли, узнает вас и через Tor. От узнавания по отпечатку браузера, в отличие от Tor Browser, Bastion не защищает.
 
+## Расширения Bastion
+
+Когда вы открываете «Настройки → Расширения», Bastion скачивает список своих расширений с GitHub (`raw.githubusercontent.com`), а по кнопке «Установить» или «Обновить» — файл выбранного расширения, и сверяет его с контрольной суммой из списка. GitHub получает IP-адрес и версию Bastion (в `User-Agent`). Больше запросов нет: в фоне обновления расширений Bastion не ищет. Сами эти расширения в сеть ничего не отправляют, а настройки, выделения и списки сайтов хранят в профиле на этом компьютере.
+
 ## Расширения Chrome
 
 Chrome Web Store открывается по вашей кнопке в настройках. При нажатии «Установить в Bastion» запрос на скачивание подписанного пакета идёт к Google. Google получает IP-адрес, идентификатор расширения и версию движка. Загрузка пакета завершается до показа диалога установки. Bastion хранит установленные файлы в профиле. Установка из локальной папки не требует скачивания. Код расширения работает в профиле вкладок и может получать доступ к страницам, локальному хранилищу расширения и сети в пределах своих разрешений. Расширение можно выключить или удалить в «Настройки → Расширения».
@@ -117,6 +121,8 @@ With «Забывать сайт после закрытия» on, the names of 
 **Site cookies on the clipboard:** only when you press Copy in Settings → Данные → Cookie сайта and confirm. Bastion does not send them anywhere or write them to logs or files, and clears the clipboard after 2 minutes and on exit. Anyone holding these cookies can enter your account without a password, so never share them.
 
 **Sign-ins from Firefox and Zen:** only when you press Перенести in Settings → Данные → Cookie and confirm. Bastion reads the cookies from the Firefox profile on this computer into its own profile, sends them nowhere, and deletes the temporary copy of the database right away.
+
+**Bastion extensions:** when you open Settings → Extensions, Bastion downloads the list of its own extensions from GitHub (`raw.githubusercontent.com`); clicking Install or Update downloads the chosen extension's file, which is checked against the hash in the list. GitHub receives your IP address and the Bastion version (in `User-Agent`). Bastion does not check for extension updates in the background. These extensions send nothing over the network and keep their settings, highlights and site lists in the profile on this computer.
 
 **Chrome extensions:** you can open the Chrome Web Store from Settings. Clicking Install in Bastion downloads a signed package from Google before showing the installation dialog. Google receives your IP address, the extension ID, and the engine version. Bastion keeps installed files in its profile. Extensions run in the tab profile and can access pages, extension storage, and the network within their permissions. You can disable or remove an extension in Settings → Extensions.
 

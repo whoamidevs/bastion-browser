@@ -53,7 +53,7 @@ function createFeatures(ax) {
     { id: 'pw', ic: 'key', t: 'Пароли', n: 'Кнопка с ключом: подставить сохранённый вход',
       on: () => inOmni('pw'),
       set(on) { putInOmni('pw', on); } },
-    { id: 'ext', ic: 'puzzle', t: 'Расширения', n: 'Из магазинов Chrome и Firefox',
+    { id: 'ext', ic: 'puzzle', t: 'Расширения', n: 'Свои расширения Bastion и из магазинов Chrome и Firefox',
       has: () => ax.system().platform === 'windows',
       on: () => onBar('ext'),
       set(on) { putOnBar('ext', on); } },

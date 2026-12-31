@@ -1,0 +1,34 @@
+/* Общий вид окошек расширений Bastion. Тему (светлую или тёмную) сообщает сам Bastion. */
+:root{color-scheme:light dark;--bg:#f4f4f7;--card:#fff;--t1:#17171c;--t2:#62626d;--line:rgb(0 0 0/.08);--fill:rgb(0 0 0/.06);--acc:#5b6cf0;--acc-fg:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#17171b;--card:#222228;--t1:#f3f3f7;--t2:#a0a0ad;--line:rgb(255 255 255/.08);--fill:rgb(255 255 255/.09);--acc:#8b9cff;--acc-fg:#0b0b10}}
+*{box-sizing:border-box}
+body{margin:0;width:332px;padding:14px;background:var(--bg);color:var(--t1);font:13px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;user-select:none}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:10px;margin:0 2px 12px}
+header img{width:32px;height:32px}
+header b{display:block;font-size:15px;font-weight:600;line-height:1.25}
+header small{color:var(--t2)}
+h2{margin:16px 4px 6px;font-size:12px;font-weight:600;color:var(--t2)}
+.card{background:var(--card);border-radius:14px;padding:0 14px}
+.row{display:flex;align-items:center;gap:12px;min-height:46px;padding:7px 0}
+.row+.row{border-top:1px solid var(--line)}
+.row>span:first-child{flex:1;min-width:0}
+.row small{display:block;color:var(--t2);line-height:1.35}
+.note{margin:10px 4px 0;color:var(--t2);font-size:12px}
+input[type=checkbox]{appearance:none;flex:none;width:42px;height:25px;margin:0;border-radius:13px;background:var(--fill);transition:background-color .2s;position:relative;box-shadow:inset 0 0 0 1px var(--line)}
+input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.3);transition:transform .2s cubic-bezier(.3,1.3,.6,1)}
+input[type=checkbox]:checked{background:#34c759}
+input[type=checkbox]:checked::after{transform:translateX(17px)}
+input[type=range]{width:120px;accent-color:var(--acc)}
+input[type=text],input[type=search]{width:100%;height:34px;padding:0 11px;border:0;border-radius:10px;background:var(--fill);outline:0}
+:is(input,button,a):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{height:34px;padding:0 14px;border:0;border-radius:10px;background:var(--fill);font-weight:500;white-space:nowrap}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:scale(.97)}
+.btn.main{background:var(--acc);color:var(--acc-fg)}
+.seg{display:flex;padding:2px;border-radius:10px;background:var(--fill)}
+.seg button{flex:1;height:30px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--t2);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--t1);box-shadow:0 1px 3px rgb(0 0 0/.18)}
+@media (prefers-color-scheme:dark){.seg button[aria-pressed=true]{background:#4a4a55}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

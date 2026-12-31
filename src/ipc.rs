@@ -602,6 +602,14 @@ pub enum UiCmd {
     FirefoxAddonInstall {
         slug: String,
     },
+    /// Каталог расширений Bastion.
+    #[cfg(windows)]
+    ExtensionGallery,
+    /// «Установить» или «Обновить» на карточке каталога.
+    #[cfg(windows)]
+    ExtensionGalleryInstall {
+        slug: String,
+    },
     #[cfg(windows)]
     ExtensionInstallConfirm {
         install: bool,
@@ -1330,7 +1338,9 @@ fn validate(cmd: &UiCmd) -> Result<(), IpcError> {
         | UiCmd::ExtensionRemove { id }
         | UiCmd::ExtensionInstall { id } => short(id, 64, "extension id")?,
         #[cfg(windows)]
-        UiCmd::FirefoxAddonInstall { slug } => short(slug, 256, "addon slug")?,
+        UiCmd::FirefoxAddonInstall { slug } | UiCmd::ExtensionGalleryInstall { slug } => {
+            short(slug, 256, "addon slug")?
+        }
         UiCmd::SaveSettings { settings } => {
             let size = serde_json::to_string(&settings.appearance)?.len();
             if size > MAX_APPEARANCE {
@@ -2112,6 +2122,11 @@ pub enum ToUi<'a> {
         info: &'a crate::app::extensions::store::Info,
     },
     #[cfg(windows)]
+    ExtensionGallery {
+        items: &'a [crate::app::extensions::gallery::Item],
+        error: Option<&'a str>,
+    },
+    #[cfg(windows)]
     Extensions {
         items: &'a [crate::app::extensions::Entry],
         error: Option<&'a str>,
@@ -2148,7 +2163,9 @@ impl ToUi<'_> {
             | Self::Answers { .. } => true,
             Self::PasswordState { global, .. } => *global,
             #[cfg(windows)]
-            Self::Extensions { .. } | Self::ExtensionInstallState { .. } => true,
+            Self::Extensions { .. }
+            | Self::ExtensionGallery { .. }
+            | Self::ExtensionInstallState { .. } => true,
             _ => false,
         }
     }

@@ -2819,7 +2819,8 @@
         button.setAttribute('aria-pressed', String(button.dataset.extensionAction === openExtensionId));
       }
     },
-    extension_install_state(m) { extensionInstallBusy = m.busy; renderChromeInstall(); },
+    extension_install_state(m) { extensionInstallBusy = m.busy; renderChromeInstall(); panels.onInstall(m.busy); },
+    extension_gallery(m) { panels.onGallery(m); },
     extension_install_prompt(m) { openExtensionPrompt(m.info); },
     proxy(m) { wp.onState(m); panels.onProxy(m); },
     warp_log(m) { wp.onLog(m); },

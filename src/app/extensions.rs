@@ -1,6 +1,7 @@
 mod background;
 mod crx;
 mod firefox;
+pub(crate) mod gallery;
 pub(crate) mod history;
 mod pages;
 pub(crate) mod popup;
@@ -48,6 +49,13 @@ pub(crate) enum Event {
     Popup(popup::Change),
     Changed(Result<()>),
     StorePrepared(Result<store::Package>),
+    /// Каталог расширений Bastion; `error` — почему он не свежий.
+    Gallery {
+        items: Vec<gallery::Item>,
+        error: Option<String>,
+    },
+    /// Пакет из каталога Bastion: ставится без вопроса о доступе.
+    GalleryPrepared(Result<store::Package>),
     Loaded {
         result: Result<(String, PathBuf)>,
         store: bool,
@@ -67,6 +75,7 @@ pub(crate) struct Destination {
 pub(crate) struct Entry {
     id: String,
     name: String,
+    version: Option<String>,
     enabled: bool,
     can_open: bool,
     icon: Option<String>,
@@ -115,12 +124,6 @@ pub(super) fn build_host(window: &Window, context: &mut WebContext, look: Look) 
 
 impl super::App {
     pub(super) fn install_store_extension(&mut self, expected: String) {
-        if self.extensions_busy {
-            self.send(&ToUi::Toast {
-                text: "Дождитесь завершения операции с расширениями",
-            });
-            return;
-        }
         let id = self
             .active_tab()
             .and_then(|tab| store::extension_id(&tab.url));
@@ -134,15 +137,31 @@ impl super::App {
             return;
         };
 
+        self.prepare_package("bastion-chrome-web-store", move |root| {
+            Event::StorePrepared(store::prepare(root, id, chromium))
+        });
+    }
+
+    /// Скачать и проверить пакет в своём потоке; `prepare` отвечает событием.
+    fn prepare_package(
+        &mut self,
+        thread: &str,
+        prepare: impl FnOnce(&std::path::Path) -> Event + Send + 'static,
+    ) {
+        if self.extensions_busy {
+            self.send(&ToUi::Toast {
+                text: "Дождитесь завершения операции с расширениями",
+            });
+            return;
+        }
         let root = self.paths.root.clone();
         let events = self.events.clone();
         self.extensions_busy = true;
         self.send(&ToUi::ExtensionInstallState { busy: true });
         if let Err(error) = std::thread::Builder::new()
-            .name("bastion-chrome-web-store".into())
+            .name(thread.into())
             .spawn(move || {
-                let result = store::prepare(&root, id, chromium);
-                let _ = events.send_event(UserEvent::Extensions(Event::StorePrepared(result)));
+                let _ = events.send_event(UserEvent::Extensions(prepare(&root)));
             })
         {
             self.finish_store_install(Err(error.into()));
@@ -151,31 +170,15 @@ impl super::App {
 
     /// «Установить в Bastion» на странице расширения в магазине Firefox.
     pub(super) fn install_firefox_addon(&mut self, expected: String) {
-        if self.extensions_busy {
-            self.send(&ToUi::Toast {
-                text: "Дождитесь завершения операции с расширениями",
-            });
-            return;
-        }
         let slug = self
             .active_tab()
             .and_then(|tab| firefox::addon_slug(&tab.url));
         let Some(slug) = slug.filter(|slug| slug == &expected) else {
             return;
         };
-        let root = self.paths.root.clone();
-        let events = self.events.clone();
-        self.extensions_busy = true;
-        self.send(&ToUi::ExtensionInstallState { busy: true });
-        if let Err(error) = std::thread::Builder::new()
-            .name("bastion-firefox-addons".into())
-            .spawn(move || {
-                let result = firefox::prepare(&root, slug);
-                let _ = events.send_event(UserEvent::Extensions(Event::StorePrepared(result)));
-            })
-        {
-            self.finish_store_install(Err(error.into()));
-        }
+        self.prepare_package("bastion-firefox-addons", move |root| {
+            Event::StorePrepared(firefox::prepare(root, slug))
+        });
     }
 
     pub(super) fn confirm_store_extension(&mut self, install: bool) {
@@ -452,7 +455,7 @@ impl super::App {
         match result {
             Ok(()) => {
                 self.send(&ToUi::Toast {
-                    text: "Расширение установлено",
+                    text: "Установлено. Открытые страницы обновите",
                 });
                 self.run_extensions(Action::List);
             }
@@ -483,7 +486,14 @@ impl super::App {
                     self.on_extension_list_event(Event::Changed(result));
                 }
             }
-            Event::StorePrepared(Err(error)) => self.finish_store_install(Err(error)),
+            Event::StorePrepared(Err(error)) | Event::GalleryPrepared(Err(error)) => {
+                self.finish_store_install(Err(error))
+            }
+            Event::GalleryPrepared(Ok(package)) => {
+                self.extension_install = Some(package);
+                self.confirm_store_extension(true);
+            }
+            Event::Gallery { items, error } => self.show_gallery(items, error),
             Event::History(call) => self.on_history_call(call),
             event => self.on_extension_list_event(event),
         }
@@ -728,6 +738,7 @@ fn read_entry(
         can_open: interface.is_some(),
         icon: interface.and_then(|interface| interface.icon),
         installed: pages.installed_at(&id),
+        version: pages.version(&id),
         id,
         name,
         enabled: enabled.as_bool(),
