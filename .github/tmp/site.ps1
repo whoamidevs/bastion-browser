@@ -5,7 +5,11 @@ $env:BASTION_PROFILE = "$Out\profile"
 Json "$Out\profile\settings.json" @{ onboarded = $true; check_updates = $false; discord = $false; search_suggest = $false; user_agent = 'firefox'; referer = 'off'; proxy_on = $true; proxy_mode = 'warp' }
 $app = Start-Process $Exe 'https://vsthemes.org/' -PassThru
 $port = $null
-for ($i = 0; $i -lt 60 -and -not $port; $i++) { Start-Sleep 1; $port = (Select-String -Path "$Out\profile\*.log" -Pattern 'SOCKS proxy listening on 127.0.0.1:(\d+)' -ErrorAction SilentlyContinue | Select-Object -Last 1).Matches.Groups[1].Value }
+for ($i = 0; $i -lt 60 -and -not $port; $i++) {
+  Start-Sleep 1
+  $m = Get-ChildItem "$Out\profile" -Recurse -Filter *.log | Where-Object FullName -notmatch 'webview' | Select-String 'SOCKS proxy listening on 127.0.0.1:(\d+)' | Select-Object -Last 1
+  if ($m) { $port = $m.Matches[0].Groups[1].Value }
+}
 Start-Sleep 15
 Get-Content "$Out\profile\*.log" | Select-Object -Last 40
 Write-Host "PORT $port"
