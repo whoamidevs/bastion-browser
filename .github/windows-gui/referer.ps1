@@ -34,7 +34,10 @@ foreach ($agent in $Agents) {
     }
     Need (Seen '/form.zip * | key=42 | *') "${agent}: форма ушла с содержимым"
     Need (Seen '/frame * | same |*') "${agent}: фрейм — тот же браузер"
-    Need (Seen '/worker* | same |*') "${agent}: воркер — тот же браузер"
+    # Подсказок Sec-CH-UA воркеры не шлют и в самом Chromium, поэтому сверяем User-Agent.
+    $names = @{}
+    foreach ($line in Get-Content $log) { $names[($line -split '[ ?]')[0]] = ($line -split ' \| ')[3] }
+    Need ($names['/worker'] -and $names['/worker'] -eq $names['/theme']) "${agent}: воркер — тот же браузер"
     if ($referer -eq 'off') { Need (Seen '/alien.png - |*') "${agent}: чужому сайту Referer не ушёл" }
     Need (-not (Seen '*WebView2*')) "${agent}: WebView2 нигде не назван"
   } finally {
