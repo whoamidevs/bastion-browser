@@ -33,7 +33,7 @@
       "how": "Нажмите значок, выберите минуты и начните. Сайты из вашего списка закроет спокойный экран, пока время не выйдет.",
       "access": "Работает на страницах всех сайтов, чтобы закрыть те, что в вашем списке. Адреса никуда не отправляются.",
       "size": 28772,
-      "sha256": "f313fce8cb269e84f374425da2ec6a476cd544c7849fe023ce54e3f32e8c645e",
+      "sha256": "fb67cd0d8c7ff6b50c889379a82b0b289343cbd938d9c988257cc5abec0b8068",
       "min_bastion": "0.13.0",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzRmYjNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzI1NjNlYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSIzNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjM4IiBzdHJva2Utd2lkdGg9IjExIi8+PHBhdGggZD0iTTY0IDI5YTM1IDM1IDAgMSAxLTMzLjMwMCA0NS44MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iMTEiIGZpbGw9IiNmZmYiLz48L3N2Zz4="
     },

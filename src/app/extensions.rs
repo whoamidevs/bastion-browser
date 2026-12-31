@@ -455,7 +455,7 @@ impl super::App {
         match result {
             Ok(()) => {
                 self.send(&ToUi::Toast {
-                    text: "Расширение установлено. На уже открытых страницах заработает после их обновления",
+                    text: "Установлено. Открытые страницы обновите",
                 });
                 self.run_extensions(Action::List);
             }

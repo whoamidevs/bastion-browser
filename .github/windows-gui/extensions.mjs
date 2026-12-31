@@ -130,12 +130,15 @@ try {
   await page.mouse.down();
   await page.mouse.move(box.x + 300, box.y + 14, { steps: 4 });
   await page.mouse.up();
+  // Третий элемент поверх страницы (после кота и снега) — четыре цвета маркера.
   const at = await until(() => page.evaluate(() => {
-    const host = document.documentElement.lastElementChild;
-    if (host.nodeName !== 'DIV' || document.getSelection().isCollapsed) return null;
+    if ([...document.documentElement.children].filter((n) => n.nodeName === 'DIV').length < 3) return null;
     const r = document.getSelection().getRangeAt(0).getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.bottom + 30 };
   }), 3000);
+  need(at, 'маркер предложил цвета');
+  await wait(300);
+  await page.screenshot({ path: path.join(out, '3-маркер.png') });
   await page.mouse.click(at.x - 52, at.y);
   need(await until(() => page.evaluate(() => [...CSS.highlights.values()].reduce((n, h) => n + h.size, 0) === 1), 3000), 'маркер выделил текст');
   await page.reload();

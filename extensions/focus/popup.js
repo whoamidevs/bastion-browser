@@ -39,7 +39,7 @@ function draw(state) {
     $('#sites').dataset.key = key;
     $('#sites').replaceChildren(...state.sites.map((site) => el('div', { className: 'row' }, el('span', {}, site),
       el('button', { textContent: 'Убрать', onclick: () => app.set('sites', app.state.sites.filter((s) => s !== site)) }))));
-    $('#chips').replaceChildren(...IDEAS.filter((site) => !state.sites.includes(site)).slice(0, 6)
+    $('#chips').replaceChildren(...IDEAS.filter((site) => !state.sites.includes(site)).slice(0, 4)
       .map((site) => el('button', { textContent: `+ ${site}`, onclick: () => app.set('sites', [...app.state.sites, site]) })));
   }
 }
