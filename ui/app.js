@@ -416,7 +416,7 @@
   // ---------- блокировка рекламы (ui/adblock.js) ----------
   const ab = createAdblock({ esc, send, shield: sh, get B() { return B; }, saveSettings: () => saveSettings(), refresh: () => panels.sync(), isPage, activeTab: () => activeTab(), tabs: () => S.tabs, openSettings: (s) => openSettings(s), closeZoom: () => { zm.close(); wp.close(); }, help: () => hp.ask() });
   // Сайт не открылся или сломался: что сделать (ui/trouble.js).
-  const hp = createTrouble({ esc, send, setOverlay, isPage, activeTab: () => activeTab() });
+  const hp = createTrouble({ esc, send, setOverlay, get B() { return B; }, isPage, activeTab: () => activeTab() });
 
   // ---------- прокси WARP (ui/warp.js) ----------
   const wp = createWarp({

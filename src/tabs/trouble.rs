@@ -24,6 +24,14 @@ pub const SLOW: Duration = Duration::from_secs(25);
 /// Столько раз подряд открылась одна и та же страница за [`LOOP_TIME`] — ходит по кругу.
 const LOOP: usize = 5;
 const LOOP_TIME: Duration = Duration::from_secs(25);
+/// Сколько цепочек Tor пробуем подряд, пока сайт не ответит. vsthemes.org пускал с 4–6
+/// адресов Tor из десяти: одной новой цепочки мало, а восьми почти всегда хватает.
+pub const CIRCUITS: u8 = 8;
+/// Сколько ждём ответа с одной цепочкой. С отвергнутого адреса соединение часто просто
+/// молчит, а движок ждал бы его минутами.
+pub const CIRCUIT_WAIT: Duration = Duration::from_secs(if cfg!(windows) { 20 } else { 30 });
+/// Отказ сразу после смены цепочки — от прежнего, только что разорванного соединения.
+pub const CIRCUIT_SETTLE: Duration = Duration::from_millis(700);
 /// Столько после отказа начавшаяся загрузка — наша же страница ошибки.
 pub const OWN_PAGE: Duration = Duration::from_millis(1500);
 
@@ -41,6 +49,8 @@ pub enum Event {
         status: u16,
         raw: String,
     },
+    /// С цепочкой Tor номер `attempt` сайт так и не ответил ([`CIRCUIT_WAIT`]).
+    Circuit { tab: TabId, attempt: u8 },
     /// Страница не открылась вовсе.
     Failed { tab: TabId, kind: error_page::Kind },
 }
@@ -85,6 +95,8 @@ pub enum Step {
     NoShield,
     /// Открывать сайт мимо прокси или WARP.
     Direct,
+    /// Сайт ходил мимо прокси: открыть его через прокси или WARP, как остальные.
+    Proxied,
     /// Включить WARP.
     Warp,
     /// Построить новую цепочку Tor.
@@ -203,13 +215,19 @@ impl Trouble {
         }
     }
 
+    /// Сайт не ответил вовсе, а не ответил отказом: дело может быть в адресе.
+    pub fn silent(self) -> bool {
+        matches!(self, Self::Offline | Self::Slow | Self::Proxy)
+    }
+
     /// Что предложить: сначала то, что помогает чаще. Пусто — помочь нечем.
     /// `tried` — что уже не помогло.
     pub fn steps(self, facts: Facts, tried: &[Step]) -> Vec<Step> {
         let net = |out: &mut Vec<Step>| match facts.via {
             Via::Warp | Via::Custom => out.push(Step::Direct),
             Via::Tor => out.push(Step::Circuit),
-            Via::Plain | Via::WarpReady | Via::Bypassed => {}
+            Via::Bypassed => out.push(Step::Proxied),
+            Via::Plain | Via::WarpReady => {}
         };
         let mut out = Vec::new();
         match self {
@@ -247,7 +265,8 @@ impl Trouble {
             // Поддельный сертификат — причина не ходить на сайт, а не обходить проверку.
             Self::Certificate => out.push(Step::Retry),
         }
-        out.retain(|step| *step == Step::Retry || !tried.contains(step));
+        // Другая цепочка Tor — каждый раз другой адрес: пробовать можно снова.
+        out.retain(|step| matches!(step, Step::Retry | Step::Circuit) || !tried.contains(step));
         // По отдельности не помогло — вместе.
         if tried.contains(&Step::NoBlock)
             && tried.contains(&Step::NoSpoof)
@@ -274,9 +293,10 @@ impl Loads {
     pub fn started(&mut self, url: &str, now: Instant) -> bool {
         self.load += 1;
         // Своя страница ошибки (Linux, Mac) приходит отдельной загрузкой сразу за отказом.
+        // У WebView2 страница ошибки приходит до отказа: за ним — уже новая попытка.
         self.failed = self
             .failed
-            .filter(|(at, _)| now.duration_since(*at) < OWN_PAGE)
+            .filter(|(at, _)| !cfg!(windows) && now.duration_since(*at) < OWN_PAGE)
             .map(|(at, _)| (at, self.load));
         let page = url.split(['?', '#']).next().unwrap_or(url);
         self.recent
@@ -402,11 +422,27 @@ mod tests {
             Trouble::Refused.steps(tor, &[]),
             [Step::NoSpoof, Step::Circuit]
         );
+        // Не помогла одна цепочка — может помочь другая.
+        assert!(
+            Trouble::Offline
+                .steps(tor, &[Step::Circuit])
+                .contains(&Step::Circuit)
+        );
         // Мимо Tor не предлагаем никогда.
         for trouble in [Trouble::Blank, Trouble::Offline, Trouble::Asked] {
             assert!(!trouble.steps(tor, &[]).contains(&Step::Direct));
         }
         assert_eq!(Trouble::Certificate.steps(all, &[]), [Step::Retry]);
+        // Мимо WARP сайт не открылся: предлагаем вернуть его в WARP, а не ещё раз мимо.
+        let bypassed = Facts {
+            via: Via::Bypassed,
+            ..none
+        };
+        assert_eq!(
+            Trouble::Offline.steps(bypassed, &[]),
+            [Step::Retry, Step::Proxied]
+        );
+        assert_eq!(Trouble::Refused.steps(bypassed, &[]), [Step::Proxied]);
     }
 
     #[test]
@@ -465,7 +501,7 @@ mod tests {
         assert!(loads.failed());
         // Своя страница ошибки — следом, потом человек открыл сайт снова.
         loads.started("https://a.example/", start + Duration::from_millis(50));
-        assert!(loads.failed());
+        assert_eq!(loads.failed(), !cfg!(windows));
         loads.started("https://a.example/", start + Duration::from_secs(5));
         assert!(!loads.failed());
     }
