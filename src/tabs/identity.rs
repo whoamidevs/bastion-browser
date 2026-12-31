@@ -115,6 +115,12 @@ impl Prefs {
             && (self.shield.gpc || self.shield.traits || self.shield.edge || self.shield.origin)
     }
 
+    /// В подсказках о браузере не называем WebView2 ([`edge_brands`]).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn masks_edge(&self) -> bool {
+        self.agent == Agent::Default && self.shield.enabled && self.shield.edge
+    }
+
     /// Сайтам называем другой язык (на Windows — и заголовком `Accept-Language`).
     fn language(&self) -> bool {
         self.shield.enabled && !self.shield.language.is_empty()
@@ -174,11 +180,6 @@ static ENGINE_AGENT: OnceLock<String> = OnceLock::new();
 
 fn prefs() -> Prefs {
     PREFS.read().unwrap_or_else(PoisonError::into_inner).clone()
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-fn prefs_agent() -> Agent {
-    PREFS.read().unwrap_or_else(PoisonError::into_inner).agent
 }
 
 /// Новый выбор. `true` — он изменился и живые вкладки надо обновить ([`apply`]).
@@ -731,7 +732,8 @@ mod platform {
         Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-            ICoreWebView2, ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2, ICoreWebView2_22,
+            ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
             ICoreWebView2HttpRequestHeaders, ICoreWebView2NavigationStartingEventArgs,
             ICoreWebView2Settings2, ICoreWebView2WebResourceRequestedEventArgs,
         },
@@ -953,14 +955,30 @@ mod platform {
             set_user_agent(webview, ua);
         }
         let core = webview.webview();
+        let all = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
         // SAFETY: ядро живого webview. Снять фильтр, которого нет, — безвредная ошибка;
         // снимаем всегда, чтобы второй `apply` не поставил его дважды.
         unsafe {
-            let _ = core
-                .RemoveWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
-            if prefs.hooks() {
-                let _ = core
-                    .AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+            // С видами источников — и запросы воркеров сайта, без — только документов.
+            if let Ok(core) = core.cast::<ICoreWebView2_22>() {
+                let kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL;
+                let _ = core.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
+                    w!("*"),
+                    all,
+                    kinds,
+                );
+                if prefs.hooks() {
+                    let _ = core.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                        w!("*"),
+                        all,
+                        kinds,
+                    );
+                }
+            } else {
+                let _ = core.RemoveWebResourceRequestedFilter(w!("*"), all);
+                if prefs.hooks() {
+                    let _ = core.AddWebResourceRequestedFilter(w!("*"), all);
+                }
             }
         }
         set_script(&core, prefs.script());
@@ -989,7 +1007,8 @@ mod platform {
         }
     }
 
-    /// Интерфейс: тот же User-Agent, а у картинок с сайтов — без подсказок Client Hints.
+    /// Интерфейс: тот же User-Agent, а у картинок с сайтов — без подсказок Client Hints
+    /// (без подмены — с тем же списком браузеров, что у вкладок).
     /// Свои страницы интерфейса wry отдаёт сам, им всё равно.
     pub fn apply_ui(webview: &WebView, prefs: &Prefs, ua: Option<&str>) {
         if let Some(ua) = ua.or(super::engine()) {
@@ -1000,7 +1019,7 @@ mod platform {
         unsafe {
             let _ = core
                 .RemoveWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE);
-            if prefs.agent != Agent::Default {
+            if prefs.agent != Agent::Default || prefs.masks_edge() {
                 let _ = core.AddWebResourceRequestedFilter(
                     w!("*"),
                     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
@@ -1012,7 +1031,13 @@ mod platform {
     fn on_ui_request(
         args: &ICoreWebView2WebResourceRequestedEventArgs,
     ) -> windows_core::Result<()> {
-        if super::prefs_agent() == Agent::Default {
+        let (agent, edge) = {
+            let prefs = super::PREFS
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (prefs.agent != Agent::Default, prefs.masks_edge())
+        };
+        if !agent && !edge {
             return Ok(());
         }
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -1023,6 +1048,10 @@ mod platform {
             return Ok(());
         }
         let headers = unsafe { request.Headers()? };
+        if !agent {
+            edge_hints(&headers);
+            return Ok(());
+        }
         for name in HINTS {
             // SAFETY: как выше; убрать заголовок, которого нет, — не ошибка.
             let _ = unsafe { headers.RemoveHeader(name) };
