@@ -16,6 +16,10 @@ with sync_playwright() as p:
         pages = [q for c in b.contexts for q in c.pages]
         ui = next((q for q in pages if 'bastion.localhost' in q.url), None)
         site = next((q for q in pages if 'vsthemes' in q.url or 'chrome-error' in q.url), None)
+        if not ui:
+            try: b.close()
+            except Exception: pass
+            b = p.chromium.connect_over_cdp('http://127.0.0.1:9333'); time.sleep(2); continue
         try: title = site.title() if site else '-'
         except Exception: title = '?'
         box = ''
