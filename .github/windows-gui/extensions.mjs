@@ -121,6 +121,14 @@ try {
   await wait(2500);
   need(await page.evaluate(() => [...document.documentElement.children].filter((n) => n.nodeName === 'DIV').length) === 2, 'кот и снег на странице');
   screen('3-страница.png');
+  // Мышь ловит только сам кот: ищем его у нижнего края видимой части страницы.
+  const seen = await page.evaluate(() => {
+    const y = innerHeight - 20;
+    for (let x = 0; x < innerWidth; x += 8) if (document.elementFromPoint(x, y)?.parentNode === document.documentElement && document.elementFromPoint(x, y) !== document.body) return { x, y, bottom: screenY + y, screen: screen.availHeight };
+    return null;
+  });
+  need(seen, `кот стоит на нижнем крае (${JSON.stringify(seen)})`);
+  await page.screenshot({ path: path.join(out, '3-страница-целиком.png') });
   await page.evaluate(() => { v.muted = true; return v.play(); });
   await page.keyboard.press('d');
   await page.keyboard.press('d');
