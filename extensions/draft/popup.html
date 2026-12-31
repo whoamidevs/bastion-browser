@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Черновик</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Черновик</b><small id="count"></small></div></header>
+<input type="search" id="find" placeholder="Найти в текстах" aria-label="Найти в текстах" hidden>
+<div id="list"></div>
+<p class="note" id="empty">Напишите что-нибудь в большом поле на любом сайте, и текст появится здесь.</p>
+<div class="card more">
+  <label class="row"><span>Сохранять</span><input type="checkbox" data-key="on"></label>
+  <label class="row"><span>Предлагать вернуть<small>Кнопка у пустого поля</small></span><input type="checkbox" data-key="offer"></label>
+  <div class="row" id="clear"><span>Удалить все тексты</span><button class="btn" id="wipe">Удалить</button></div>
+</div>
+<h2>Где не сохранять</h2>
+<div class="card">
+  <div id="off"></div>
+  <form class="row" id="add"><input type="text" id="site" placeholder="Адрес сайта" aria-label="Адрес сайта" spellcheck="false"><button class="btn">Добавить</button></form>
+</div>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

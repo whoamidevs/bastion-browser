@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Копирка</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Копирка</b><small>Копировать можно и там, где запрещено</small></div></header>
+<div class="card">
+  <label class="row" id="here" hidden><span>На этом сайте<small id="name"></small></span><input type="checkbox" id="this"></label>
+  <label class="row"><span>На всех сайтах<small>Может помешать онлайн-редакторам</small></span><input type="checkbox" data-key="all"></label>
+</div>
+<div id="list" hidden>
+  <h2>Включена</h2>
+  <div class="card" id="sites"></div>
+</div>
+<p class="note">Работает сразу, обновлять страницу не нужно.</p>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

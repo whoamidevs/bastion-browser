@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Тихий YouTube",
+  "description": "Убирает с YouTube то, что затягивает: Shorts, ленту на главной, рекомендации и комментарии.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Тихий YouTube", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage"],
+  "content_scripts": [{ "matches": ["https://www.youtube.com/*"], "js": ["content.js"], "run_at": "document_start" }]
+}

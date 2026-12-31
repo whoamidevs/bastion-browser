@@ -30,9 +30,12 @@ const PAGE = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Озё
 <style>body{font:18px/1.6 Georgia;max-width:760px;margin:40px auto;color:#222;background:#fff}video{display:block;width:640px;height:360px;background:#123}</style>
 <h1>Почему озёра синие</h1><p id="p">Вода поглощает красный свет сильнее, чем синий, поэтому глубокие озёра кажутся синими.</p>
 <video id="v" src="/v.webm" loop controls></video></html>`;
+// Статья для «Читалки» и поле для «Черновика».
+const ARTICLE = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Лёд</title><style>body{font:18px/1.6 Arial;max-width:760px;margin:40px auto;color:#222;background:#fff}</style>
+<nav><a href="/">Главная</a></nav><textarea id="t" rows="4" cols="50"></textarea><article><h1>Почему лёд не тонет</h1>${'<p>Лёд легче воды, поэтому он плавает, а подо льдом остаётся вода, в которой зимуют рыбы. Так устроены все озёра на севере.</p>'.repeat(6)}</article></html>`;
 const video = fs.readFileSync(path.join(repo, '.github/windows-gui/island.webm'));
 http.createServer((request, response) => {
-  if (request.url !== '/v.webm') { response.writeHead(200, { 'content-type': 'text/html' }); response.end(PAGE); return; }
+  if (request.url !== '/v.webm') { response.writeHead(200, { 'content-type': 'text/html' }); response.end(request.url === '/article' ? ARTICLE : PAGE); return; }
   const range = /bytes=(\d+)-(\d*)/.exec(request.headers.range || '');
   const from = range ? +range[1] : 0;
   const to = range && range[2] ? +range[2] : video.length - 1;
@@ -104,7 +107,7 @@ try {
   if (!shell) throw new Error('интерфейс не открылся');
   await open(shell);
   const slugs = await shell.$$eval('.xg', (cards) => cards.map((card) => card.dataset.slug));
-  need(slugs.length === 5, `в каталоге ${slugs.join(', ')}`);
+  need(slugs.length === 13, `в каталоге ${slugs.join(', ')}`);
   need(await shell.$eval('#xgNote', (note) => note.hidden), 'каталог скачан с GitHub');
   screen('1-каталог.png');
   for (const slug of slugs) {
@@ -112,8 +115,15 @@ try {
     const done = await until(async () => await text(shell, `[data-slug=${slug}] [data-act=extension-open]`) === 'Открыть' && shell.$eval(`[data-slug=${slug}] [data-act=extension-open]`, (b) => !b.disabled), 40000);
     need(done, `${slug}: установлено одним нажатием`);
   }
-  need(await shell.$$eval('#extensionActions button', (list) => list.length) === 5, 'пять значков на панели');
+  need(await shell.$$eval('#extensionActions button', (list) => list.length) === 13, 'тринадцать значков на панели');
   screen('2-установлены.png');
+
+  // Искры рисуют под мышью и мешают считать, что лежит поверх страницы: проверяем первыми и выключаем.
+  const spark = await popup(shell, 'Искры', 'Искры');
+  need(spark, 'окошко искр открылось');
+  await spark.evaluate(() => { document.querySelector('[data-kind=none]').click(); document.querySelector('[data-key=click]').click(); });
+  await wait(500);
+  await shell.evaluate(() => window.ipc.postMessage(JSON.stringify({ cmd: 'extension_popup_close' })));
 
   // ---------- на странице ----------
   await shell.evaluate((input) => window.ipc.postMessage(JSON.stringify({ cmd: 'new_tab', input })), SITE);
@@ -129,6 +139,7 @@ try {
   });
   need(seen, `кот стоит на нижнем крае (${JSON.stringify(seen)})`);
   await page.screenshot({ path: path.join(out, '3-страница-целиком.png') });
+  need(await until(() => page.evaluate(() => getComputedStyle(document.documentElement).filter !== 'none'), 5000), 'ночь затемнила светлую страницу');
   await page.evaluate(() => { v.muted = true; return v.play(); });
   await page.keyboard.press('d');
   await page.keyboard.press('d');
@@ -151,6 +162,49 @@ try {
   need(await until(() => page.evaluate(() => [...CSS.highlights.values()].reduce((n, h) => n + h.size, 0) === 1), 3000), 'маркер выделил текст');
   await page.reload();
   need(await until(() => page.evaluate(() => [...CSS.highlights.values()].reduce((n, h) => n + h.size, 0) === 1), 8000), 'маркер вернул выделение после обновления страницы');
+
+  // ---------- статья: читалка, черновик, карандаш ----------
+  const layers = () => page.evaluate(() => [...document.documentElement.children].filter((n) => n.nodeName === 'DIV').length);
+  const covered = () => page.evaluate(() => !!document.querySelector(':popover-open'));
+  await page.goto(`${SITE}article`);
+  await wait(1500);
+  const reader = await popup(shell, 'Читалка', 'Читалка');
+  need(reader, 'окошко читалки открылось');
+  await reader.evaluate(() => document.querySelector('#go').click());
+  need(await until(covered, 5000), 'читалка открылась из окошка');
+  await wait(800);
+  await page.screenshot({ path: path.join(out, '7-читалка.png') });
+  // «Вслух» — вторая кнопка справа.
+  const wide = await page.evaluate(() => innerWidth);
+  await page.mouse.click(wide - 145, 26);
+  need(await until(() => page.evaluate(() => speechSynthesis.speaking), 5000), `читалка читает вслух (голоса: ${await page.evaluate(() => speechSynthesis.getVoices().map((v) => v.lang).join(', '))})`);
+  await page.screenshot({ path: path.join(out, '7-вслух.png') });
+  await page.keyboard.press('Escape');
+  need(await until(async () => !await covered(), 3000), 'читалка закрылась по Esc');
+  await page.click('#t');
+  await page.keyboard.type('Длинный отзыв про лёд и озёра');
+  await wait(1200);
+  await page.reload();
+  await wait(1500);
+  const before = await layers();
+  await page.click('#t');
+  need(await until(async () => await layers() === before + 1, 4000), 'черновик предложил вернуть текст');
+  const field = await page.locator('#t').boundingBox();
+  await page.mouse.click(field.x + 50, field.y + field.height + 25);
+  need(await until(() => page.evaluate(() => document.querySelector('#t').value.includes('озёра')), 3000), 'черновик вернул текст');
+  await page.keyboard.press('Alt+p');
+  need(await until(async () => await layers() === before + 1, 4000), 'карандаш открылся по Alt+P');
+  await page.mouse.move(200, 380);
+  await page.mouse.down();
+  await page.mouse.move(520, 430, { steps: 12 });
+  await page.mouse.up();
+  await page.screenshot({ path: path.join(out, '8-карандаш.png') });
+  await page.keyboard.press('Escape');
+  need(await until(async () => await layers() === before, 3000), 'карандаш убрал рисунок по Esc');
+  const time = await popup(shell, 'Время', 'Время');
+  need(await until(() => time.evaluate(() => [...document.querySelectorAll('.site span')].some((n) => n.textContent === 'localhost')), 15000), 'время посчитано');
+  await shell.evaluate(() => window.ipc.postMessage(JSON.stringify({ cmd: 'extension_popup_close' })));
+  await wait(500);
 
   // ---------- окошки ----------
   const cat = await popup(shell, 'Кот', 'Кот');
@@ -194,7 +248,7 @@ try {
   await click(shell, '[data-slug=sky] [data-act=xg-remove]');
   need(await until(async () => await text(shell, '[data-slug=sky] [data-act=xg-install]') === 'Установить'), 'атмосфера удалена со второго нажатия');
   await wait(2000);
-  need(fs.readdirSync(path.join(profile, 'extension-store/bastion')).length === 4, 'файлы удалённого расширения стёрты');
+  need(fs.readdirSync(path.join(profile, 'extension-store/bastion')).length === 12, 'файлы удалённого расширения стёрты');
   await stop();
 } catch (error) {
   failed++;

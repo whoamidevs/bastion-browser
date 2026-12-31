@@ -1,0 +1,3 @@
+#go{width:100%;height:40px;font-size:14px}
+.row{min-height:40px}
+kbd{padding:3px 8px;border-radius:7px;background:var(--fill);color:var(--t2);font:500 12px/1.4 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}

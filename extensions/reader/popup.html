@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Читалка</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Читалка</b><small>Только текст и картинки</small></div></header>
+<button class="btn main" id="go">Читать эту страницу</button>
+<p class="note" id="none" hidden>Откройте страницу сайта: здесь читать нечего. Если сайт был открыт до установки, обновите его.</p>
+<h2>Шрифт</h2>
+<div class="seg" data-key="font"><button data-v="serif">С засечками</button><button data-v="sans">Без засечек</button></div>
+<h2>Бумага</h2>
+<div class="seg" data-key="paper"><button data-v="auto">Авто</button><button data-v="light">Белая</button><button data-v="sepia">Тёплая</button><button data-v="dark">Ночь</button></div>
+<div class="card more">
+  <label class="row"><span>Размер букв</span><input type="range" min="14" max="34" step="2" data-key="size"></label>
+</div>
+<p class="note">Alt+R открывает и закрывает читалку.</p>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 PACKAGES = ROOT / "packages"
 CATALOG = ROOT / "catalog.json"
 # Порядок карточек в Bastion.
-ORDER = ["video", "marker", "focus", "cat", "sky"]
+ORDER = ["video", "night", "reader", "marker", "draft", "pen", "copy", "tube", "focus", "time", "cat", "sky", "spark"]
 # Первая версия Bastion, где расширение работает.
 MIN_BASTION = "0.13.0"
 

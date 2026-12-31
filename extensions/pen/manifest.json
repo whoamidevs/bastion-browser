@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Карандаш",
+  "description": "Рисуйте поверх любой страницы: обводите, ставьте стрелки, подчёркивайте.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Карандаш", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle" }]
+}

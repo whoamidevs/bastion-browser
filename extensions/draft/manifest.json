@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Черновик",
+  "description": "Сохраняет то, что вы пишете на сайтах. Вкладка закрылась, а текст не пропал.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Черновик", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage", "unlimitedStorage"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_idle", "all_frames": true, "match_about_blank": true }]
+}
