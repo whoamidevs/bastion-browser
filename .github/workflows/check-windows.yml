@@ -106,7 +106,7 @@ jobs:
       - name: Удаление cookie
         shell: pwsh
         run: .github/windows-gui/cookies.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\cookies"
-      - name: Скачивание со строгих сайтов: новая вкладка, форма, Referer
+      - name: Скачивание со строгих сайтов (новая вкладка, форма, Referer)
         if: always()
         shell: pwsh
         run: .github/windows-gui/referer.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\cookies\referer"
