@@ -61,10 +61,8 @@ struct Case {
 impl Case {
     /// Подбираем цепочку Tor, с которой сайт ответит.
     fn seeks_circuit(&self) -> bool {
-        self.trouble.silent()
-            && self
-                .trial
-                .is_some_and(|trial| trial.step == Step::Circuit && trial.stage == Stage::Wait)
+        self.trial
+            .is_some_and(|trial| trial.step == Step::Circuit && trial.stage == Stage::Wait)
     }
 }
 
@@ -296,7 +294,11 @@ impl App {
         let trouble = look.trouble();
         // Сайт ответил, пусть и капчей: цепочка подошла, дальше решает человек.
         if trouble != Some(Trouble::Blank)
-            && self.trouble.cases.get(&id).is_some_and(Case::seeks_circuit)
+            && self
+                .trouble
+                .cases
+                .get(&id)
+                .is_some_and(|case| case.seeks_circuit() && case.trouble.silent())
         {
             self.trouble_close(id);
             return;
@@ -594,17 +596,23 @@ impl App {
     fn trouble_circuit_silent(&mut self, id: TabId, attempt: u8) {
         let load = self.trouble.loads.get(&id).map_or(0, |loads| loads.load);
         let loading = self.tabs.get(id).is_some_and(|tab| tab.loading);
-        let silent = self.trouble.cases.get(&id).is_some_and(|case| {
-            // На Windows загрузка начинается с ответом сайта, в WebKit — с запросом.
-            let quiet = if cfg!(windows) {
-                load == case.before
-            } else {
-                loading
-            };
-            case.seeks_circuit() && case.circuit == attempt && quiet
-        });
+        let Some(case) = self.trouble.cases.get(&id) else {
+            return;
+        };
+        if !case.seeks_circuit() || case.circuit != attempt {
+            return;
+        }
+        // На Windows загрузка начинается с ответом сайта, в WebKit — с запросом.
+        let silent = if cfg!(windows) {
+            load == case.before
+        } else {
+            loading
+        };
         if silent {
             self.trouble_found(id, Trouble::Slow, 0);
+        } else if !loading && case.trouble.silent() {
+            // Страница открыта, а взглянуть на неё не вышло: подбирать больше нечего.
+            self.trouble_close(id);
         }
     }
 

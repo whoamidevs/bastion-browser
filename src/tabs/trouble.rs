@@ -293,9 +293,10 @@ impl Loads {
     pub fn started(&mut self, url: &str, now: Instant) -> bool {
         self.load += 1;
         // Своя страница ошибки (Linux, Mac) приходит отдельной загрузкой сразу за отказом.
+        // У WebView2 страница ошибки приходит до отказа: за ним — уже новая попытка.
         self.failed = self
             .failed
-            .filter(|(at, _)| now.duration_since(*at) < OWN_PAGE)
+            .filter(|(at, _)| !cfg!(windows) && now.duration_since(*at) < OWN_PAGE)
             .map(|(at, _)| (at, self.load));
         let page = url.split(['?', '#']).next().unwrap_or(url);
         self.recent
@@ -500,7 +501,7 @@ mod tests {
         assert!(loads.failed());
         // Своя страница ошибки — следом, потом человек открыл сайт снова.
         loads.started("https://a.example/", start + Duration::from_millis(50));
-        assert!(loads.failed());
+        assert_eq!(loads.failed(), !cfg!(windows));
         loads.started("https://a.example/", start + Duration::from_secs(5));
         assert!(!loads.failed());
     }
