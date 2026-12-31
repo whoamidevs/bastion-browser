@@ -114,11 +114,13 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($how in 'none', 'Network.enable', 'Runtime.disable') {
+          foreach ($how in 'wait', 'ua', 'fetch', 'cancel', 'flag') {
             Write-Host "=== $how"
             $env:BASTION_CDP_TRY = $how
+            $env:BASTION_TRY_LOG = "$env:RUNNER_TEMP\try-$how.log"
             Remove-Item "$HOME\Downloads\*.zip" -ErrorAction SilentlyContinue
             pwsh -File .github/windows-gui/referer.ps1 -Exe (Resolve-Path exe\bastion.exe) -Out "$env:RUNNER_TEMP\cookies\$how"
+            Get-Content $env:BASTION_TRY_LOG
           }
           exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

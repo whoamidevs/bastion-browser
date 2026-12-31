@@ -347,7 +347,7 @@ mod linked {
         #[cfg(windows)]
         let native = wry::WebViewExtWindows::webview(&webview);
         #[cfg(windows)]
-        watch_first_request(&native);
+        watch_first_request(&native, wry::WebViewExtWindows::environment(&webview));
         #[cfg(target_os = "macos")]
         let native = crate::mac::raw(&webview);
         READY.with(|r| r.borrow_mut().push((id, webview, private)));
@@ -361,27 +361,117 @@ mod linked {
         Some(native)
     }
 
-    /// Без этого первый запрос такой вкладки уходит мимо `WebResourceRequested`: под
-    /// именем самого движка вместо выбранного User-Agent, без защиты от слежки. Сайт
-    /// видит вместо Firefox другой браузер и не отдаёт файл. Любой вызов DevTools до
-    /// `SetNewWindow` ставит перехват заранее (WebView2Feedback #4181).
     #[cfg(windows)]
-    fn watch_first_request(core: &Native) {
-        use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
-        use windows_core::HSTRING;
+    fn note(text: &str) {
+        use std::io::Write;
+        if let Ok(path) = std::env::var("BASTION_TRY_LOG")
+            && let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+        {
+            let _ = writeln!(file, "NOTE {text}");
+        }
+    }
 
-        let how = std::env::var("BASTION_CDP_TRY").unwrap_or_else(|_| "Page.getFrameTree".into());
-        if how == "none" {
-            return;
-        }
-        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-        // SAFETY: ядро живого webview, строки живут до конца вызова.
-        let sent = unsafe {
-            core.CallDevToolsProtocolMethod(&HSTRING::from(how), &HSTRING::from("{}"), &handler)
+    #[cfg(windows)]
+    fn cdp(core: &Native, method: &'static str, args: String) {
+        use webview2_com::CallDevToolsProtocolMethodCompletedHandler as Done;
+        use windows_core::HSTRING;
+        let core = core.clone();
+        let done = Done::wait_for_async_operation(
+            Box::new(move |handler| {
+                unsafe {
+                    core.CallDevToolsProtocolMethod(
+                        &HSTRING::from(method),
+                        &HSTRING::from(args),
+                        &handler,
+                    )
+                }
+                .map_err(Into::into)
+            }),
+            Box::new(move |result, json| {
+                note(&format!("{method}: {result:?} {json}"));
+                Ok(())
+            }),
+        );
+        note(&format!("{method} ждали: {done:?}"));
+    }
+
+    #[cfg(windows)]
+    fn watch_first_request(
+        core: &Native,
+        env: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment,
+    ) {
+        use webview2_com::{
+            Microsoft::Web::WebView2::Win32::*, NavigationStartingEventHandler, take_pwstr,
         };
-        if let Err(err) = sent {
-            eprintln!("первый запрос окна сайта — без подмен: {err}");
+        use windows_core::{BOOL, HSTRING, Interface, PWSTR, w};
+        let how = std::env::var("BASTION_CDP_TRY").unwrap_or_default();
+        match how.as_str() {
+            "wait" => cdp(core, "Page.getFrameTree", "{}".into()),
+            "ua" => {
+                let ua = crate::tabs::identity::agent().unwrap_or_default();
+                cdp(
+                    core,
+                    "Emulation.setUserAgentOverride",
+                    serde_json::json!({ "userAgent": ua }).to_string(),
+                );
+            }
+            "fetch" => cdp(
+                core,
+                "Fetch.enable",
+                r#"{"patterns":[{"urlPattern":"https://never.invalid/*"}]}"#.into(),
+            ),
+            _ => {}
         }
+        let cancel = how == "cancel";
+        let first = Cell::new(true);
+        let handler = NavigationStartingEventHandler::create(Box::new(move |sender, args| {
+            let (Some(core), Some(args)) = (sender, args) else {
+                return Ok(());
+            };
+            unsafe {
+                let mut raw = PWSTR::null();
+                args.Uri(&mut raw)?;
+                let uri = take_pwstr(raw);
+                let headers = args.RequestHeaders()?;
+                let mut all = Vec::new();
+                let mut referer = String::new();
+                let iter = headers.GetIterator()?;
+                let mut has = BOOL::default();
+                iter.HasCurrentHeader(&mut has)?;
+                while has.as_bool() {
+                    let (mut n, mut v) = (PWSTR::null(), PWSTR::null());
+                    iter.GetCurrentHeader(&mut n, &mut v)?;
+                    let (n, v) = (take_pwstr(n), take_pwstr(v));
+                    if n.eq_ignore_ascii_case("referer") {
+                        referer.clone_from(&v);
+                    }
+                    all.push(format!("{n}: {v}"));
+                    iter.MoveNext(&mut has)?;
+                }
+                note(&format!("переход {uri} {all:?}"));
+                if cancel && first.replace(false) {
+                    args.SetCancel(true)?;
+                    let request = env
+                        .cast::<ICoreWebView2Environment2>()?
+                        .CreateWebResourceRequest(
+                            &HSTRING::from(uri),
+                            w!("GET"),
+                            None,
+                            &HSTRING::from(format!("Referer: {referer}")),
+                        )?;
+                    let again = core
+                        .cast::<ICoreWebView2_2>()?
+                        .NavigateWithWebResourceRequest(&request);
+                    note(&format!("заново: {again:?}"));
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = unsafe { core.add_NavigationStarting(&handler, &mut token) };
     }
 
     /// Webview для вкладки `id`, созданный [`open_linked`], и из окна ли инкогнито он.

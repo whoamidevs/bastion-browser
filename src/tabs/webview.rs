@@ -135,6 +135,11 @@ pub fn browser_args(force_dark: bool) -> String {
     if std::env::var_os("BASTION_FAKE_MEDIA").is_some() {
         args.push("--use-fake-device-for-media-stream".to_owned());
     }
+    if std::env::var("BASTION_CDP_TRY").is_ok_and(|how| how == "flag") {
+        args.push(
+            "--user-agent=\"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0\"".to_owned(),
+        );
+    }
     if let Some(proxy) = crate::net::browser_args() {
         args.push(proxy);
     }
