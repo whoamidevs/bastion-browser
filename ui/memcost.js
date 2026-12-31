@@ -38,6 +38,7 @@ function createMemCost(ax, h) {
     { at: '.ext-nav', mb: 0, name: 'Расширения', note: 'У каждого по-своему. В диспетчере задач это «Фоновые процессы страниц»', free: 'по-разному' },
     { at: '[data-bkey=double_search]', mb: 0, text: 'Сам почти не расходует, но открывает панель ИИ (≈ 76 МБ)' },
     { at: '[data-bkey=sleep_minutes]', mb: 0, text: 'Экономит память: спящая вкладка её не занимает' },
+    { at: '[data-bkey=low_memory_sleep]', mb: 0, text: 'Экономит память, когда её мало' },
     { at: '[data-bkey=game_mode]', mb: 0, text: 'Экономит память, пока идёт игра' },
     { at: '[data-bkey=web_apps_sleep]', mb: 0, text: 'Экономит память: уснувшее приложение её не занимает' },
     { at: '[data-bkey=ui_cpu]', mb: 0, text: 'Экономит память' },

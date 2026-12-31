@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Видео для островка</title>
+<style>body{margin:0;background:#ffd400}video{display:block;width:640px;height:360px}</style>
+<video src="island.webm" loop playsinline></video>
+<script>
+  // Проверка узнаёт о паузе и «играть» по журналу сервера.
+  const v = document.querySelector('video');
+  let n = 0;
+  for (const e of ['play', 'pause']) v.addEventListener(e, () => fetch(`event?${e}-${++n}`));
+  addEventListener('click', () => (v.paused ? v.play() : v.pause()));
+</script>
+</html>

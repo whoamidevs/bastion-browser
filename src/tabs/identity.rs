@@ -95,6 +95,8 @@ pub struct Prefs {
     pub shield: super::shield::Prefs,
     /// Что пропускать в роликах YouTube (`sponsor`): скрипт ставится здесь же.
     pub sponsor: Vec<String>,
+    /// Убирать рекламу самого YouTube (`youtube`).
+    pub youtube_ads: bool,
 }
 
 impl Prefs {
@@ -121,7 +123,10 @@ impl Prefs {
     fn script(&self) -> Option<String> {
         let shield = super::shield::page_script(&self.shield, crate::net::tor_on());
         let sponsor = super::sponsor::page_script(&self.sponsor);
-        [page_script(self), shield, sponsor]
+        let ads = self
+            .youtube_ads
+            .then(|| super::youtube::PAGE_SCRIPT.to_owned());
+        [page_script(self), shield, ads, sponsor]
             .into_iter()
             .flatten()
             .reduce(|all, next| all + "\n" + &next)
@@ -160,6 +165,7 @@ static PREFS: RwLock<Prefs> = RwLock::new(Prefs {
         sites: Vec::new(),
     },
     sponsor: Vec::new(),
+    youtube_ads: false,
 });
 
 /// User-Agent движка без подмены: с него берём версию Chrome и к нему возвращаемся.
@@ -603,7 +609,7 @@ fn page_script(prefs: &Prefs) -> Option<String> {
 pub fn install(webview: &wry::WebView) {
     platform::install(webview);
     let prefs = prefs();
-    if prefs.hooks() || prefs.shield.enabled || !prefs.sponsor.is_empty() {
+    if prefs.hooks() || prefs.shield.enabled || prefs.youtube_ads || !prefs.sponsor.is_empty() {
         platform::apply(webview, &prefs, None);
     }
 }

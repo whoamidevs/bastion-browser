@@ -47,6 +47,11 @@ impl Watch {
         self.game.is_some()
     }
 
+    /// Идёт точно игра, а не просто незнакомая программа на весь экран.
+    pub fn sure(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| g.sure)
+    }
+
     pub fn exe(&self) -> Option<&str> {
         self.game.as_ref().map(|g| g.exe.as_str())
     }
@@ -417,6 +422,11 @@ mod tests {
         // Другая программа — тоже заново.
         assert_eq!(w.step(game(8, false), |_| true), Change::None);
         assert_eq!(w.step(game(8, false), |_| true), Change::Started);
+        // Весь экран — ещё не игра: вкладки из-за неё не усыпляем, пока её не впишут.
+        assert!(!w.sure());
+        assert_eq!(w.step(game(8, true), |_| true), Change::None);
+        assert!(w.sure());
+        assert_eq!(w.step(game(8, false), |_| true), Change::None);
         // Один Alt+Tab не конец, два тика не на экране — конец.
         assert_eq!(w.step(None, |_| true), Change::None);
         assert_eq!(w.step(game(8, false), |_| true), Change::None);

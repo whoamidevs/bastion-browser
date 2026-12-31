@@ -71,7 +71,7 @@ use crate::{
         identity::{Agent, Referer},
         omnibox::{self, NEWTAB},
         script,
-        sleep::{self, PageState, SiteToggle},
+        sleep::{self, PageState, Reason, SiteToggle},
         snapshot::{self, Part, Snapshots},
         webview::{self as tab_webview, Look, TabSpec},
     },
@@ -3405,19 +3405,13 @@ impl App {
     }
 
     /// Через сколько бездействия усыплять фоновые вкладки и спрятанную панель ИИ:
-    /// `sleep_minutes`, а когда системе не хватает памяти — через минуту.
-    /// `None` — усыпление выключено.
+    /// см. [`sleep::idle_limit`].
     fn idle_limit(&self) -> Option<Duration> {
-        let minutes = self.settings.sleep_minutes;
-        if minutes == 0 {
-            return None;
-        }
-        let limit = Duration::from_secs(u64::from(minutes) * 60);
-        Some(if system::memory::is_low() {
-            limit.min(sleep::LOW_MEMORY_IDLE)
-        } else {
-            limit
-        })
+        sleep::idle_limit(
+            self.settings.sleep_minutes,
+            self.settings.low_memory_sleep,
+            system::memory::is_low,
+        )
     }
 
     /// Усыпляет вкладки, которые не открывали дольше `limit`.
@@ -3425,14 +3419,13 @@ impl App {
         let Some(limit) = limit else {
             return;
         };
-        let idle: Vec<TabId> = self
-            .sleep_candidates()
-            .into_iter()
-            .filter(|(seen, _)| seen.elapsed() >= limit)
-            .map(|(_, id)| id)
-            .collect();
-        for id in idle {
-            self.request_sleep(id);
+        let timer = Duration::from_secs(u64::from(self.settings.sleep_minutes) * 60);
+        for (seen, id) in self.sleep_candidates() {
+            let idle = seen.elapsed();
+            if idle >= limit {
+                let early = idle < timer;
+                self.request_sleep(id, if early { Reason::Memory } else { Reason::Timer });
+            }
         }
     }
 
@@ -3456,7 +3449,7 @@ impl App {
             .count();
         let keep = sleep::room(keep, live, candidates.len());
         for id in sleep::excess(candidates, keep) {
-            self.request_sleep(id);
+            self.request_sleep(id, Reason::Limit);
         }
     }
 
@@ -3483,7 +3476,7 @@ impl App {
     }
 
     /// Спрашивает страницу о прокрутке и недописанном тексте; ответ придёт в `finish_sleep`.
-    fn request_sleep(&mut self, id: TabId) {
+    fn request_sleep(&mut self, id: TabId, why: Reason) {
         let events = self.events.clone();
         let Some(tab) = self.tabs.get_mut(id) else {
             return;
@@ -3494,6 +3487,7 @@ impl App {
         let asked = script::ask(webview, &sleep::probe(), move |raw| {
             let _ = events.send_event(UserEvent::SleepChecked(id, PageState::parse(&raw)));
         });
+        tab.slept = why;
         if asked {
             tab.sleep_requested = Some(Instant::now());
         } else {
@@ -3796,6 +3790,7 @@ impl App {
                     url: &t.url,
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
+                    slept: t.is_sleeping().then_some(t.slept),
                     waking: t.is_waking(),
                     shot: ((t.is_sleeping() || t.is_waking()) && self.tabs.is_active(t.id))
                         .then(|| crate::tabs::thumbs::view(t.id, &t.url))

@@ -1,0 +1,41 @@
+name: Островок на Windows
+
+# Островок с видео на настоящем Windows настоящей мышью: видео выезжает, кнопки в чёлке
+# нажимаются, островок закрывается. Снимки экрана — в артефакте.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - ui/island.js
+      - src/tabs/mini.rs
+      - src/tabs/media.rs
+      - .github/windows-gui/island.*
+      - .github/workflows/island-windows.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: island-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  island:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked
+      - name: Островок
+        shell: pwsh
+        run: .github/windows-gui/island.ps1 (Resolve-Path target\debug\bastion.exe) "$env:RUNNER_TEMP\island"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: island-windows
+          path: |
+            ${{ runner.temp }}/island/*.png
+            ${{ runner.temp }}/island/*.log
+          retention-days: 14

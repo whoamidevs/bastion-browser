@@ -273,6 +273,11 @@ pub const SCRIPT: &str = r#"(() => {
       if (m) quiet(() => m.play().catch(() => {}));
       return !!m;
     }
+    if (a === 'pause') {
+      const on = media().filter(playing);
+      if (on.length && !press('pause')) for (const m of on) quiet(() => m.pause());
+      return on.length > 0;
+    }
     if (a === 'size') return size();
     // Видео в обычное окошко «картинка в картинке» (его можно таскать и закрыть).
     if (a === 'pip') {
@@ -340,6 +345,8 @@ pub fn query() -> String {
 pub enum Action {
     /// Пауза или «играть».
     Toggle,
+    /// Только пауза: островок закрыли. Что стояло — стоит и дальше.
+    Pause,
     Next,
     Prev,
     /// Навели мышь на чёлку: видео — в островок под ней (`tabs::mini`). Браузер сначала
@@ -358,6 +365,7 @@ impl Action {
     fn name(self) -> &'static str {
         match self {
             Self::Toggle => "toggle",
+            Self::Pause => "pause",
             Self::Next => "next",
             Self::Prev => "prev",
             Self::Peek => "size",
