@@ -85,6 +85,8 @@ pub enum Step {
     NoShield,
     /// Открывать сайт мимо прокси или WARP.
     Direct,
+    /// Сайт ходил мимо прокси: открыть его через прокси или WARP, как остальные.
+    Proxied,
     /// Включить WARP.
     Warp,
     /// Построить новую цепочку Tor.
@@ -209,7 +211,8 @@ impl Trouble {
         let net = |out: &mut Vec<Step>| match facts.via {
             Via::Warp | Via::Custom => out.push(Step::Direct),
             Via::Tor => out.push(Step::Circuit),
-            Via::Plain | Via::WarpReady | Via::Bypassed => {}
+            Via::Bypassed => out.push(Step::Proxied),
+            Via::Plain | Via::WarpReady => {}
         };
         let mut out = Vec::new();
         match self {
@@ -407,6 +410,16 @@ mod tests {
             assert!(!trouble.steps(tor, &[]).contains(&Step::Direct));
         }
         assert_eq!(Trouble::Certificate.steps(all, &[]), [Step::Retry]);
+        // Мимо WARP сайт не открылся: предлагаем вернуть его в WARP, а не ещё раз мимо.
+        let bypassed = Facts {
+            via: Via::Bypassed,
+            ..none
+        };
+        assert_eq!(
+            Trouble::Offline.steps(bypassed, &[]),
+            [Step::Retry, Step::Proxied]
+        );
+        assert_eq!(Trouble::Refused.steps(bypassed, &[]), [Step::Proxied]);
     }
 
     #[test]

@@ -14,17 +14,17 @@ function createTrouble(ax) {
   const ARM_MS = 450;
   let armedAt = 0;
 
-  const proxy = (c) => (c.via === 'warp' ? 'WARP' : 'прокси');
+  const proxy = (c) => (c.via === 'warp' || (c.via === 'bypassed' && ax.B.proxy_mode === 'warp') ? 'WARP' : 'прокси');
   // Что случилось: [заголовок, пояснение].
   const WHAT = {
-    refused: (c) => [`${c.host} не пускает`, c.steps.includes('no_spoof') ? 'Сайту могла не понравиться подмена данных о браузере' : c.via === 'tor' ? 'Многие сайты не пускают с адресов Tor' : `Сайты часто не пускают с адресов, как у ${proxy(c)}`],
+    refused: (c) => [`${c.host} не пускает`, c.steps.includes('no_spoof') ? 'Сайту могла не понравиться подмена данных о браузере' : c.steps.includes('proxied') ? `Он открыт напрямую, мимо ${proxy(c)}` : c.via === 'tor' ? 'Многие сайты не пускают с адресов Tor' : `Сайты часто не пускают с адресов, как у ${proxy(c)}`],
     blank: (c) => [`${c.host} открылся не до конца`, c.steps.includes('no_block') ? 'Странице может не хватать того, что остановил блокировщик' : 'Странице могла помешать защита от слежки'],
     adwall: (c) => [`${c.host} просит выключить блокировщик`, 'Без этого сайт не показывает страницу'],
     images: (c) => [`На ${c.host} не видно картинок`, 'Их мог остановить блокировщик'],
     loop: (c) => [`${c.host} открывается по кругу`, 'Обычно так бывает, когда сайту не нравится защита'],
     down: (c) => [`${c.host} сейчас не работает`, `Сайт ответил ошибкой${c.status ? ` ${c.status}` : ''}. Защита тут ни при чём, попробуйте чуть позже`],
-    slow: (c) => [`${c.host} не отвечает`, c.steps.includes('direct') ? `Дело может быть в ${proxy(c)}: этот сайт можно открыть напрямую` : c.steps.includes('warp') ? 'Если его блокирует провайдер, поможет WARP' : 'Сайт перегружен или связь слабая'],
-    offline: (c) => [`${c.host} не открылся`, c.steps.includes('direct') ? `С ${proxy(c)} он недоступен, но его можно открыть напрямую` : c.steps.includes('circuit') ? 'Поможет другая цепочка Tor' : 'Если его блокирует провайдер, поможет WARP'],
+    slow: (c) => [`${c.host} не отвечает`, c.steps.includes('direct') ? `Дело может быть в ${proxy(c)}: этот сайт можно открыть напрямую` : c.steps.includes('proxied') ? `Он открыт напрямую, мимо ${proxy(c)}: этот сайт стоит в списке исключений` : c.steps.includes('warp') ? 'Если его блокирует провайдер, поможет WARP' : 'Сайт перегружен или связь слабая'],
+    offline: (c) => [`${c.host} не открылся`, c.steps.includes('direct') ? `С ${proxy(c)} он недоступен, но его можно открыть напрямую` : c.steps.includes('proxied') ? `Напрямую он недоступен. Он стоит в списке сайтов мимо ${proxy(c)}` : c.steps.includes('circuit') ? 'Поможет другая цепочка Tor' : 'Если его блокирует провайдер, поможет WARP'],
     proxy: (c) => [`${c.host} не открылся`, 'Прокси не ответил'],
     certificate: (c) => [`${c.host}: плохой сертификат`, 'Сайт не доказал, что он настоящий. Лучше не вводить на нём данные'],
     asked: (c) => (c.steps.length ? ['Попробуем починить', `Начните с первого. Выключится только на ${c.host}, и всё можно вернуть`] : ['Защита тут ни при чём', `На ${c.host} она уже выключена. Похоже, дело в самом сайте`]),
@@ -34,21 +34,23 @@ function createTrouble(ax) {
     no_spoof: ['eyeOff', () => 'Открыть без защиты от слежки'],
     no_shield: ['shield', () => 'Открыть совсем без защиты'],
     direct: ['globe', (c) => (c.via === 'warp' ? 'Открыть без WARP' : 'Открыть без прокси'), 'Сайт увидит ваш настоящий IP-адрес'],
+    proxied: ['shield', (c) => `Открыть через ${proxy(c)}`],
     warp: ['shield', () => 'Включить WARP', 'Все вкладки пойдут через Cloudflare'],
     circuit: ['reload', () => 'Построить новую цепочку Tor'],
     retry: ['reload', () => 'Попробовать ещё раз'],
   };
   // Что сделано — для «Заработало?».
   const DONE = { no_block: 'без блокировки рекламы', no_spoof: 'без защиты от слежки', no_shield: 'совсем без защиты', direct: 'напрямую, мимо прокси' };
+  const done = (c) => (c.step === 'proxied' ? `через ${proxy(c)}` : DONE[c.step]);
 
   function html(c) {
     const head = (ic, title, note, close = true) => `<div class="trp-head"><span class="trp-ic hlp-ic">${icon(ic)}</span>
       <span class="trp-t"><b>${esc(title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span>${close ? `<button class="ib sm pm-x" data-hlp="close" title="Закрыть">${icon('x')}</button>` : ''}</div>`;
-    if (c.stage === 'wait') return head('reload', 'Открываю заново', `${c.host} ${DONE[c.step] || ''}`);
+    if (c.stage === 'wait') return head('reload', 'Открываю заново', `${c.host} ${done(c) || ''}`);
     if (c.stage === 'ask') {
-      return `${head('check', 'Теперь работает?', `${c.host} открыт ${DONE[c.step] || 'заново'}`)}
+      return `${head('check', 'Теперь работает?', `${c.host} открыт ${done(c) || 'заново'}`)}
         <div class="xap-acts pm-acts"><button class="btn ghost" data-hlp="failed">Не помогло</button><span class="grow"></span>
-          <button class="btn" data-hlp="undo">Вернуть защиту</button><button class="btn primary" data-hlp="keep">Да, оставить</button></div>`;
+          <button class="btn" data-hlp="undo">${['direct', 'proxied'].includes(c.step) ? 'Вернуть' : 'Вернуть защиту'}</button><button class="btn primary" data-hlp="keep">Да, оставить</button></div>`;
     }
     const [title, note] = c.step && c.steps.length ? ['Не помогло, я всё вернул', 'Попробуйте другое'] : c.step ? ['Это не помогло', `Всё вернул как было. Похоже, ${c.host} сейчас не работает сам по себе`] : (WHAT[c.trouble] || WHAT.blank)(c);
     const steps = c.steps.map((s) => {

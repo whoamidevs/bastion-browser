@@ -108,7 +108,7 @@ impl Step {
     fn undoable(self) -> bool {
         matches!(
             self,
-            Self::NoBlock | Self::NoSpoof | Self::NoShield | Self::Direct
+            Self::NoBlock | Self::NoSpoof | Self::NoShield | Self::Direct | Self::Proxied
         )
     }
 }
@@ -136,6 +136,7 @@ impl App {
             !ours || host.as_deref() != Some(case.host.as_str())
         });
         if gone {
+            self.trouble_drop_trial(id);
             self.trouble_close(id);
         }
         if host.is_none() || !self.settings.shield_help {
@@ -180,6 +181,7 @@ impl App {
     }
 
     pub(super) fn trouble_gone(&mut self, id: TabId) {
+        self.trouble_drop_trial(id);
         self.trouble.loads.remove(&id);
         self.trouble.cases.remove(&id);
         self.trouble.doubts.remove(&id);
@@ -377,14 +379,12 @@ impl App {
         }
         let view = self.net.view();
         if self.net.active() {
-            if sleep::site_kept(&self.settings.proxy_bypass, url) {
-                return Via::Bypassed;
-            }
             return match (view.state, self.net.is_env()) {
                 // Прокси ещё не подключился: не открывается ничего, и сайт ни при чём.
                 (state, _) if state != "up" => Via::Plain,
                 // Свой прокси из переменной окружения настройки не обходят.
                 (_, true) => Via::Plain,
+                _ if sleep::site_kept(&self.settings.proxy_bypass, url) => Via::Bypassed,
                 _ if self.net.is_custom() => Via::Custom,
                 _ => Via::Warp,
             };
@@ -469,6 +469,7 @@ impl App {
                 if let Some(case) = self.trouble.cases.get(&id) {
                     self.trouble.muted.insert(case.host.clone());
                 }
+                self.trouble_drop_trial(id);
                 self.trouble_close(id);
             }
             Act::Never => {
@@ -506,6 +507,7 @@ impl App {
                 self.shield_list(&host, true);
             }
             Step::Direct => self.proxy_site(&host, true),
+            Step::Proxied => self.proxy_site(&host, false),
             Step::Warp => {
                 // Дальше о WARP рассказывает его кнопка, а страницу откроет человек.
                 self.toggle_proxy(true);
@@ -532,7 +534,17 @@ impl App {
                 self.shield_list(&host, false);
             }
             Step::Direct => self.proxy_site(&host, false),
+            Step::Proxied => self.proxy_site(&host, true),
             Step::Warp | Step::Circuit | Step::Retry => {}
+        }
+    }
+
+    /// Вкладку закрыли или ушли с сайта, не дождавшись, поможет ли шаг: настройку — назад.
+    /// Иначе сайт так и остался бы мимо WARP, хотя напрямую не открылся.
+    fn trouble_drop_trial(&mut self, id: TabId) {
+        let trial = self.trouble.cases.get(&id).and_then(|case| case.trial);
+        if let Some(trial) = trial.filter(|trial| trial.stage == Stage::Wait) {
+            self.trouble_undo(id, trial.step);
         }
     }
 
