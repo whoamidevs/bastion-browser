@@ -1,0 +1,25 @@
+/* Расширения Bastion: карточки каталога (ui/extstore.js). */
+.ext-tabs{display:flex;margin:4px 0 14px}
+.ext-tabs button{flex:1}
+.ext-pane:not(.on){display:none}
+.sheet.searching .ext-pane{display:block}
+.sheet.searching :is(.ext-tabs,.xg-foot){display:none}
+.xg-list{display:grid;gap:10px}
+.xg-wait{padding:36px 0;color:var(--t3);text-align:center}
+.xg.srow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:14px 16px;border:0;border-radius:calc(var(--r) + 6px);background:color-mix(in oklab,var(--bg) 50%,var(--s1))}
+.xg>img{width:56px;height:56px}
+.xg-t b{font-size:14.5px;font-weight:600}
+.xg-t p{margin:2px 0 0;color:var(--t2);line-height:1.4}
+.xg-do{display:flex;align-items:center;gap:12px}
+.xg-do .btn{min-width:98px;border-radius:16px}
+.xg .btn.busy{opacity:1;animation:xgBusy 1.2s ease-in-out infinite alternate}
+@keyframes xgBusy{to{opacity:.55}}
+.xg details{grid-column:2/-1;color:var(--t2);line-height:1.5}
+.xg summary{width:max-content;color:var(--t3);cursor:pointer}
+.xg summary:hover{color:var(--t1)}
+.xg details p{margin:8px 0 0;max-width:60ch}
+.xg-access{color:var(--t3)}
+.xg-end{display:flex;align-items:center;justify-content:space-between;min-height:32px;margin-top:8px}
+.xg-end small{color:var(--t3)}
+.xg-foot{margin:14px 2px 0;color:var(--t3)}
+@media (max-width:680px){.xg.srow{grid-template-columns:44px minmax(0,1fr)}.xg>img{width:44px;height:44px}.xg-do,.xg details{grid-column:2}}

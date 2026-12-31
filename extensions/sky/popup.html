@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Атмосфера</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Атмосфера</b><small>Погода поверх страниц</small></div></header>
+<div class="kinds" id="kinds"></div>
+<h2>Сколько</h2>
+<div class="seg" data-key="amount"><button data-v="0.5">Чуть-чуть</button><button data-v="1">Обычно</button><button data-v="2">Много</button></div>
+<div class="card more">
+  <label class="row"><span>Гирлянда сверху</span><input type="checkbox" data-key="garland"></label>
+</div>
+<h2>Где не показывать</h2>
+<div class="card">
+  <div id="off"></div>
+  <form class="row" id="add"><input type="text" id="site" placeholder="Адрес сайта" aria-label="Адрес сайта" spellcheck="false"><button class="btn">Добавить</button></form>
+</div>
+<script src="ui.js"></script><script src="scene.js"></script><script src="popup.js"></script>
+</body></html>

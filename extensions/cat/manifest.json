@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Кот",
+  "description": "Пиксельный кот гуляет по нижнему краю страниц, спит и мурчит, когда его гладят.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Кот", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["sprite.js", "content.js"], "run_at": "document_idle" }]
+}

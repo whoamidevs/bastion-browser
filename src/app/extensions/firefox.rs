@@ -22,7 +22,6 @@
 use std::{fs, path::Path};
 
 use anyhow::{Context, Result, bail, ensure};
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -206,15 +205,9 @@ fn localized(value: &Value) -> Option<String> {
     (!text.is_empty()).then(|| text.chars().take(120).collect())
 }
 
-/// Ключ `key` из guid магазина и ID, который Chromium из него посчитает: первые 16 байт
-/// SHA-256 ключа, каждая половина байта — буква от `a` до `p`.
+/// Ключ и ID из guid магазина.
 fn key_and_id(guid: &str) -> (String, String) {
-    let key = format!("bastion-firefox-addon:{guid}");
-    let id = Sha256::digest(key.as_bytes())[..16]
-        .iter()
-        .flat_map(|b| [char::from(b'a' + (b >> 4)), char::from(b'a' + (b & 15))])
-        .collect();
-    (STANDARD.encode(key), id)
+    store::key_and_id("firefox-addon", guid)
 }
 
 fn fetch(url: &Url, output: Option<&Path>, limit: u64) -> Result<Vec<u8>> {

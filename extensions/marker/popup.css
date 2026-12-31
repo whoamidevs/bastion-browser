@@ -1,0 +1,13 @@
+#pages{max-height:320px;margin:10px 0;overflow-y:auto;border-radius:14px}
+#pages .card+.card{margin-top:8px}
+.page{padding:10px 14px}
+.page-head{display:flex;align-items:center;gap:8px}
+.page-head a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-weight:600;text-decoration:none}
+.page-head a:hover{text-decoration:underline}
+.page-head button{padding:3px 8px;border:0;border-radius:7px;background:none;color:var(--t2);font-size:12px}
+.page-head button:hover{background:var(--fill)}
+.mark{margin:8px 0 0;padding-left:10px;border-left:3px solid var(--c);overflow-wrap:anywhere;user-select:text}
+.mark q{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;quotes:none}
+.mark small{display:block;margin-top:2px;color:var(--t2)}
+#copy{width:100%;margin-top:10px}
+#empty{margin:0 0 10px;padding:4px 14px;color:var(--t2)}

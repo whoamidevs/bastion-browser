@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Маркер</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Маркер</b><small id="count"></small></div></header>
+<input type="search" id="find" placeholder="Найти в выделенном" aria-label="Найти в выделенном" hidden>
+<div id="pages"></div>
+<div class="card" id="empty" hidden><p>Выделите текст на странице мышью, и рядом появятся четыре цвета.</p></div>
+<div class="card">
+  <label class="row"><span>Предлагать цвет при выделении</span><input type="checkbox" data-key="bubble"></label>
+</div>
+<button class="btn" id="copy" hidden>Скопировать всё текстом</button>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

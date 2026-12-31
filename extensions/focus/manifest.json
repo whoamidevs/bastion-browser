@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Фокус",
+  "description": "Прячет отвлекающие сайты на время работы и показывает, сколько осталось.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Фокус", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "run_at": "document_start" }]
+}

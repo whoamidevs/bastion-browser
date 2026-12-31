@@ -1,0 +1,8 @@
+.stage{display:grid;place-items:end center;height:112px;padding:0;background:linear-gradient(#bfe0ff,#eaf5ff 72%,#a9d69a 72%)}
+@media (prefers-color-scheme:dark){.stage{background:linear-gradient(#1d2547,#38426d 72%,#2b4a3a 72%)}}
+.stage canvas{width:112px;height:88px;margin-bottom:12px;image-rendering:pixelated}
+.coats{display:flex;justify-content:space-between;margin:10px 0}
+.coats button{display:grid;justify-items:center;gap:3px;width:57px;padding:6px 0 5px;border:0;border-radius:12px;background:none;font-size:11px;color:var(--t2)}
+.coats button[aria-pressed=true]{background:var(--card);color:var(--t1);box-shadow:inset 0 0 0 2px var(--acc)}
+.coats canvas{width:42px;height:33px;image-rendering:pixelated}
+.card input[type=text]{width:150px}

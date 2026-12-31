@@ -155,7 +155,7 @@ function createPanels(ax) {
     { id: 'passwords', icon: 'key', title: 'Пароли', desc: 'Локальные зашифрованные контейнеры, мастер-пароль и автозаполнение без сервера.' },
     { id: 'data', icon: 'database', title: 'Данные', desc: 'Закладки и история из Chrome, Edge, Firefox и других браузеров.' },
     { id: 'proxy', icon: 'net', title: 'Tor, WARP и прокси', desc: 'Вкладки и панель ИИ — через сеть Tor, Cloudflare WARP или свой прокси. Включается здесь или щитом на панели.' },
-    { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Установка и управление расширениями Chrome и Firefox.' },
+    { id: 'extensions', icon: 'puzzle', title: 'Расширения', desc: 'Свои расширения Bastion и расширения из магазинов Chrome и Firefox.' },
     { id: 'shield', icon: 'eyeOff', title: 'Слежка', desc: 'Что сайты узнают о вас и компьютере, кто записывает действия и чем это подменить.' },
     { id: 'security', icon: 'shield', title: 'Безопасность', desc: 'Блокировка рекламы и что сайтам можно: микрофон, камера, место, уведомления и запуск приложений.' },
     { id: 'system', icon: 'monitor', title: 'Система', desc: 'Установка, обновления и браузер по умолчанию.' },
@@ -177,7 +177,10 @@ function createPanels(ax) {
     ['Shift Esc', 'Диспетчер задач: сколько памяти у каждой вкладки'],
   ];
 
+  const EXT_TABS = [['bastion', 'От Bastion'], ['installed', 'Установленные'], ['stores', 'Другие магазины']];
   const sheet = $('#sheet');
+  // Расширения самого Bastion с GitHub (ui/extstore.js).
+  const gallery = createExtStore(ax, { sheet, request: (m) => requestExtensions(m) });
   const onb = $('#onb');
   let built = false;
   let section = 'helper';
@@ -401,12 +404,16 @@ function createPanels(ax) {
       extensions: `
         <div class="card" id="extUnavailable" hidden><div class="srow">${ax.system().tor ? 'Пока включён Tor, расширения отключены: они могли бы пустить трафик мимо него. Выключите Tor, и они вернутся.' : 'Магазин расширений доступен в Bastion для Windows.'}</div></div>
         <div id="extWindows" hidden>
-          <div class="ext-nav">
-            <button type="button" class="btn primary" data-act="extension-store">${icon('puzzle')} Открыть Chrome Web Store</button>
-            <button type="button" class="btn" data-act="extension-store-firefox">${icon('puzzle')} Открыть магазин Firefox</button>
-          </div>
+          <span class="seg ext-tabs" role="tablist" aria-label="Расширения">${EXT_TABS.map(([v, t]) => `<button type="button" role="tab" data-act="ext-tab" data-ext-tab="${v}">${t}</button>`).join('')}</span>
           <div class="ext-status" id="extStatus" role="status" hidden></div>
-          <div id="extInstalled">
+          <div class="ext-pane" data-ext-pane="bastion" role="tabpanel">${gallery.sectionHtml()}</div>
+          <div class="ext-pane" data-ext-pane="stores" role="tabpanel">
+            <div class="card">
+            ${row('Chrome Web Store', 'Откройте расширение в магазине и нажмите «Установить в Bastion» на панели браузера', '<button type="button" class="btn" data-act="extension-store">Открыть</button>', 'data-kw="магазин хром google"')}
+            ${row('Магазин Firefox', 'Работают почти все. Чего не хватит, Bastion скажет перед установкой', '<button type="button" class="btn" data-act="extension-store-firefox">Открыть</button>', 'data-kw="магазин mozilla addons аддоны"')}
+            </div>
+          </div>
+          <div class="ext-pane" data-ext-pane="installed" role="tabpanel" id="extInstalled">
             <div class="card" id="extItems"></div>
             <details class="ext-dev">
               <summary>Для разработчиков</summary>
@@ -1450,6 +1457,8 @@ function createPanels(ax) {
       case 'warp-unkeep': ax.keepNetBtn(false); syncProxy(sheet); break;
       case 'warp-terms': ax.send({ cmd: 'new_tab', input: 'https://www.cloudflare.com/application/terms/' }); break;
       case 'warp-privacy': ax.send({ cmd: 'new_tab', input: 'https://www.cloudflare.com/application/privacypolicy/' }); break;
+      case 'ext-tab': showExtTab(b.dataset.extTab); break;
+      case 'xg-install': case 'xg-remove': gallery.act(b); break;
       case 'extension-store':
         ax.send({ cmd: 'new_tab', input: 'https://chromewebstore.google.com/category/extensions' });
         break;
@@ -1871,11 +1880,22 @@ function createPanels(ax) {
 
   let extensions = null;
   let extensionRequest = null;
+  let extTab = 'bastion';
+  function showExtTab(tab) {
+    extTab = tab;
+    for (const b of $$('[data-ext-tab]', sheet)) {
+      b.classList.toggle('on', b.dataset.extTab === tab);
+      b.setAttribute('aria-selected', String(b.dataset.extTab === tab));
+    }
+    for (const pane of $$('[data-ext-pane]', sheet)) pane.classList.toggle('on', pane.dataset.extPane === tab);
+  }
   function syncExtensions(refresh = false) {
     // В режиме Tor движок запущен без расширений.
     const platform = ax.system().tor ? 'tor' : ax.system().platform;
     $('#extWindows', sheet).hidden = platform !== 'windows';
     $('#extUnavailable', sheet).hidden = !platform || platform === 'windows';
+    showExtTab(extTab);
+    if (platform === 'windows' && refresh) gallery.load();
     if (platform === 'windows' && (!extensions || refresh) && !extensionRequest) {
       requestExtensions({ cmd: 'extensions_list' });
     } else if (platform === 'windows' && extensions && !extensionRequest) {
@@ -1904,6 +1924,9 @@ function createPanels(ax) {
   function renderExtensions(error) {
     const status = $('#extStatus', sheet);
     const busy = !!extensionRequest;
+    gallery.render(extensions || [], busy);
+    const count = extensions?.length;
+    $('[data-ext-tab=installed]', sheet).textContent = count ? `Установленные · ${count}` : 'Установленные';
     $('[data-act="extension-load"]', sheet).disabled = busy;
     const list = $('#extItems', sheet);
     const rows = new Map(Array.from(list.querySelectorAll('[data-extension-row]'), (row) => [row.dataset.extensionRow, row]));
@@ -1934,9 +1957,9 @@ function createPanels(ax) {
     }
     for (const row of rows.values()) row.remove();
     if (extensions?.length === 0 && !$('.ext-empty', list)) {
-      list.insertAdjacentHTML('beforeend', '<div class="srow ext-empty">Расширений пока нет</div>');
+      list.insertAdjacentHTML('beforeend', '<div class="srow ext-empty">Расширений пока нет. Загляните в «От Bastion» — там всё ставится одним нажатием.</div>');
     }
-    status.textContent = error || (busy ? 'Обновляю список расширений…' : '');
+    status.textContent = error || '';
     status.hidden = !status.textContent;
   }
 
@@ -2438,5 +2461,5 @@ function createPanels(ax) {
     return many;
   }
 
-  return { open, hide, leave, close, isOpen, sync, cookiesDone, onGame, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
+  return { open, hide, leave, close, isOpen, sync, cookiesDone, onGame, helperPanel, quick, agentReply: (m) => helper.agentReply(m), onTasks: (m) => mem.onData(m), onGallery: (m) => gallery.onItems(m), onInstall: (busy) => gallery.onInstall(busy), onProxy, pickWallpaper, pickVideo, onExtensions, openOnboarding, onImported, onInstalled, onSystem, importSoon, onReportInfo, onReported, onReportFile, onWallpaper, onDiscord, bugSoon };
 }

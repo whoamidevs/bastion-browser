@@ -184,6 +184,9 @@ pub struct App {
     extension_install: Option<extensions::store::Package>,
     #[cfg(windows)]
     extension_folders: std::collections::HashMap<String, std::path::PathBuf>,
+    /// Каталог расширений Bastion, показанный последним.
+    #[cfg(windows)]
+    gallery: Vec<extensions::gallery::Item>,
     /// Расширения, которым при запуске обновили прослойки в service worker: перезапустить.
     #[cfg(windows)]
     extension_restart: Vec<String>,
@@ -462,6 +465,8 @@ impl App {
             extension_install: None,
             #[cfg(windows)]
             extension_folders: std::collections::HashMap::new(),
+            #[cfg(windows)]
+            gallery: Vec::new(),
             #[cfg(windows)]
             extension_restart,
             #[cfg(windows)]
@@ -1064,6 +1069,7 @@ impl App {
             UiCmd::ExtensionLoad { .. }
             | UiCmd::ExtensionInstall { .. }
             | UiCmd::FirefoxAddonInstall { .. }
+            | UiCmd::ExtensionGalleryInstall { .. }
             | UiCmd::ExtensionInstallConfirm { .. }
             | UiCmd::ExtensionToggle { .. }
                 if crate::net::tor_on() =>
@@ -1082,6 +1088,10 @@ impl App {
             UiCmd::ExtensionInstall { id } => self.install_store_extension(id),
             #[cfg(windows)]
             UiCmd::FirefoxAddonInstall { slug } => self.install_firefox_addon(slug),
+            #[cfg(windows)]
+            UiCmd::ExtensionGallery => self.load_gallery(),
+            #[cfg(windows)]
+            UiCmd::ExtensionGalleryInstall { slug } => self.install_from_gallery(&slug),
             #[cfg(windows)]
             UiCmd::ExtensionInstallConfirm { install } => self.confirm_store_extension(install),
             #[cfg(windows)]

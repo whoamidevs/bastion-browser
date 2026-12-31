@@ -63,6 +63,11 @@ impl Pages {
         (page, api)
     }
 
+    pub(super) fn version(&self, id: &str) -> Option<String> {
+        let (_, manifest) = self.manifest(id)?;
+        manifest["version"].as_str().map(str::to_owned)
+    }
+
     /// Когда расширение установили (микросекунды Chromium); `u64::MAX` — только что:
     /// профиль WebView2 пишет на диск не сразу.
     pub(super) fn installed_at(&self, id: &str) -> u64 {
@@ -155,13 +160,13 @@ impl Pages {
     }
 }
 
-/// Убрать из `extension-store/google` (Chrome Web Store) и `extension-store/mozilla`
-/// (магазин Firefox) то, что WebView2 больше не грузит: расширения, которые удалили,
+/// Убрать из `extension-store/google` (Chrome Web Store), `extension-store/mozilla`
+/// (магазин Firefox) и `extension-store/bastion` (свои расширения) то, что WebView2 больше не грузит: расширения, которые удалили,
 /// прежние версии переустановленных и брошенные загрузки (Bastion закрыли, пока висел
 /// вопрос об установке). `keep` — установленные расширения и их папки; папку, про которую
 /// неизвестно, грузит ли её WebView2, не трогаем.
 pub(super) fn sweep(managed: &Path, keep: &HashMap<String, Vec<PathBuf>>) {
-    for store in ["google", "mozilla"] {
+    for store in ["google", "mozilla", super::gallery::STORE] {
         sweep_store(&managed.join(store), keep);
     }
 }

@@ -49,6 +49,9 @@ jobs:
         shell: pwsh
         run: packaging\tor\fetch.ps1
       - run: cargo build --release --locked
+        env:
+          # Выпуск берёт расширения Bastion из main, пробная сборка — из своего коммита.
+          BASTION_EXTENSIONS_REF: ${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
       - name: Установщик
         shell: pwsh
         run: |

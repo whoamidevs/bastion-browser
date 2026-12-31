@@ -733,8 +733,7 @@ kbd{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 
 .ext-actions{display:flex;gap:8px;flex-shrink:0}
 .ext-enter{animation:rise var(--d3) var(--e) both}
 .extension-added>.i{animation:updNudge var(--d3) var(--sp) both}
-.ext-nav,.ext-toggle{display:flex;align-items:center;gap:8px}
-.ext-nav{margin-bottom:12px}
+.ext-toggle{display:flex;align-items:center;gap:8px}
 .ext-status{padding:10px 0;color:var(--t2)}
 .ext-toggle{min-width:0}
 .ext-toggle span{overflow:hidden;text-overflow:ellipsis}

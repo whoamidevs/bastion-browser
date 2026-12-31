@@ -1,0 +1,16 @@
+.kinds{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kinds button{position:relative;height:82px;padding:0;border:0;border-radius:14px;overflow:hidden;color:#fff;font-weight:600;background:linear-gradient(#2c3e63,#5c7aa8)}
+.kinds button[data-kind=none]{background:var(--fill);color:var(--t2)}
+.kinds button[data-kind=rain]{background:linear-gradient(#2b3442,#5a6a7c)}
+.kinds button[data-kind=petals]{background:linear-gradient(#7b5f9e,#e0a0b8)}
+.kinds button[data-kind=leaves]{background:linear-gradient(#4a5a78,#c99a6b)}
+.kinds button[data-kind=fireflies]{background:linear-gradient(#0f1a30,#20443c)}
+.kinds button[aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.kinds canvas{position:absolute;inset:0;width:100%;height:100%}
+.kinds span{position:absolute;left:0;right:0;bottom:7px;text-shadow:0 1px 3px rgb(0 0 0/.35)}
+.kinds button[data-kind=none] span{text-shadow:none}
+.more{margin-top:10px}
+#off .row{min-height:38px;padding:3px 0;overflow-wrap:anywhere}
+#off button{border:0;background:none;color:var(--t2);padding:4px 6px;border-radius:7px}
+#off button:hover{background:var(--fill)}
+#off:not(:empty)+form{border-top:1px solid var(--line)}

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Видеопульт",
+  "description": "Скорость до 4×, звук до 400 % и повтор отрывка для видео на любом сайте.",
+  "version": "1.0.0",
+  "icons": { "32": "icon-32.png", "128": "icon-128.png" },
+  "action": { "default_title": "Видеопульт", "default_popup": "popup.html", "default_icon": { "32": "icon-32.png" } },
+  "permissions": ["storage"],
+  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["content.js"], "all_frames": true, "run_at": "document_start" }]
+}
