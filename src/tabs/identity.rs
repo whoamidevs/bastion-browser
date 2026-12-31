@@ -691,9 +691,6 @@ mod platform {
     thread_local! {
         /// Id нашего скрипта в каждом webview (ключ — указатель на ядро).
         static SCRIPTS: RefCell<HashMap<usize, HSTRING>> = RefCell::new(HashMap::new());
-        /// Переход, которому User-Agent сменили на ходу: адрес документа (без `#…`)
-        /// и новая строка. Запрос документа собран ещё со старой — её меняет `on_request`.
-        static SWITCHED: RefCell<HashMap<usize, (String, HSTRING)>> = RefCell::new(HashMap::new());
     }
 
     fn key(core: &ICoreWebView2) -> usize {
@@ -706,7 +703,12 @@ mod platform {
     }
 
     pub fn user_agent(webview: &WebView) -> Option<String> {
-        let settings = settings(webview)?;
+        current_agent(&webview.webview())
+    }
+
+    fn current_agent(core: &ICoreWebView2) -> Option<String> {
+        // SAFETY: настройки принадлежат живому webview.
+        let settings: ICoreWebView2Settings2 = unsafe { core.Settings().ok()?.cast().ok()? };
         let mut raw = PWSTR::null();
         // SAFETY: указатель на локальную переменную, строку освобождает take_pwstr.
         unsafe { settings.UserAgent(&mut raw).ok()? };
@@ -717,7 +719,6 @@ mod platform {
         let core = webview.webview();
         // Указатель мог достаться от закрытой вкладки: её скрипта здесь нет.
         SCRIPTS.with(|s| s.borrow_mut().remove(&key(&core)));
-        SWITCHED.with(|s| s.borrow_mut().remove(&key(&core)));
         let handler =
             WebResourceRequestedEventHandler::create(Box::new(|sender, args| match args {
                 Some(args) => on_request(sender.as_ref(), &args),
@@ -755,21 +756,15 @@ mod platform {
         // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
         unsafe { args.Uri(&mut raw)? };
         let url = take_pwstr(raw);
-        let k = key(core);
-        SWITCHED.with(|s| s.borrow_mut().remove(&k));
         let Some(want) = super::agent_for(&prefs, &url, super::engine(), super::today()) else {
             return Ok(());
         };
-        // SAFETY: настройки живого webview, указатели на локальные переменные.
-        let settings: ICoreWebView2Settings2 = unsafe { core.Settings()? }.cast()?;
-        let mut raw = PWSTR::null();
-        unsafe { settings.UserAgent(&mut raw)? };
-        if take_pwstr(raw) != want {
-            let want = HSTRING::from(want);
-            // SAFETY: как выше, строка живёт до конца вызова.
-            unsafe { settings.SetUserAgent(&want)? };
-            let document = url.split('#').next().unwrap_or_default().to_string();
-            SWITCHED.with(|s| s.borrow_mut().insert(k, (document, want)));
+        if current_agent(core).as_deref() != Some(&*want) {
+            // SAFETY: настройки живого webview, строка живёт до конца вызова.
+            unsafe {
+                let settings: ICoreWebView2Settings2 = core.Settings()?.cast()?;
+                settings.SetUserAgent(&HSTRING::from(want))?;
+            }
         }
         Ok(())
     }
@@ -1038,57 +1033,31 @@ mod platform {
                 }
             }
         }
-        let switched = core.and_then(|core| SWITCHED.with(|s| s.borrow().get(&key(core)).cloned()));
-        let from = (prefs.referer == Referer::Off)
-            .then(|| header(&headers, w!("Referer")))
-            .flatten();
-        let uri = if prefs.referer == Referer::Site || from.is_some() || switched.is_some() {
-            let mut raw = PWSTR::null();
-            // SAFETY: как выше.
-            unsafe { request.Uri(&mut raw)? };
-            take_pwstr(raw)
-        } else {
-            String::new()
-        };
-        // Запрос документа, которому `on_navigation` сменил User-Agent: заголовок — новый.
-        if let (Some(core), Some((document, ua))) = (core, switched)
-            && document == uri
-        {
+        let mut raw = PWSTR::null();
+        // SAFETY: как выше.
+        unsafe { request.Uri(&mut raw)? };
+        let uri = take_pwstr(raw);
+        if agent {
             let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             // SAFETY: как выше.
             unsafe { args.ResourceContext(&mut context)? };
-            if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                unsafe { headers.SetHeader(w!("User-Agent"), &ua)? };
-                SWITCHED.with(|s| s.borrow_mut().remove(&key(core)));
+            // Запрос документа бывает собран со старой строкой: её только что сменил
+            // `on_navigation`, или вкладку открыл сайт (`popups::open_linked`) — её первый
+            // запрос идёт под именем самого движка.
+            if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                && let Some(ua) = core.and_then(current_agent)
+                && header(&headers, w!("User-Agent")).is_some_and(|old| old != ua)
+            {
+                put(&headers, w!("User-Agent"), &ua);
             }
         }
+        let from = header(&headers, w!("Referer"));
         // SAFETY: как выше; значение — адрес после `Url`, без переводов строк.
-        if let Ok(how) = std::env::var("BASTION_REF_TRY") {
-            let mut raw = PWSTR::null();
-            unsafe { request.Uri(&mut raw)? };
-            let to = take_pwstr(raw);
-            let ua = header(&headers, w!("User-Agent"));
-            eprintln!("REF {how} {to} referer={from:?} ua={ua:?}");
-            let old = how == "old";
-            if old || from.as_deref().is_none_or(|f| !super::same_site(f, &to)) {
-                let done = match how.as_str() {
-                    "empty" => unsafe { headers.SetHeader(w!("Referer"), w!("")) },
-                    "set" => unsafe {
-                        headers.SetHeader(w!("Referer"), w!("https://set.example/"))
-                    },
-                    "both" => unsafe {
-                        let _ = headers.SetHeader(w!("Referer"), w!("https://set.example/"));
-                        headers.RemoveHeader(w!("Referer"))
-                    },
-                    _ => unsafe { headers.RemoveHeader(w!("Referer")) },
-                };
-                eprintln!("REF -> {done:?} {:?}", header(&headers, w!("Referer")));
-            }
-            return Ok(());
-        }
         match super::referer_for(&prefs, from.as_deref(), &uri) {
             Rewrite::Keep => {}
-            Rewrite::Remove => unsafe { headers.RemoveHeader(w!("Referer"))? },
+            // `RemoveHeader` здесь ничего не меняет: движок шлёт Referer всё равно. С пустым
+            // значением заголовок не уходит (проверено на WebView2 158).
+            Rewrite::Remove => unsafe { headers.SetHeader(w!("Referer"), w!(""))? },
             Rewrite::Set(value) => unsafe {
                 headers.SetHeader(w!("Referer"), &HSTRING::from(value))?
             },

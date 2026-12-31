@@ -346,6 +346,8 @@ mod linked {
         watch_close(&webview, id, events.clone());
         #[cfg(windows)]
         let native = wry::WebViewExtWindows::webview(&webview);
+        #[cfg(windows)]
+        watch_first_request(&native);
         #[cfg(target_os = "macos")]
         let native = crate::mac::raw(&webview);
         READY.with(|r| r.borrow_mut().push((id, webview, private)));
@@ -357,6 +359,29 @@ mod linked {
             background,
         });
         Some(native)
+    }
+
+    /// Без этого первый запрос такой вкладки уходит мимо `WebResourceRequested`: под
+    /// именем самого движка вместо выбранного User-Agent, без защиты от слежки. Сайт
+    /// видит вместо Firefox другой браузер и не отдаёт файл. Любой вызов DevTools до
+    /// `SetNewWindow` ставит перехват заранее (WebView2Feedback #4181).
+    #[cfg(windows)]
+    fn watch_first_request(core: &Native) {
+        use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+        use windows_core::HSTRING;
+
+        let how = std::env::var("BASTION_CDP_TRY").unwrap_or_else(|_| "Page.getFrameTree".into());
+        if how == "none" {
+            return;
+        }
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        // SAFETY: ядро живого webview, строки живут до конца вызова.
+        let sent = unsafe {
+            core.CallDevToolsProtocolMethod(&HSTRING::from(how), &HSTRING::from("{}"), &handler)
+        };
+        if let Err(err) = sent {
+            eprintln!("первый запрос окна сайта — без подмен: {err}");
+        }
     }
 
     /// Webview для вкладки `id`, созданный [`open_linked`], и из окна ли инкогнито он.

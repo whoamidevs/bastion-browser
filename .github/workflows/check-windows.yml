@@ -110,13 +110,13 @@ jobs:
         if: always()
         shell: pwsh
         run: .github/windows-gui/referer.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\cookies\referer"
-      - name: Опыт с Referer
+      - name: Опыт с первым запросом вкладки
         if: always()
         shell: pwsh
         run: |
-          foreach ($how in 'old', 'remove', 'empty', 'set', 'both') {
+          foreach ($how in 'none', 'Network.enable', 'Runtime.disable') {
             Write-Host "=== $how"
-            $env:BASTION_REF_TRY = $how
+            $env:BASTION_CDP_TRY = $how
             Remove-Item "$HOME\Downloads\*.zip" -ErrorAction SilentlyContinue
             pwsh -File .github/windows-gui/referer.ps1 -Exe (Resolve-Path exe\bastion.exe) -Out "$env:RUNNER_TEMP\cookies\$how"
           }
