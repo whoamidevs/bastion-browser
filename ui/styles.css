@@ -1432,6 +1432,10 @@ button.trp-row .i{width:15px;height:15px;color:var(--t2)}
 .isl.vid:not(.panel) .isl-c{height:22px}
 .isl.vid:not(.panel) .isl-r{height:20px}
 .isl.vid:not(.panel) .isl-r .ib{height:20px}
+/* Нажимается вся высота чёлки, до самого края окна: мышь, уведённая вверх до упора, — на кнопке. */
+.isl-r .ib{position:relative}
+.isl-r .ib::after{content:"";position:absolute;inset:-5px -.5px}
+.isl.panel.vid .isl-r .ib{width:21px}
 .isl-r .ib{width:24px;height:24px;color:#d0d0d0}
 .isl-r .ib .i{width:14px;height:14px}
 .isl-r .ib:hover{background:#262626;color:#fff}

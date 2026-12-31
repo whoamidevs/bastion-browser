@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - src/tabs/sponsor.*
+      - src/tabs/youtube*
       - .github/sponsor/**
       - .github/workflows/sponsor.yml
 

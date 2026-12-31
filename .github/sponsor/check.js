@@ -1,5 +1,6 @@
 'use strict';
-// Пропуск рекламы в роликах YouTube (src/tabs/sponsor.js) в настоящем Chrome.
+// Пропуск рекламы в роликах YouTube (src/tabs/sponsor.js) и рекламы самого YouTube
+// (src/tabs/youtube_ads.js) в настоящем Chrome.
 //   node check.js        — поддельные YouTube и база: перемотка, «Вернуть», чужая реклама…
 //   node check.js live   — настоящие: отвечает ли база и пускает ли её страница YouTube.
 const fs = require('fs');
@@ -126,7 +127,45 @@ async function fakes(browser) {
     await v.play(3); await wait(700);
     is('на других сайтах скрипта нет', await v.at() < 6 && v.asked.length === 0);
   });
-  await Promise.all(all);
+  await Promise.all([...all, ads(browser)]);
+}
+
+// Реклама самого YouTube: её нет в описании ролика, а пошла — перемотана.
+async function ads(browser) {
+  const context = await browser.newContext();
+  await context.addInitScript(fs.readFileSync(path.join(root, 'src/tabs/youtube_ads.js'), 'utf8'));
+  const answer = { videoDetails: { lengthSeconds: '60' }, adPlacements: [1], adSlots: [1], playerAds: [1] };
+  await context.route('**/*', (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/v.wav') return route.fulfill({ contentType: 'audio/wav', headers: { 'accept-ranges': 'bytes' }, body: SOUND });
+    if (p === '/ad.wav') return route.fulfill({ contentType: 'audio/wav', headers: { 'accept-ranges': 'bytes' }, body: wav(34) });
+    if (p === '/youtubei/v1/player') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer) });
+    return route.fulfill({ contentType: 'text/html', body: `<!doctype html><script>var ytInitialPlayerResponse = ${JSON.stringify(answer)};</script>${PAGE}
+<script>p.getPlayerResponse=()=>({videoDetails:{lengthSeconds:'60'}});</script>` });
+  });
+  const page = await context.newPage();
+  await page.goto(`https://www.youtube.com/watch?v=${ID}`);
+  const left = await page.evaluate(async () => {
+    const keys = (o) => Object.keys(o).join();
+    const url = '/youtubei/v1/player';
+    return [keys(window.ytInitialPlayerResponse), keys(await (await fetch(url)).json()),
+      keys(JSON.parse(await (await fetch(url)).text())), keys(JSON.parse(`{"playerResponse":${await (await fetch(url)).text()}}`).playerResponse)];
+  });
+  is('реклама убрана из описания ролика', left.length === 4 && left.every((k) => k === 'videoDetails'), left.join(' | '));
+  is('подмену не видно по toString', await page.evaluate(() => /native code/.test(JSON.parse.toString()) && /native code/.test(Response.prototype.json.toString())));
+  const run = (src) => page.evaluate(async (s) => {
+    const x = document.querySelector('video');
+    document.getElementById('movie_player').classList.add('ad-showing');
+    x.src = s; const from = performance.now();
+    x.play().catch(() => {});
+    await new Promise((r) => { x.onended = r; setTimeout(r, 1500); });
+    return { ended: x.ended, at: x.currentTime, ms: Math.round(performance.now() - from) };
+  }, src);
+  const ad = await run('/ad.wav');
+  is('реклама перемотана сразу', ad.ended && ad.ms < 1000, JSON.stringify(ad));
+  const own = await run('/v.wav');
+  is('сам ролик на стыке не перемотан', !own.ended && own.at < 3, JSON.stringify(own));
+  await context.close();
 }
 
 // Ролики, где вставки точно отмечены, ищем в самой базе по случайным началам хеша.

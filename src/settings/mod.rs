@@ -12,7 +12,7 @@ use crate::{
         identity::{self, Agent, Referer},
         omnibox::{self, Engine, Search},
         shield::{self, Canvas, Device},
-        sleep, sponsor,
+        sleep, sponsor, youtube,
     },
     web_apps::{self, WebApp},
 };
@@ -125,6 +125,9 @@ pub struct Settings {
     /// Сколько фоновых вкладок держать загруженными (0 — без ограничения).
     /// Лишние, самые давние, засыпают сразу.
     pub live_tabs: u32,
+    /// Когда системе не хватает памяти, усыплять через минуту, не дожидаясь `sleep_minutes`.
+    /// Выключено, пока человек не попросит: иначе выбранный им срок не соблюдается.
+    pub low_memory_sleep: bool,
     /// Сайты, вкладки которых не засыпают, как с «не усыплять»: `youtube.com` —
     /// это и `www.youtube.com`, и `m.youtube.com` (см. `tabs::sleep::site`).
     #[serde(deserialize_with = "sleep::lenient_sites")]
@@ -320,6 +323,7 @@ impl Default for Settings {
             download_dir: String::new(),
             sleep_minutes: 5,
             live_tabs: 3,
+            low_memory_sleep: false,
             no_sleep_sites: Vec::new(),
             game_mode: true,
             game_apps: Vec::new(),
@@ -518,6 +522,9 @@ impl Settings {
         self.double_search = incoming.double_search;
         self.sleep_minutes = incoming.sleep_minutes.min(MAX_SLEEP_MINUTES);
         self.live_tabs = incoming.live_tabs.min(MAX_LIVE_TABS);
+        if let Some(on) = incoming.low_memory_sleep {
+            self.low_memory_sleep = on;
+        }
         // Интерфейс без списка сайтов поле не шлёт — тогда не трогаем.
         if let Some(sites) = incoming.no_sleep_sites {
             self.no_sleep_sites = sleep::clean_sites(&sites);
@@ -806,6 +813,7 @@ impl Settings {
             } else {
                 Vec::new()
             },
+            youtube_ads: youtube::blocks(self.adblock, &self.adblock_sites),
         }
     }
 

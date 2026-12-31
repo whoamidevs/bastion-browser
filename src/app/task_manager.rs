@@ -13,7 +13,7 @@ use super::App;
 use crate::events::UserEvent;
 use crate::{
     ipc::ToUi,
-    tabs::{TASKS, TASKS_TITLE, TabId},
+    tabs::{TASKS, TASKS_TITLE, TabId, sleep::Reason},
     taskman::{Owner, Sampler, engine},
 };
 
@@ -216,7 +216,7 @@ impl App {
             tab.keep_alive = false;
         }
         self.tasks.manual_sleep.insert(id);
-        self.request_sleep(id);
+        self.request_sleep(id, Reason::Manual);
     }
 
     /// «Усыпить фоновые»: те же вкладки, что усыпил бы таймер (без звука,
@@ -235,7 +235,7 @@ impl App {
         }
         for &id in &ids {
             self.tasks.manual_sleep.insert(id);
-            self.request_sleep(id);
+            self.request_sleep(id, Reason::Manual);
         }
     }
 }
