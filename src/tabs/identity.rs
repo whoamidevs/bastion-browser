@@ -480,6 +480,61 @@ fn origin_only(referer: &str, request: &str) -> Option<String> {
     (origin != referer).then_some(origin)
 }
 
+/// Чем назваться в первом запросе вкладки, которую открывает сайт (`popups::open_linked`):
+/// аргументы `Emulation.setUserAgentOverride`. `None` — как есть. `engine` — строка самого
+/// движка, `brands` — последний `Sec-CH-UA`, уже без WebView2 ([`edge_brands`]).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn first_override(
+    prefs: &Prefs,
+    url: &str,
+    engine: Option<&str>,
+    brands: &str,
+    day: u64,
+) -> Option<String> {
+    let spoofed = agent_for(prefs, url, engine, day);
+    let language = prefs.shield.language_for(url);
+    let edge = spoofed.is_none() && prefs.shield.edge && prefs.shield.covers(url);
+    let brands: Vec<serde_json::Value> = if edge { brand_list(brands) } else { Vec::new() };
+    if spoofed.is_none() && language.is_none() && brands.is_empty() {
+        return None;
+    }
+    let mut args = serde_json::json!({ "userAgent": spoofed.as_deref().or(engine)? });
+    if let Some(lang) = language {
+        // Веса (`q=`) движок расставит сам.
+        args["acceptLanguage"] = match lang.split_once('-') {
+            Some((short, _)) => format!("{lang},{short}").into(),
+            None => lang.into(),
+        };
+    }
+    // Без списка браузеров подсказок `Sec-CH-UA*` не будет вовсе: у Firefox и Safari их и
+    // нет, а у других подмен их убирает `on_request`.
+    if !brands.is_empty() {
+        args["userAgentMetadata"] = serde_json::json!({
+            "brands": brands,
+            "platform": "Windows",
+            "platformVersion": "",
+            "architecture": "",
+            "model": "",
+            "mobile": false,
+        });
+    }
+    Some(args.to_string())
+}
+
+/// `"Chromium";v="158", …` → список для DevTools.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn brand_list(hint: &str) -> Vec<serde_json::Value> {
+    hint.split(", ")
+        .filter_map(|item| {
+            let (brand, version) = item.split_once(";v=")?;
+            Some(serde_json::json!({
+                "brand": brand.trim_matches('"'),
+                "version": version.trim_matches('"'),
+            }))
+        })
+        .collect()
+}
+
 /// Версия Windows в подсказке — только десятая или одиннадцатая.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn coarse_windows(hint: &str) -> &'static str {
@@ -650,6 +705,15 @@ pub fn apply_ui(webview: &wry::WebView) {
     platform::apply_ui(webview, &prefs, ua.as_deref());
 }
 
+/// Первый запрос вкладки, которую открывает сайт, — от того же браузера, что и запросы его
+/// страницы. Звать до `SetNewWindow`: такой запрос WebView2 отправляет сам, мимо
+/// `WebResourceRequested` и настройки `UserAgent`, и строгие сайты (vsthemes.org) вместо
+/// файла рвут соединение: страницу открывал Firefox, а за файлом пришёл WebView2.
+#[cfg(windows)]
+pub fn disguise_first(webview: &wry::WebView, url: &str) {
+    platform::disguise_first(webview, url);
+}
+
 /// Новый выбор — живой вкладке: следующие запросы и документы уже с ним.
 pub fn apply(webview: &wry::WebView) {
     let prefs = prefs();
@@ -663,14 +727,16 @@ mod platform {
 
     use webview2_com::{
         AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+        CallDevToolsProtocolMethodCompletedHandler,
         Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-            ICoreWebView2, ICoreWebView2HttpRequestHeaders,
-            ICoreWebView2NavigationStartingEventArgs, ICoreWebView2Settings2,
-            ICoreWebView2WebResourceRequestedEventArgs,
+            ICoreWebView2, ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+            ICoreWebView2HttpRequestHeaders, ICoreWebView2NavigationStartingEventArgs,
+            ICoreWebView2Settings2, ICoreWebView2WebResourceRequestedEventArgs,
         },
-        NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr,
+        NavigationCompletedEventHandler, NavigationStartingEventHandler,
+        WebResourceRequestedEventHandler, take_pwstr,
     };
     use windows_core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
     use wry::{WebView, WebViewExtWindows};
@@ -697,6 +763,9 @@ mod platform {
     thread_local! {
         /// Id нашего скрипта в каждом webview (ключ — указатель на ядро).
         static SCRIPTS: RefCell<HashMap<usize, HSTRING>> = RefCell::new(HashMap::new());
+        /// Последний `Sec-CH-UA`, каким его видят сайты: он нужен и первому запросу вкладки,
+        /// которую открывает сайт (`disguise_first`).
+        static BRANDS: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
     fn key(core: &ICoreWebView2) -> usize {
@@ -773,6 +842,106 @@ mod platform {
             }
         }
         Ok(())
+    }
+
+    /// Подмену DevTools снять.
+    const NO_OVERRIDE: &str = r#"{"userAgent":""}"#;
+
+    fn first_args(url: &str) -> Option<String> {
+        let brands = BRANDS.with(|b| b.borrow().clone());
+        super::first_override(
+            &super::prefs(),
+            url,
+            super::engine(),
+            &brands,
+            super::today(),
+        )
+    }
+
+    fn send_override(
+        core: &ICoreWebView2,
+        args: &str,
+        done: &ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+    ) -> windows_core::Result<()> {
+        // SAFETY: ядро живого webview, строки живут до конца вызова.
+        unsafe {
+            core.CallDevToolsProtocolMethod(
+                w!("Emulation.setUserAgentOverride"),
+                &HSTRING::from(args),
+                done,
+            )
+        }
+    }
+
+    fn ignored() -> ICoreWebView2CallDevToolsProtocolMethodCompletedHandler {
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())))
+    }
+
+    pub fn disguise_first(webview: &WebView, url: &str) {
+        let core = webview.webview();
+        let Some(args) = first_args(url) else { return };
+        // Ждём ответа: запрос уйдёт сразу после `SetNewWindow`.
+        let target = core.clone();
+        let result = CallDevToolsProtocolMethodCompletedHandler::wait_for_async_operation(
+            Box::new({
+                let args = args.clone();
+                move |handler| send_override(&target, &args, &handler).map_err(Into::into)
+            }),
+            Box::new(|result, _| result),
+        );
+        if let Err(err) = result {
+            eprintln!("первый запрос окна сайта — без подмены: {err}");
+            return;
+        }
+        // Дальше хватает настройки вкладки и `on_request`, а подмена DevTools осталась бы
+        // и после смены настроек.
+        let last = Rc::new(RefCell::new(Some(args)));
+        let current = last.clone();
+        let moved = NavigationStartingEventHandler::create(Box::new(move |core, args| {
+            let (Some(core), Some(args)) = (core, args) else {
+                return Ok(());
+            };
+            if current.borrow().is_none() {
+                return Ok(());
+            }
+            let mut raw = PWSTR::null();
+            // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
+            unsafe { args.Uri(&mut raw)? };
+            // Сайт перенаправил на вход Google: там строка другая.
+            let want = first_args(&take_pwstr(raw));
+            if want.is_some() && *current.borrow() != want {
+                send_override(&core, want.as_deref().unwrap_or(NO_OVERRIDE), &ignored())?;
+                *current.borrow_mut() = want;
+            }
+            Ok(())
+        }));
+        let done = NavigationCompletedEventHandler::create(Box::new(move |core, args| {
+            let (Some(core), Some(args)) = (core, args) else {
+                return Ok(());
+            };
+            let mut raw = PWSTR::null();
+            let mut opened = BOOL::default();
+            // SAFETY: core и args — живые объекты события, указатели на локальные переменные.
+            unsafe {
+                core.Source(&mut raw)?;
+                args.IsSuccess(&mut opened)?;
+            }
+            // `window.open('')`: настоящий адрес страница поставит потом. А скачанный файл —
+            // «не открылось» (`opened` — нет), и адрес тоже пустой.
+            if opened.as_bool() && take_pwstr(raw) == "about:blank" {
+                return Ok(());
+            }
+            if last.borrow_mut().take().is_some() {
+                send_override(&core, NO_OVERRIDE, &ignored())?;
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: ядро webview живёт столько же, сколько сам webview.
+        unsafe {
+            let _ = core.add_NavigationStarting(&moved, &mut token);
+            let _ = core.add_NavigationCompleted(&done, &mut token);
+        }
     }
 
     /// `ua`: `None` — User-Agent не трогать (новая вкладка получила его при сборке),
@@ -952,7 +1121,10 @@ mod platform {
             /// Последний ответ: список один и тот же у всех запросов.
             static LAST: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
         }
-        for name in [w!("Sec-CH-UA"), w!("Sec-CH-UA-Full-Version-List")] {
+        for (name, short) in [
+            (w!("Sec-CH-UA"), true),
+            (w!("Sec-CH-UA-Full-Version-List"), false),
+        ] {
             let Some(value) = header(headers, name) else {
                 continue;
             };
@@ -965,6 +1137,9 @@ mod platform {
                     *last = (value, brands);
                 }
                 put(headers, name, &last.1);
+                if short {
+                    BRANDS.with(|b| b.borrow_mut().clone_from(&last.1));
+                }
             });
         }
     }
@@ -1629,6 +1804,58 @@ mod tests {
         ] {
             assert_eq!(referer_for(&off, Some(from), page), want, "{from}");
         }
+    }
+
+    #[test]
+    fn first_request_of_a_site_window() {
+        let engine = Some(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
+             Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        );
+        let brands = r#""Chromium";v="158", "Microsoft Edge";v="158""#;
+        let ask = |prefs: &Prefs, url: &str| {
+            first_override(prefs, url, engine, brands, 20_800)
+                .map(|json| serde_json::from_str::<serde_json::Value>(&json).unwrap_or_default())
+        };
+        let page = "https://example.com/file.zip";
+        // Ничего не подменяем — и трогать нечего.
+        assert_eq!(ask(&Prefs::default(), page), None);
+        // Firefox: своя строка и никаких подсказок.
+        let mut prefs = Prefs {
+            agent: Agent::Firefox,
+            ..Prefs::default()
+        };
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert!(
+            args["userAgent"]
+                .as_str()
+                .is_some_and(|ua| ua.contains("Firefox/"))
+        );
+        assert!(args.get("userAgentMetadata").is_none(), "{args}");
+        // На входе Google — Chrome, как и в `agent_for`.
+        let args = ask(&prefs, "https://accounts.google.com/o/oauth2/auth").unwrap_or_default();
+        assert!(
+            args["userAgent"]
+                .as_str()
+                .is_some_and(|ua| !ua.contains("Firefox"))
+        );
+        // Обычный Edge вместо WebView2 — только там, где защита действует.
+        prefs.agent = Agent::Default;
+        prefs.shield.enabled = true;
+        prefs.shield.edge = true;
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert_eq!(args["userAgent"].as_str(), engine);
+        assert_eq!(
+            args["userAgentMetadata"]["brands"][1]["brand"],
+            "Microsoft Edge"
+        );
+        assert_eq!(args["userAgentMetadata"]["brands"][1]["version"], "158");
+        prefs.shield.sites = vec!["example.com".into()];
+        assert_eq!(ask(&prefs, page), None);
+        prefs.shield.sites.clear();
+        prefs.shield.language = "de-DE".into();
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert_eq!(args["acceptLanguage"], "de-DE,de");
     }
 
     #[test]
