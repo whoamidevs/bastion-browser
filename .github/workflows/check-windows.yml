@@ -2,7 +2,7 @@ name: Проверка на Windows
 
 # Настоящий Bastion на Windows: главные функции (check.ps1) и память с десятью вкладками
 # рядом с Edge и Chrome (memory.ps1), галерея фонов новой вкладки (gallery.ps1),
-# защита от слежки (shield.ps1), удаление cookie (cookies.ps1), подсказка «Сайт не работает»
+# защита от слежки (shield.ps1), удаление cookie (cookies.ps1), Referer (referer.ps1), подсказка «Сайт не работает»
 # и забывание сайтов (trouble.ps1), живые обои (live.ps1), игровой режим (game.ps1).
 # Итоги — в примечаниях к запуску, снимки — в артефактах.
 on:
@@ -106,11 +106,17 @@ jobs:
       - name: Удаление cookie
         shell: pwsh
         run: .github/windows-gui/cookies.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\cookies"
+      - name: Скачивание со строгих сайтов (новая вкладка, форма, Referer)
+        if: always()
+        shell: pwsh
+        run: .github/windows-gui/referer.ps1 (Resolve-Path exe\bastion.exe) "$env:RUNNER_TEMP\cookies\referer"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: cookies-windows
-          path: ${{ runner.temp }}/cookies/*.png
+          path: |
+            ${{ runner.temp }}/cookies/*.png
+            ${{ runner.temp }}/cookies/referer/*/*.png
           retention-days: 14
 
   live:

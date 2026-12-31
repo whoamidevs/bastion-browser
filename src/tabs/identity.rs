@@ -65,7 +65,8 @@ pub enum Referer {
     /// Как решит движок: другим сайтам — только адрес сайта, без страницы.
     #[default]
     Default,
-    /// Не отправлять вовсе.
+    /// Другим сайтам не отправлять вовсе. Своему — как есть: откуда пришли, он и так
+    /// знает, а без Referer сайты рвут скачивание (vsthemes.org — ERR_HTTP2_PROTOCOL_ERROR).
     Off,
     /// Каждый запрос — будто со страницы того же сайта, куда он идёт.
     Site,
@@ -112,6 +113,12 @@ impl Prefs {
     fn asks(&self) -> bool {
         self.shield.enabled
             && (self.shield.gpc || self.shield.traits || self.shield.edge || self.shield.origin)
+    }
+
+    /// В подсказках о браузере не называем WebView2 ([`edge_brands`]).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn masks_edge(&self) -> bool {
+        self.agent == Agent::Default && self.shield.enabled && self.shield.edge
     }
 
     /// Сайтам называем другой язык (на Windows — и заголовком `Accept-Language`).
@@ -173,11 +180,6 @@ static ENGINE_AGENT: OnceLock<String> = OnceLock::new();
 
 fn prefs() -> Prefs {
     PREFS.read().unwrap_or_else(PoisonError::into_inner).clone()
-}
-
-#[cfg_attr(not(windows), allow(dead_code))]
-fn prefs_agent() -> Agent {
-    PREFS.read().unwrap_or_else(PoisonError::into_inner).agent
 }
 
 /// Новый выбор. `true` — он изменился и живые вкладки надо обновить ([`apply`]).
@@ -470,13 +472,68 @@ fn edge_brands(hint: &str) -> Option<String> {
 /// Referer для запроса к `request` без страницы, если это другой сайт. `None` — как есть.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn origin_only(referer: &str, request: &str) -> Option<String> {
-    use crate::adblock::domain::site;
-    let (from, to) = (Url::parse(referer).ok()?, Url::parse(request).ok()?);
-    if site(from.host_str()?) == site(to.host_str()?) {
+    if same_site(referer, request) {
         return None;
     }
+    let from = Url::parse(referer).ok()?;
+    Url::parse(request).ok()?.host_str()?;
     let origin = format!("{}/", from.origin().ascii_serialization());
     (origin != referer).then_some(origin)
+}
+
+/// Чем назваться в первом запросе вкладки, которую открывает сайт (`popups::open_linked`):
+/// аргументы `Emulation.setUserAgentOverride`. `None` — как есть. `engine` — строка самого
+/// движка, `brands` — последний `Sec-CH-UA`, уже без WebView2 ([`edge_brands`]).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn first_override(
+    prefs: &Prefs,
+    url: &str,
+    engine: Option<&str>,
+    brands: &str,
+    day: u64,
+) -> Option<String> {
+    let spoofed = agent_for(prefs, url, engine, day);
+    let language = prefs.shield.language_for(url);
+    let edge = spoofed.is_none() && prefs.shield.edge && prefs.shield.covers(url);
+    let brands: Vec<serde_json::Value> = if edge { brand_list(brands) } else { Vec::new() };
+    if spoofed.is_none() && language.is_none() && brands.is_empty() {
+        return None;
+    }
+    let mut args = serde_json::json!({ "userAgent": spoofed.as_deref().or(engine)? });
+    if let Some(lang) = language {
+        // Веса (`q=`) движок расставит сам.
+        args["acceptLanguage"] = match lang.split_once('-') {
+            Some((short, _)) => format!("{lang},{short}").into(),
+            None => lang.into(),
+        };
+    }
+    // Без списка браузеров подсказок `Sec-CH-UA*` не будет вовсе: у Firefox и Safari их и
+    // нет, а у других подмен их убирает `on_request`.
+    if !brands.is_empty() {
+        args["userAgentMetadata"] = serde_json::json!({
+            "brands": brands,
+            "platform": "Windows",
+            "platformVersion": "",
+            "architecture": "",
+            "model": "",
+            "mobile": false,
+        });
+    }
+    Some(args.to_string())
+}
+
+/// `"Chromium";v="158", …` → список для DevTools.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn brand_list(hint: &str) -> Vec<serde_json::Value> {
+    hint.split(", ")
+        .filter_map(|item| {
+            let (brand, version) = item.split_once(";v=")?;
+            Some(serde_json::json!({
+                "brand": brand.trim_matches('"'),
+                "version": version.trim_matches('"'),
+            }))
+        })
+        .collect()
 }
 
 /// Версия Windows в подсказке — только десятая или одиннадцатая.
@@ -504,10 +561,25 @@ enum Rewrite {
     Set(String),
 }
 
+/// Запрос со страницы того же сайта (поддомены — тоже он).
 #[cfg_attr(not(windows), allow(dead_code))]
-fn referer_for(prefs: &Prefs, request: &str) -> Rewrite {
+fn same_site(from: &str, request: &str) -> bool {
+    use crate::adblock::domain::site;
+    let (Ok(from), Ok(to)) = (Url::parse(from), Url::parse(request)) else {
+        return false;
+    };
+    match (from.host_str(), to.host_str()) {
+        (Some(from), Some(to)) => site(from) == site(to),
+        _ => false,
+    }
+}
+
+/// `from` — Referer, с которым запрос собрал движок.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn referer_for(prefs: &Prefs, from: Option<&str>, request: &str) -> Rewrite {
     match prefs.referer {
         Referer::Default => Rewrite::Keep,
+        Referer::Off if from.is_some_and(|from| same_site(from, request)) => Rewrite::Keep,
         Referer::Off => Rewrite::Remove,
         Referer::Custom if prefs.referer_custom.is_empty() => Rewrite::Keep,
         Referer::Custom => Rewrite::Set(prefs.referer_custom.clone()),
@@ -521,7 +593,7 @@ fn referer_for(prefs: &Prefs, request: &str) -> Rewrite {
 }
 
 /// Режим для расширения веб-процесса на Linux (src/tabs/webext.c) и свой адрес:
-/// 0 — как есть, 1 — не отправлять, 2 — с того же сайта, 3 — свой адрес, 4 — чужим
+/// 0 — как есть, 1 — чужим сайтам не отправлять, 2 — с того же сайта, 3 — свой адрес, 4 — чужим
 /// сайтам без страницы (выбор защиты от слежки).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn referer_mode(prefs: &Prefs) -> (u32, String) {
@@ -564,7 +636,8 @@ fn platform_of(agent: Agent) -> Option<(&'static str, &'static str)> {
 fn page_script(prefs: &Prefs) -> Option<String> {
     let referrer = match prefs.referer {
         Referer::Default => None,
-        Referer::Off => Some("''".to_string()),
+        // Прежнее значение: страница того же адреса — остаётся, чужая — пусто.
+        Referer::Off => Some("own".to_string()),
         Referer::Site => Some("/^https?:$/.test(location.protocol)?location.origin+'/':''".into()),
         Referer::Custom if prefs.referer_custom.is_empty() => None,
         // Адрес после `Url` — только ASCII без кавычек и переводов строк, JSON-строка — готовый JS.
@@ -580,6 +653,12 @@ fn page_script(prefs: &Prefs) -> Option<String> {
         )
     };
     let mut js = String::from("(()=>{try{");
+    if prefs.referer == Referer::Off {
+        js.push_str(
+            "let own=document.referrer;\
+             try{if(new URL(own).host!==location.host)own=''}catch(_){own=''}",
+        );
+    }
     if let Some(expr) = &referrer {
         js.push_str(&define("Document", "referrer", expr));
     }
@@ -627,6 +706,15 @@ pub fn apply_ui(webview: &wry::WebView) {
     platform::apply_ui(webview, &prefs, ua.as_deref());
 }
 
+/// Первый запрос вкладки, которую открывает сайт, — от того же браузера, что и запросы его
+/// страницы. Звать до `SetNewWindow`: такой запрос WebView2 отправляет сам, мимо
+/// `WebResourceRequested` и настройки `UserAgent`, и строгие сайты (vsthemes.org) вместо
+/// файла рвут соединение: страницу открывал Firefox, а за файлом пришёл WebView2.
+#[cfg(windows)]
+pub fn disguise_first(webview: &wry::WebView, url: &str) {
+    platform::disguise_first(webview, url);
+}
+
 /// Новый выбор — живой вкладке: следующие запросы и документы уже с ним.
 pub fn apply(webview: &wry::WebView) {
     let prefs = prefs();
@@ -640,14 +728,17 @@ mod platform {
 
     use webview2_com::{
         AddScriptToExecuteOnDocumentCreatedCompletedHandler,
+        CallDevToolsProtocolMethodCompletedHandler,
         Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
-            ICoreWebView2, ICoreWebView2HttpRequestHeaders,
-            ICoreWebView2NavigationStartingEventArgs, ICoreWebView2Settings2,
-            ICoreWebView2WebResourceRequestedEventArgs,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2, ICoreWebView2_22,
+            ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+            ICoreWebView2HttpRequestHeaders, ICoreWebView2NavigationStartingEventArgs,
+            ICoreWebView2Settings2, ICoreWebView2WebResourceRequestedEventArgs,
         },
-        NavigationStartingEventHandler, WebResourceRequestedEventHandler, take_pwstr,
+        NavigationCompletedEventHandler, NavigationStartingEventHandler,
+        WebResourceRequestedEventHandler, take_pwstr,
     };
     use windows_core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
     use wry::{WebView, WebViewExtWindows};
@@ -674,9 +765,9 @@ mod platform {
     thread_local! {
         /// Id нашего скрипта в каждом webview (ключ — указатель на ядро).
         static SCRIPTS: RefCell<HashMap<usize, HSTRING>> = RefCell::new(HashMap::new());
-        /// Переход, которому User-Agent сменили на ходу: адрес документа (без `#…`)
-        /// и новая строка. Запрос документа собран ещё со старой — её меняет `on_request`.
-        static SWITCHED: RefCell<HashMap<usize, (String, HSTRING)>> = RefCell::new(HashMap::new());
+        /// Последний `Sec-CH-UA`, каким его видят сайты: он нужен и первому запросу вкладки,
+        /// которую открывает сайт (`disguise_first`).
+        static BRANDS: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
     fn key(core: &ICoreWebView2) -> usize {
@@ -689,7 +780,12 @@ mod platform {
     }
 
     pub fn user_agent(webview: &WebView) -> Option<String> {
-        let settings = settings(webview)?;
+        current_agent(&webview.webview())
+    }
+
+    fn current_agent(core: &ICoreWebView2) -> Option<String> {
+        // SAFETY: настройки принадлежат живому webview.
+        let settings: ICoreWebView2Settings2 = unsafe { core.Settings().ok()?.cast().ok()? };
         let mut raw = PWSTR::null();
         // SAFETY: указатель на локальную переменную, строку освобождает take_pwstr.
         unsafe { settings.UserAgent(&mut raw).ok()? };
@@ -700,7 +796,6 @@ mod platform {
         let core = webview.webview();
         // Указатель мог достаться от закрытой вкладки: её скрипта здесь нет.
         SCRIPTS.with(|s| s.borrow_mut().remove(&key(&core)));
-        SWITCHED.with(|s| s.borrow_mut().remove(&key(&core)));
         let handler =
             WebResourceRequestedEventHandler::create(Box::new(|sender, args| match args {
                 Some(args) => on_request(sender.as_ref(), &args),
@@ -738,23 +833,117 @@ mod platform {
         // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
         unsafe { args.Uri(&mut raw)? };
         let url = take_pwstr(raw);
-        let k = key(core);
-        SWITCHED.with(|s| s.borrow_mut().remove(&k));
         let Some(want) = super::agent_for(&prefs, &url, super::engine(), super::today()) else {
             return Ok(());
         };
-        // SAFETY: настройки живого webview, указатели на локальные переменные.
-        let settings: ICoreWebView2Settings2 = unsafe { core.Settings()? }.cast()?;
-        let mut raw = PWSTR::null();
-        unsafe { settings.UserAgent(&mut raw)? };
-        if take_pwstr(raw) != want {
-            let want = HSTRING::from(want);
-            // SAFETY: как выше, строка живёт до конца вызова.
-            unsafe { settings.SetUserAgent(&want)? };
-            let document = url.split('#').next().unwrap_or_default().to_string();
-            SWITCHED.with(|s| s.borrow_mut().insert(k, (document, want)));
+        if current_agent(core).as_deref() != Some(&*want) {
+            // SAFETY: настройки живого webview, строка живёт до конца вызова.
+            unsafe {
+                let settings: ICoreWebView2Settings2 = core.Settings()?.cast()?;
+                settings.SetUserAgent(&HSTRING::from(want))?;
+            }
         }
         Ok(())
+    }
+
+    /// Подмену DevTools снять.
+    const NO_OVERRIDE: &str = r#"{"userAgent":""}"#;
+
+    fn first_args(url: &str) -> Option<String> {
+        let brands = BRANDS.with(|b| b.borrow().clone());
+        super::first_override(
+            &super::prefs(),
+            url,
+            super::engine(),
+            &brands,
+            super::today(),
+        )
+    }
+
+    fn send_override(
+        core: &ICoreWebView2,
+        args: &str,
+        done: &ICoreWebView2CallDevToolsProtocolMethodCompletedHandler,
+    ) -> windows_core::Result<()> {
+        // SAFETY: ядро живого webview, строки живут до конца вызова.
+        unsafe {
+            core.CallDevToolsProtocolMethod(
+                w!("Emulation.setUserAgentOverride"),
+                &HSTRING::from(args),
+                done,
+            )
+        }
+    }
+
+    fn ignored() -> ICoreWebView2CallDevToolsProtocolMethodCompletedHandler {
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())))
+    }
+
+    pub fn disguise_first(webview: &WebView, url: &str) {
+        let core = webview.webview();
+        let Some(args) = first_args(url) else { return };
+        // Ждём ответа: запрос уйдёт сразу после `SetNewWindow`.
+        let target = core.clone();
+        let result = CallDevToolsProtocolMethodCompletedHandler::wait_for_async_operation(
+            Box::new({
+                let args = args.clone();
+                move |handler| send_override(&target, &args, &handler).map_err(Into::into)
+            }),
+            Box::new(|result, _| result),
+        );
+        if let Err(err) = result {
+            eprintln!("первый запрос окна сайта — без подмены: {err}");
+            return;
+        }
+        // Дальше хватает настройки вкладки и `on_request`, а подмена DevTools осталась бы
+        // и после смены настроек.
+        let last = Rc::new(RefCell::new(Some(args)));
+        let current = last.clone();
+        let moved = NavigationStartingEventHandler::create(Box::new(move |core, args| {
+            let (Some(core), Some(args)) = (core, args) else {
+                return Ok(());
+            };
+            if current.borrow().is_none() {
+                return Ok(());
+            }
+            let mut raw = PWSTR::null();
+            // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
+            unsafe { args.Uri(&mut raw)? };
+            // Сайт перенаправил на вход Google: там строка другая.
+            let want = first_args(&take_pwstr(raw));
+            if want.is_some() && *current.borrow() != want {
+                send_override(&core, want.as_deref().unwrap_or(NO_OVERRIDE), &ignored())?;
+                *current.borrow_mut() = want;
+            }
+            Ok(())
+        }));
+        let done = NavigationCompletedEventHandler::create(Box::new(move |core, args| {
+            let (Some(core), Some(args)) = (core, args) else {
+                return Ok(());
+            };
+            let mut raw = PWSTR::null();
+            let mut opened = BOOL::default();
+            // SAFETY: core и args — живые объекты события, указатели на локальные переменные.
+            unsafe {
+                core.Source(&mut raw)?;
+                args.IsSuccess(&mut opened)?;
+            }
+            // `window.open('')`: настоящий адрес страница поставит потом. А скачанный файл —
+            // «не открылось» (`opened` — нет), и адрес тоже пустой.
+            if opened.as_bool() && take_pwstr(raw) == "about:blank" {
+                return Ok(());
+            }
+            if last.borrow_mut().take().is_some() {
+                send_override(&core, NO_OVERRIDE, &ignored())?;
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: ядро webview живёт столько же, сколько сам webview.
+        unsafe {
+            let _ = core.add_NavigationStarting(&moved, &mut token);
+            let _ = core.add_NavigationCompleted(&done, &mut token);
+        }
     }
 
     /// `ua`: `None` — User-Agent не трогать (новая вкладка получила его при сборке),
@@ -766,14 +955,30 @@ mod platform {
             set_user_agent(webview, ua);
         }
         let core = webview.webview();
+        let all = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
         // SAFETY: ядро живого webview. Снять фильтр, которого нет, — безвредная ошибка;
         // снимаем всегда, чтобы второй `apply` не поставил его дважды.
         unsafe {
-            let _ = core
-                .RemoveWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
-            if prefs.hooks() {
-                let _ = core
-                    .AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
+            // С видами источников — и запросы воркеров сайта, без — только документов.
+            if let Ok(core) = core.cast::<ICoreWebView2_22>() {
+                let kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL;
+                let _ = core.RemoveWebResourceRequestedFilterWithRequestSourceKinds(
+                    w!("*"),
+                    all,
+                    kinds,
+                );
+                if prefs.hooks() {
+                    let _ = core.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                        w!("*"),
+                        all,
+                        kinds,
+                    );
+                }
+            } else {
+                let _ = core.RemoveWebResourceRequestedFilter(w!("*"), all);
+                if prefs.hooks() {
+                    let _ = core.AddWebResourceRequestedFilter(w!("*"), all);
+                }
             }
         }
         set_script(&core, prefs.script());
@@ -802,7 +1007,8 @@ mod platform {
         }
     }
 
-    /// Интерфейс: тот же User-Agent, а у картинок с сайтов — без подсказок Client Hints.
+    /// Интерфейс: тот же User-Agent, а у картинок с сайтов — без подсказок Client Hints
+    /// (без подмены — с тем же списком браузеров, что у вкладок).
     /// Свои страницы интерфейса wry отдаёт сам, им всё равно.
     pub fn apply_ui(webview: &WebView, prefs: &Prefs, ua: Option<&str>) {
         if let Some(ua) = ua.or(super::engine()) {
@@ -813,7 +1019,7 @@ mod platform {
         unsafe {
             let _ = core
                 .RemoveWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE);
-            if prefs.agent != Agent::Default {
+            if prefs.agent != Agent::Default || prefs.masks_edge() {
                 let _ = core.AddWebResourceRequestedFilter(
                     w!("*"),
                     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE,
@@ -825,7 +1031,13 @@ mod platform {
     fn on_ui_request(
         args: &ICoreWebView2WebResourceRequestedEventArgs,
     ) -> windows_core::Result<()> {
-        if super::prefs_agent() == Agent::Default {
+        let (agent, edge) = {
+            let prefs = super::PREFS
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (prefs.agent != Agent::Default, prefs.masks_edge())
+        };
+        if !agent && !edge {
             return Ok(());
         }
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
@@ -836,6 +1048,10 @@ mod platform {
             return Ok(());
         }
         let headers = unsafe { request.Headers()? };
+        if !agent {
+            edge_hints(&headers);
+            return Ok(());
+        }
         for name in HINTS {
             // SAFETY: как выше; убрать заголовок, которого нет, — не ошибка.
             let _ = unsafe { headers.RemoveHeader(name) };
@@ -934,7 +1150,10 @@ mod platform {
             /// Последний ответ: список один и тот же у всех запросов.
             static LAST: RefCell<(String, String)> = const { RefCell::new((String::new(), String::new())) };
         }
-        for name in [w!("Sec-CH-UA"), w!("Sec-CH-UA-Full-Version-List")] {
+        for (name, short) in [
+            (w!("Sec-CH-UA"), true),
+            (w!("Sec-CH-UA-Full-Version-List"), false),
+        ] {
             let Some(value) = header(headers, name) else {
                 continue;
             };
@@ -947,6 +1166,9 @@ mod platform {
                     *last = (value, brands);
                 }
                 put(headers, name, &last.1);
+                if short {
+                    BRANDS.with(|b| b.borrow_mut().clone_from(&last.1));
+                }
             });
         }
     }
@@ -1021,31 +1243,31 @@ mod platform {
                 }
             }
         }
-        let switched = core.and_then(|core| SWITCHED.with(|s| s.borrow().get(&key(core)).cloned()));
-        let uri = if prefs.referer == Referer::Site || switched.is_some() {
-            let mut raw = PWSTR::null();
-            // SAFETY: как выше.
-            unsafe { request.Uri(&mut raw)? };
-            take_pwstr(raw)
-        } else {
-            String::new()
-        };
-        // Запрос документа, которому `on_navigation` сменил User-Agent: заголовок — новый.
-        if let (Some(core), Some((document, ua))) = (core, switched)
-            && document == uri
-        {
+        let mut raw = PWSTR::null();
+        // SAFETY: как выше.
+        unsafe { request.Uri(&mut raw)? };
+        let uri = take_pwstr(raw);
+        if agent {
             let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
             // SAFETY: как выше.
             unsafe { args.ResourceContext(&mut context)? };
-            if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT {
-                unsafe { headers.SetHeader(w!("User-Agent"), &ua)? };
-                SWITCHED.with(|s| s.borrow_mut().remove(&key(core)));
+            // Запрос документа бывает собран со старой строкой: её только что сменил
+            // `on_navigation`, или вкладку открыл сайт (`popups::open_linked`) — её первый
+            // запрос идёт под именем самого движка.
+            if context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                && let Some(ua) = core.and_then(current_agent)
+                && header(&headers, w!("User-Agent")).is_some_and(|old| old != ua)
+            {
+                put(&headers, w!("User-Agent"), &ua);
             }
         }
+        let from = header(&headers, w!("Referer"));
         // SAFETY: как выше; значение — адрес после `Url`, без переводов строк.
-        match super::referer_for(&prefs, &uri) {
+        match super::referer_for(&prefs, from.as_deref(), &uri) {
             Rewrite::Keep => {}
-            Rewrite::Remove => unsafe { headers.RemoveHeader(w!("Referer"))? },
+            // `RemoveHeader` здесь ничего не меняет: движок шлёт Referer всё равно. С пустым
+            // значением заголовок не уходит (проверено на WebView2 158).
+            Rewrite::Remove => unsafe { headers.SetHeader(w!("Referer"), w!(""))? },
             Rewrite::Set(value) => unsafe {
                 headers.SetHeader(w!("Referer"), &HSTRING::from(value))?
             },
@@ -1573,26 +1795,96 @@ mod tests {
     fn rewrites_referer() {
         let page = "https://img.example.com:8443/a/b.png?x=1";
         assert_eq!(
-            referer_for(&prefs(Referer::Default, ""), page),
+            referer_for(&prefs(Referer::Default, ""), None, page),
             Rewrite::Keep
         );
-        assert_eq!(referer_for(&prefs(Referer::Off, ""), page), Rewrite::Remove);
         assert_eq!(
-            referer_for(&prefs(Referer::Site, ""), page),
+            referer_for(&prefs(Referer::Off, ""), None, page),
+            Rewrite::Remove
+        );
+        assert_eq!(
+            referer_for(&prefs(Referer::Site, ""), None, page),
             Rewrite::Set("https://img.example.com:8443/".into())
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Site, ""), "data:text/plain,1"),
+            referer_for(&prefs(Referer::Site, ""), None, "data:text/plain,1"),
             Rewrite::Keep
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Custom, "https://www.google.com/"), page),
+            referer_for(
+                &prefs(Referer::Custom, "https://www.google.com/"),
+                None,
+                page
+            ),
             Rewrite::Set("https://www.google.com/".into())
         );
         assert_eq!(
-            referer_for(&prefs(Referer::Custom, ""), page),
+            referer_for(&prefs(Referer::Custom, ""), None, page),
             Rewrite::Keep
         );
+        // «Не отправлять»: своему сайту и его поддоменам Referer остаётся.
+        let off = prefs(Referer::Off, "");
+        for (from, want) in [
+            ("https://example.com/theme/1", Rewrite::Keep),
+            ("https://img.example.com:8443/", Rewrite::Keep),
+            ("https://example.org/theme/1", Rewrite::Remove),
+            ("https://notexample.com/", Rewrite::Remove),
+            ("", Rewrite::Remove),
+        ] {
+            assert_eq!(referer_for(&off, Some(from), page), want, "{from}");
+        }
+    }
+
+    #[test]
+    fn first_request_of_a_site_window() {
+        let engine = Some(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) \
+             Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+        );
+        let brands = r#""Chromium";v="158", "Microsoft Edge";v="158""#;
+        let ask = |prefs: &Prefs, url: &str| {
+            first_override(prefs, url, engine, brands, 20_800)
+                .map(|json| serde_json::from_str::<serde_json::Value>(&json).unwrap_or_default())
+        };
+        let page = "https://example.com/file.zip";
+        // Ничего не подменяем — и трогать нечего.
+        assert_eq!(ask(&Prefs::default(), page), None);
+        // Firefox: своя строка и никаких подсказок.
+        let mut prefs = Prefs {
+            agent: Agent::Firefox,
+            ..Prefs::default()
+        };
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert!(
+            args["userAgent"]
+                .as_str()
+                .is_some_and(|ua| ua.contains("Firefox/"))
+        );
+        assert!(args.get("userAgentMetadata").is_none(), "{args}");
+        // На входе Google — Chrome, как и в `agent_for`.
+        let args = ask(&prefs, "https://accounts.google.com/o/oauth2/auth").unwrap_or_default();
+        assert!(
+            args["userAgent"]
+                .as_str()
+                .is_some_and(|ua| !ua.contains("Firefox"))
+        );
+        // Обычный Edge вместо WebView2 — только там, где защита действует.
+        prefs.agent = Agent::Default;
+        prefs.shield.enabled = true;
+        prefs.shield.edge = true;
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert_eq!(args["userAgent"].as_str(), engine);
+        assert_eq!(
+            args["userAgentMetadata"]["brands"][1]["brand"],
+            "Microsoft Edge"
+        );
+        assert_eq!(args["userAgentMetadata"]["brands"][1]["version"], "158");
+        prefs.shield.sites = vec!["example.com".into()];
+        assert_eq!(ask(&prefs, page), None);
+        prefs.shield.sites.clear();
+        prefs.shield.language = "de-DE".into();
+        let args = ask(&prefs, page).unwrap_or_default();
+        assert_eq!(args["acceptLanguage"], "de-DE,de");
     }
 
     #[test]
@@ -1618,7 +1910,7 @@ mod tests {
         assert_eq!(page_script(&Prefs::default()), None);
         let off = page_script(&prefs(Referer::Off, "")).unwrap_or_default();
         assert!(
-            off.contains("'referrer'") && off.contains("return ''"),
+            off.contains("'referrer'") && off.contains("return own"),
             "{off}"
         );
         assert!(!off.contains("userAgentData"), "{off}");

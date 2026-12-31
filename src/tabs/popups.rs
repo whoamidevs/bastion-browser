@@ -38,6 +38,20 @@ pub fn allowed(url: &str) -> bool {
     matches!(scheme.as_str(), "http" | "https" | "blob") && user_initiated(url)
 }
 
+/// Пустое окно по щелчку: `const w = window.open(''); w.location = …` — адрес страница
+/// поставит сама, часто после ответа сервера. Без окна её скрипт падал, и кнопка не делала
+/// ничего. Открывает его только движок ([`open_linked`]): без связи с этой страницей пустая
+/// вкладка так и осталась бы пустой.
+#[cfg(windows)]
+pub fn blank(url: &str) -> bool {
+    is_blank(url) && user_initiated(url)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_blank(url: &str) -> bool {
+    url.is_empty() || url == "about:blank"
+}
+
 /// Запрос сайта на новое окно, как его увидел наш обработчик.
 #[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, PartialEq)]
@@ -346,6 +360,9 @@ mod linked {
         watch_close(&webview, id, events.clone());
         #[cfg(windows)]
         let native = wry::WebViewExtWindows::webview(&webview);
+        // Первый запрос такой вкладки идёт мимо `WebResourceRequested`.
+        #[cfg(windows)]
+        crate::tabs::identity::disguise_first(&webview, url);
         #[cfg(target_os = "macos")]
         let native = crate::mac::raw(&webview);
         READY.with(|r| r.borrow_mut().push((id, webview, private)));
@@ -412,6 +429,15 @@ mod tests {
         assert!(!allowed("file:///C:/Users/"));
         assert!(!allowed("about:blank"));
         assert!(!allowed("javascript:alert(1)"));
+    }
+
+    #[test]
+    fn blank_windows() {
+        assert!(is_blank(""));
+        assert!(is_blank("about:blank"));
+        assert!(!is_blank("about:srcdoc"));
+        assert!(!is_blank("data:text/html,<b>x</b>"));
+        assert!(!is_blank("https://example.com/"));
     }
 
     fn asked(url: &str, user: bool) -> Asked {

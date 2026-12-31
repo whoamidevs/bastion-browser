@@ -393,6 +393,15 @@ fn tab_builder<'a>(
             let _ = load_tx.send_event(UserEvent::TabLoad { id, started, url });
         })
         .with_new_window_req_handler(move |url, features| {
+            #[cfg(windows)]
+            if super::popups::blank(&url) {
+                let url = "about:blank";
+                let opened =
+                    super::popups::open_linked(url, id, ai, private, features, look, &open_tx);
+                return opened.map_or(NewWindowResponse::Deny, |webview| {
+                    NewWindowResponse::Create { webview }
+                });
+            }
             // Вместо всплывающего окна — новая вкладка рядом, если сайт просил по клику.
             if super::popups::allowed(&url) {
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
