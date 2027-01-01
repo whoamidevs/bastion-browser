@@ -76,7 +76,11 @@ try {
   Need (Test-Path "$HOME\Downloads\setup.zip") 'файл скачался'
   Need ($page -gt 0.95) "при скачивании подсказки нет ($page)"
   & $Exe 'http://gone.localhost:8019/'; Start-Sleep 8
-  [void](Shot $r "$Out\gone.png")
+  # А настоящий сбой подсказка замечает. Фон страницы ошибки ровный: берём его сбоку.
+  $b = Shot $r "$Out\gone.png"
+  $back = '{0:x6}' -f ($b.GetPixel($b.Width - 60, 300).ToArgb() -band 0xffffff)
+  $page = Share $b $back 0.4 0.55 100 180
+  Need ($page -lt 0.5) "сайт не отвечает: подсказка есть ($page)"
 } finally {
   End
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue

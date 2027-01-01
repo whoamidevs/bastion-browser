@@ -354,6 +354,10 @@ pub fn install(webview: &wry::WebView, report: Report) {
             args.IsErrorPage(&mut error)?;
             args.NavigationId(&mut id)?;
         }
+        eprintln!(
+            "ОТЛАДКА содержимое: переход {id}, ошибка {}",
+            error.as_bool()
+        );
         shown.set(error.as_bool().then_some(id));
         Ok(())
     }));
@@ -368,6 +372,12 @@ pub fn install(webview: &wry::WebView, report: Report) {
             args.WebErrorStatus(&mut status)?;
             args.NavigationId(&mut id)?;
         }
+        eprintln!(
+            "ОТЛАДКА конец: переход {id}, успех {}, код {}, страница ошибки {:?}",
+            done.as_bool(),
+            status.0,
+            broken.get()
+        );
         if !done.as_bool()
             && let Some(kind) = classify_edge(status.0, broken.get() == Some(id))
         {
