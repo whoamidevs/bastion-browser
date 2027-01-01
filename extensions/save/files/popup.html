@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Страница в файл</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Страница в файл</b><small id="host">Открытая страница</small></div></header>
+<button class="btn main wide" id="page">Сохранить страницу</button>
+<button class="btn wide" id="selection">Сохранить только выделенное</button>
+<div class="card" id="state" hidden><div class="row"><span id="text"></span><progress id="bar" max="1"></progress></div></div>
+<p class="note" id="hint">Текст, картинки и оформление сложатся в один файл HTML. Он откроется в любом браузере и без интернета.</p>
+<button class="btn wide" id="options">Все настройки</button>
+<p class="note">Сделано из <a href="https://github.com/gildas-lormeau/SingleFile" target="_blank">SingleFile</a>, лицензия AGPL-3.0. <a href="https://github.com/whoamidevs/bastion-browser/tree/main/extensions/save" target="_blank">Правки Bastion</a></p>
+<script src="ui.js"></script><script src="popup.js" type="module"></script>
+</body></html>

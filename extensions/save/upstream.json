@@ -1,0 +1,54 @@
+{
+  "name": "SingleFile",
+  "title": "Страница в файл",
+  "version": "1.52.1",
+  "license": "AGPL-3.0",
+  "repo": "https://github.com/gildas-lormeau/SingleFile-MV3",
+  "commit": "fab53d9d675098ca2c2d451a7ea1e2738f832eec",
+  "build": [
+    "npm ci --ignore-scripts --no-audit --no-fund",
+    "bash build.sh"
+  ],
+  "only": [
+    "lib/",
+    "_locales/",
+    "src/",
+    "manifest.json"
+  ],
+  "drop": [
+    "src/core/",
+    "src/ui/(bg|content)/(?!ui-(options|menus|pendings|batch|archive|help|viewer|editor|proofs))",
+    "src/core/devtools",
+    "src/ui/pages/(panel|help_|proofs)"
+  ],
+  "icons": [
+    "src/ui/resources/icon_16.png",
+    "src/ui/resources/icon_32.png",
+    "src/ui/resources/icon_48.png",
+    "src/ui/resources/icon_64.png",
+    "src/ui/resources/icon_128.png"
+  ],
+  "manifest": {
+    "action": {
+      "default_popup": "popup.html"
+    },
+    "side_panel": null,
+    "oauth2": null,
+    "devtools_page": null,
+    "commands": {},
+    "optional_permissions": null,
+    "permissions": [
+      "contextMenus",
+      "storage",
+      "tabs",
+      "activeTab",
+      "scripting",
+      "offscreen",
+      "declarativeNetRequest"
+    ]
+  },
+  "messages": {},
+  "words": {
+    "SingleFile": "«Страница в файл»"
+  }
+}

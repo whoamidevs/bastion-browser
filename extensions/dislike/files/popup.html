@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Дизлайки</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<header><img src="icon-128.png" alt=""><div><b>Дизлайки</b><small>Сколько их у видео на YouTube</small></div></header>
+<div class="demo"><span class="up">👍 12 тыс.</span><span class="down">👎 340</span><i></i></div>
+<div class="card">
+  <label class="row"><span>Полоска в цвете</span><input type="checkbox" data-sync="coloredBar"></label>
+  <label class="row"><span>Кнопки в цвете</span><input type="checkbox" data-sync="coloredThumbs"></label>
+  <label class="row"><span>Проценты в подсказке<small>Наведите мышь на полоску</small></span><input type="checkbox" data-sync="showTooltipPercentage"></label>
+  <label class="row"><span>Меньше кнопок под видео<small>«Поделиться» и «Сохранить» уйдут в меню «…»</small></span><input type="checkbox" data-sync="hideClutterButtons"></label>
+</div>
+<h2>Цвета</h2>
+<div class="seg" data-sync="colorTheme"><button data-v="classic">Обычные</button><button data-v="accessible">Контрастные</button><button data-v="neon">Неон</button></div>
+<h2>Числа</h2>
+<div class="seg" data-sync="numberDisplayFormat"><button data-v="compactShort">12 тыс.</button><button data-v="compactLong">12 тысяч</button><button data-v="standard">12 345</button></div>
+<p class="note">YouTube скрыл дизлайки, поэтому число примерное: его считает <a href="https://returnyoutubedislike.com" target="_blank">returnyoutubedislike.com</a>. Туда уходит только номер видео, ваши оценки не отправляются.</p>
+<p class="note">Сделано из <a href="https://github.com/Anarios/return-youtube-dislike" target="_blank">Return YouTube Dislike</a>, лицензия GPL-3.0.</p>
+<script src="ui.js"></script><script src="popup.js"></script>
+</body></html>

@@ -2,6 +2,30 @@
   "format": 1,
   "items": [
     {
+      "slug": "dark",
+      "name": "Тёмная тема",
+      "version": "4.9.13801",
+      "about": "Dark Reader в Bastion: тёмные цвета для любых сайтов, с яркостью и контрастом на ваш вкус.",
+      "how": "Откройте окошко на панели: там общий выключатель и выключатель для открытого сайта. Можно включаться вместе с тёмной темой или по времени.",
+      "access": "Работает на страницах всех сайтов, чтобы менять их цвета. Список исключений хранит у вас, наружу ничего не отправляет.",
+      "size": 396149,
+      "sha256": "6c790393f9ddcfc21f94afb4c7cd2c663741fd95973e662a0b6b8abb002d423f",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzViNWZkNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzIzMjY1ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNODIgNzguNTAwQTM2IDM2IDAgMCAxIDUwIDMwLjMwMGEzNiAzNiAwIDEgMCA0Ny41MDAgNDUuNDAwQTM2IDM2IDAgMCAxIDgyIDc4LjUwMHoiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjZmZlMDhhIj48cGF0aCBkPSJNODcgMjhsMy4yMDAgOC44MDBMOTkgNDBsLTguODAwIDMuMjAwTDg3IDUybC0zLjIwMC04LjgwMEw3NSA0MGw4LjgwMC0zLjIwMHoiLz48Y2lyY2xlIGN4PSIxMDEiIGN5PSI2MCIgcj0iMy41MDAiLz48L2c+PC9zdmc+"
+    },
+    {
+      "slug": "dislike",
+      "name": "Дизлайки",
+      "version": "4.1.701",
+      "about": "Return YouTube Dislike в Bastion: возвращает число дизлайков под видео на YouTube.",
+      "how": "Откройте любое видео: число появится на кнопке «Не нравится», под кнопками будет полоска оценок. Цвета и вид чисел меняются в окошке.",
+      "access": "Работает только на YouTube. Номер открытого видео уходит на returnyoutubedislikeapi.com, оттуда приходит число. Ваши оценки туда не отправляются.",
+      "size": 89003,
+      "sha256": "255f4ec5d7f7348c939fc038daeac8648235d115ba2f5ed9a7f3592b6d468545",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmNWE1ZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2M4MWUzYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDAgMzBoMzZjNSAwIDkgMyAxMC41MDAgNy42MDBsNyAyMUM5NS44MDAgNjYgOTAuNTAwIDcyIDgzLjUwMCA3Mkg2OGwzIDE1YzEuNDAwIDctNCAxMy0xMC41MDAgMTMtMiAwLTMuODAwLTEuMjAwLTQuNjAwLTNMNDQgNzAuNTAwIDQwIDY4eiIgZmlsbD0iI2ZmZiIvPjxyZWN0IHg9IjI0IiB5PSIzMCIgd2lkdGg9IjEyIiBoZWlnaHQ9IjM4IiByeD0iNCIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjc1Ii8+PHJlY3QgeD0iMjQiIHk9IjEwNiIgd2lkdGg9IjgwIiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuMzUiLz48cmVjdCB4PSIyNCIgeT0iMTA2IiB3aWR0aD0iNjIiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9IiNmZmYiLz48L3N2Zz4="
+    },
+    {
       "slug": "video",
       "name": "Видеопульт",
       "version": "1.0.0",
@@ -12,6 +36,54 @@
       "sha256": "c52a066c5580bf2e5e45cc96b6e015d949ea582f78097fcca934283a85495ec7",
       "min_bastion": "0.13.0",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmN2E1OSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U4MzY0ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDYgMzQuNXY1OWE1IDUgMCAwIDAgNy43MDAgNC4yMDBsNDQuNTAwLTI5LjUwMGE1IDUgMCAwIDAgMC04LjQwMEw1My43MDAgMzAuMzAwYTUgNSAwIDAgMC03LjcwMCA0LjIwMHoiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMjkgNDZ2MzYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii42NSIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
+    },
+    {
+      "slug": "styles",
+      "name": "Стили",
+      "version": "2.4.2101",
+      "about": "Stylus в Bastion: свои цвета и оформление для любого сайта, можно взять готовые темы.",
+      "how": "Откройте сайт, нажмите на значок и на лупу: покажутся готовые темы для этого сайта. Там же можно написать свою.",
+      "access": "Работает на страницах всех сайтов, чтобы менять их вид. Списки тем и сами темы берёт с userstyles.world, userstyles.org и jsdelivr.net.",
+      "size": 944352,
+      "sha256": "352ca454b9b06ed1b8db5755d71b569909bdd37d6ddf9dd01377b44ec201fc5a",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmYjM0NyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YwNTYyYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNOTcgMjVjNSA0IDUgMTAgMSAxNUw3MCA3MyA1NyA2MmwyOC0zNGMzLTQgOC02IDEyLTN6IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTUyIDY2bDE0IDEyYzIgMTQtOSAyNi0yNyAyNi04IDAtMTQtMy0xNy03IDgtMSAxMS01IDEyLTEyIDEtMTAgOS0xOCAxOC0xOXoiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44MiIvPjwvc3ZnPg=="
+    },
+    {
+      "slug": "search",
+      "name": "Чистый поиск",
+      "version": "10.1.401",
+      "about": "uBlacklist в Bastion: убирает ненужные сайты из результатов поиска.",
+      "how": "Наведите курсор на результат поиска и нажмите кнопку рядом с ним: сайт больше не появится. Ещё можно открыть ненужный сайт и нажать на значок.",
+      "access": "Видит страницы поисковиков: Google, Яндекс, Bing, DuckDuckGo и других. Раз в день скачивает с GitHub разметку этих поисковиков. Список сайтов хранит на компьютере.",
+      "size": 1622865,
+      "sha256": "cb490a45426ffda7a8f281f264bd63d9d30a2766b9fe1f9ca5c519098a81f27a",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJxIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM0YWE4ZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxYTYyZDYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjMwIiBmaWxsPSJ1cmwoI2JxKSIvPjxjaXJjbGUgY3g9IjU3IiBjeT0iNTciIHI9IjI5IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii4yIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOSIvPjxwYXRoIGQ9Ik03OSA3OWwyMiAyMiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjExIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNNDQgNTdoMjYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
+    },
+    {
+      "slug": "save",
+      "name": "Страница в файл",
+      "version": "1.52.1",
+      "about": "SingleFile в Bastion: сохраняет страницу целиком в один файл HTML, с картинками и оформлением.",
+      "how": "Откройте страницу и нажмите в окошке «Сохранить страницу». Если выделить часть текста, можно сохранить только её.",
+      "access": "Работает на страницах всех сайтов, чтобы собрать файл. Скачивает картинки и шрифты страницы, сам файл остаётся на компьютере.",
+      "size": 1430008,
+      "sha256": "1a2b82c280389b53389cc97db9fb4a61059704043f2ac587daaac7ad5e7adbd7",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2E1OGJmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzZhM2ZkOCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDAgMjJoMzRsMjIgMjJ2NTJhMTAgMTAgMCAwIDEtMTAgMTBINDBhMTAgMTAgMCAwIDEtMTAtMTBWMzJhMTAgMTAgMCAwIDEgMTAtMTB6IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTc0IDIybDIyIDIySDgyYTggOCAwIDAgMS04LTh6IiBmaWxsPSIjY2RiY2ZmIi8+PHBhdGggZD0iTTYzIDU0djMwTTUwIDczbDEzIDEzIDEzLTEzIiBmaWxsPSJub25lIiBzdHJva2U9IiM2YTNmZDgiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+"
+    },
+    {
+      "slug": "keys",
+      "name": "Клавиши",
+      "version": "2.4.201",
+      "about": "Vimium в Bastion: ходить по сайтам с клавиатуры, без мыши.",
+      "how": "Нажмите F, и у каждой ссылки появятся буквы: наберите их, и ссылка откроется. J и K прокручивают, Shift+H возвращает назад, ? показывает все клавиши.",
+      "access": "Работает на страницах всех сайтов, чтобы находить ссылки и слушать клавиши. Нажатия никуда не записывает.",
+      "size": 170667,
+      "sha256": "9343f7078a01c19cc4c237c37fd2c9a8081f5c4ed47fcb19320bcaad24792b9c",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzM4Yzk4YSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzBjN2Y2MyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyNiIgeT0iMzAiIHdpZHRoPSI3NiIgaGVpZ2h0PSI3MCIgcng9IjE3IiBmaWxsPSIjMDc1YTQ2IiBvcGFjaXR5PSIuNTUiLz48cmVjdCB4PSIyNiIgeT0iMjQiIHdpZHRoPSI3NiIgaGVpZ2h0PSI2OCIgcng9IjE3IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTUyIDc2VjQwaDI3TTUyIDU4aDIxIiBmaWxsPSJub25lIiBzdHJva2U9IiMwYzdmNjMiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+"
     },
     {
       "slug": "marker",

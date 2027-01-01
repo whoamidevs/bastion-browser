@@ -5,6 +5,7 @@
     python3 extensions/pack.py --check  сверить собранное с исходниками (это же делает CI)
 
 Bastion скачивает catalog.json и пакеты из ветки main, поэтому слияние и есть публикация.
+Популярные расширения (папки с upstream.json) собирает port.py, здесь берётся готовый пакет.
 Поменяли расширение — поднимите version в его manifest.json: по ней Bastion предложит обновление.
 """
 import base64, hashlib, io, json, re, sys, zipfile
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 PACKAGES = ROOT / "packages"
 CATALOG = ROOT / "catalog.json"
 # Порядок карточек в Bastion.
-ORDER = ["video", "marker", "focus", "cat", "sky"]
+ORDER = ["dark", "dislike", "video", "styles", "search", "save", "keys", "marker", "focus", "cat", "sky"]
 # Первая версия Bastion, где расширение работает.
 MIN_BASTION = "0.13.0"
 
@@ -37,14 +38,40 @@ def package(slug, manifest):
     return out.getvalue()
 
 
+def ported(slug):
+    """Пакет, собранный port.py: из него же берётся manifest.json."""
+    up = json.loads((ROOT / slug / "upstream.json").read_text("utf-8"))
+    path = PACKAGES / f"{slug}-{up['version']}.zip"
+    if not path.exists():
+        sys.exit(f"Нет пакета {path.name}: соберите его, python3 extensions/port.py {slug}")
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        manifest = json.loads(archive.read("manifest.json"))
+        assert archive.read("LICENSE") == (ROOT / slug / "LICENSE").read_bytes(), f"{slug}: в пакете нет лицензии автора"
+        assert up["commit"] in archive.read("BASTION.txt").decode(), f"{slug}: пакет собран из другого коммита"
+        for own in (ROOT / slug / "files").rglob("*"):
+            if own.is_file():
+                name = own.relative_to(ROOT / slug / "files").as_posix()
+                assert archive.read(name) == own.read_bytes(), f"{slug}: {name} в пакете старый, запустите port.py"
+        for name in re.findall(r'"([\w./-]+\.(?:js|html|png|css))"', json.dumps(manifest)):
+            assert name in names, f"{slug}: в manifest.json есть {name}, а файла нет"
+    assert (manifest["name"], manifest["version"]) == (up["title"], up["version"])
+    return manifest, path.read_bytes()
+
+
 def build():
     items, packages = [], {}
     for slug in ORDER:
-        manifest = json.loads((ROOT / slug / "manifest.json").read_text("utf-8"))
+        port = (ROOT / slug / "upstream.json").exists()
+        if port:
+            manifest, data = ported(slug)
+        else:
+            manifest = json.loads((ROOT / slug / "manifest.json").read_text("utf-8"))
         card = json.loads((ROOT / slug / "card.json").read_text("utf-8"))
         assert manifest["manifest_version"] == 3 and re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
         assert manifest["description"] == card["about"], f"{slug}: описания в manifest.json и card.json разные"
-        data = package(slug, manifest)
+        if not port:
+            data = package(slug, manifest)
         packages[f"{slug}-{manifest['version']}.zip"] = data
         icon = re.sub(r"\s+", " ", (ROOT / slug / "icon.svg").read_text("utf-8")).strip()
         items.append({

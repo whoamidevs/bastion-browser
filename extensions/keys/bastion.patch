@@ -1,0 +1,1715 @@
+diff --git a/background_scripts/all_commands.js b/background_scripts/all_commands.js
+index 56f7bc2..f771916 100644
+--- a/background_scripts/all_commands.js
++++ b/background_scripts/all_commands.js
+@@ -12,76 +12,71 @@
+ // - topFrame: whether this command must be run only in the top frame of a page.
+ //
+ const list = [
+-  //
+-  // Navigation
+-  //
+-
+   {
+     name: "scrollDown",
+-    desc: "Scroll down",
++    desc: "Прокрутить вниз",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollUp",
+-    desc: "Scroll up",
++    desc: "Прокрутить вверх",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollToTop",
+-    desc: "Scroll to the top of the page",
++    desc: "В начало страницы",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "scrollToBottom",
+-    desc: "Scroll to the bottom of the page",
++    desc: "В конец страницы",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "scrollPageDown",
+-    desc: "Scroll a half page down",
++    desc: "На полстраницы вниз",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollPageUp",
+-    desc: "Scroll a half page up",
++    desc: "На полстраницы вверх",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollFullPageDown",
+-    desc: "Scroll a full page down",
++    desc: "На страницу вниз",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollFullPageUp",
+-    desc: "Scroll a full page up",
++    desc: "На страницу вверх",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollLeft",
+-    desc: "Scroll left",
++    desc: "Прокрутить влево",
+     group: "navigation",
+   },
+ 
+   {
+     name: "scrollRight",
+-    desc: "Scroll right",
++    desc: "Прокрутить вправо",
+     group: "navigation",
+-    advanced: true,
+   },
+ 
+   {
+     name: "scrollToLeft",
+-    desc: "Scroll all the way to the left",
++    desc: "До левого края",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -89,7 +84,7 @@ const list = [
+ 
+   {
+     name: "scrollToRight",
+-    desc: "Scroll all the way to the right",
++    desc: "До правого края",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -97,7 +92,7 @@ const list = [
+ 
+   {
+     name: "reload",
+-    desc: "Reload the page",
++    desc: "Обновить страницу",
+     group: "navigation",
+     background: true,
+     options: {
+@@ -108,39 +103,28 @@ const list = [
+ 
+   {
+     name: "copyCurrentUrl",
+-    desc: "Copy the current URL to the clipboard",
++    desc: "Скопировать адрес страницы",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "openCopiedUrlInCurrentTab",
+-    desc: "Open the clipboard's URL in the current tab",
+-    group: "navigation",
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "openCopiedUrlInNewTab",
+-    desc: "Open the clipboard's URL in a new tab",
++    desc: "Открыть скопированный адрес",
+     group: "navigation",
+     noRepeat: true,
+-    options: {
+-      position: "Where to place the tab in the tab bar. " +
+-        "One of `start`, `before`, `after`, `end`. `after` is the default.",
+-    },
+   },
+ 
+   {
+     name: "goUp",
+-    desc: "Go up the URL hierarchy",
++    desc: "На уровень выше в адресе",
+     group: "navigation",
+     advanced: true,
+   },
+ 
+   {
+     name: "goToRoot",
+-    desc: "Go to the root of current URL hierarchy",
++    desc: "На главную страницу сайта",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -148,21 +132,21 @@ const list = [
+ 
+   {
+     name: "enterInsertMode",
+-    desc: "Enter insert mode",
++    desc: "Режим ввода: клавиши уходят сайту",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "enterVisualMode",
+-    desc: "Enter visual mode",
++    desc: "Выделять текст с клавиатуры",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "enterVisualLineMode",
+-    desc: "Enter visual line mode",
++    desc: "Выделять строками",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -170,7 +154,7 @@ const list = [
+ 
+   {
+     name: "passNextKey",
+-    desc: "Pass the next key to the page",
++    desc: "Следующую клавишу отдать сайту",
+     options: {
+       normal: "Optional. Enter Vimium's normal mode, and ignore any defined pass keys.",
+     },
+@@ -180,37 +164,36 @@ const list = [
+ 
+   {
+     name: "focusInput",
+-    desc: "Focus the first text input on the page",
++    desc: "Перейти в первое поле ввода",
+     group: "navigation",
+     noRepeat: true,
+   },
+ 
+   {
+     name: "LinkHints.activateMode",
+-    desc: "Open a link in the current tab",
++    desc: "Открыть ссылку",
+     options: {
+       action: "one of `hover`, `focus`, `copy-text`. When a link is selected, " +
+         "instead of clicking on the link, perform the specified action.",
+     },
+     group: "navigation",
+-    advanced: true,
+   },
+ 
+   {
+     name: "LinkHints.activateModeToOpenInNewTab",
+-    desc: "Open a link in a new tab",
++    desc: "Открыть ссылку в новой вкладке",
+     group: "navigation",
+   },
+ 
+   {
+     name: "LinkHints.activateModeToOpenInNewForegroundTab",
+-    desc: "Open a link in a new tab & switch to it",
++    desc: "Открыть ссылку в новой вкладке и перейти в неё",
+     group: "navigation",
+   },
+ 
+   {
+     name: "LinkHints.activateModeWithQueue",
+-    desc: "Open multiple links in a new tab",
++    desc: "Открыть несколько ссылок подряд",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -218,28 +201,21 @@ const list = [
+ 
+   {
+     name: "LinkHints.activateModeToDownloadLink",
+-    desc: "Download link url",
+-    group: "navigation",
+-    advanced: true,
+-  },
+-
+-  {
+-    name: "LinkHints.activateModeToOpenIncognito",
+-    desc: "Open a link in incognito window",
++    desc: "Скачать по ссылке",
+     group: "navigation",
+     advanced: true,
+   },
+ 
+   {
+     name: "LinkHints.activateModeToCopyLinkUrl",
+-    desc: "Copy a link URL to the clipboard",
++    desc: "Скопировать адрес ссылки",
+     group: "navigation",
+     advanced: true,
+   },
+ 
+   {
+     name: "goPrevious",
+-    desc: "Follow the link labeled previous or <",
++    desc: "Ссылка «Назад» на странице",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -247,7 +223,7 @@ const list = [
+ 
+   {
+     name: "goNext",
+-    desc: "Follow the link labeled next or >",
++    desc: "Ссылка «Дальше» на странице",
+     group: "navigation",
+     advanced: true,
+     noRepeat: true,
+@@ -255,14 +231,14 @@ const list = [
+ 
+   {
+     name: "nextFrame",
+-    desc: "Select the next frame on the page",
++    desc: "Следующий фрейм",
+     group: "navigation",
+     background: true,
+   },
+ 
+   {
+     name: "mainFrame",
+-    desc: "Select the page's main/top frame",
++    desc: "Главный фрейм",
+     group: "navigation",
+     topFrame: true,
+     noRepeat: true,
+@@ -270,10 +246,7 @@ const list = [
+ 
+   {
+     name: "Marks.activateCreateMode",
+-    desc: "Create a new mark",
+-    details: "Do this by typing the key bound to this command, and then a letter. " +
+-      "This will set a mark bound to that letter. Lowercase letters are local marks and uppercase " +
+-      "letters are global marks.",
++    desc: "Поставить метку",
+     options: {
+       swap: "Swap global and local marks. This option exists because in a browser, global marks " +
+         "are generally more useful than local marks, and so it may be desirable to make lowercase " +
+@@ -286,7 +259,7 @@ const list = [
+ 
+   {
+     name: "Marks.activateGotoMode",
+-    desc: "Jump to a mark",
++    desc: "Перейти к метке",
+     options: {
+       swap: "Swap global and local marks. This option exists because in a browser, global marks " +
+         "are generally more useful than local marks, and so it may be desirable to make lowercase " +
+@@ -297,97 +270,9 @@ const list = [
+     noRepeat: true,
+   },
+ 
+-  //
+-  // Vomnibar
+-  //
+-
+-  {
+-    name: "Vomnibar.activate",
+-    desc: "Open URL, bookmark or history entry",
+-    options: {
+-      query: "The text to prefill the Vomnibar with.",
+-      keyword: 'The keyword of a search engine defined in the "Custom search engines" ' +
+-        "section of the Vimium Options page. The Vomnibar will be scoped to use that search engine.",
+-    },
+-    group: "vomnibar",
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateInNewTab",
+-    desc: "Open URL, bookmark or history entry in a new tab",
+-    group: "vomnibar",
+-    options: {
+-      query: "The text to prefill the Vomnibar with.",
+-      keyword: 'The keyword of a search engine defined in the "Custom search engines" ' +
+-        "section of the Vimium Options page. The Vomnibar will be scoped to use that search engine.",
+-    },
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateBookmarks",
+-    desc: "Open a bookmark",
+-    group: "vomnibar",
+-    options: {
+-      query: "The text to prefill the Vomnibar with.",
+-    },
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateBookmarksInNewTab",
+-    desc: "Open a bookmark in a new tab",
+-    group: "vomnibar",
+-    options: {
+-      query: "The text to prefill the Vomnibar with.",
+-    },
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateTabSelection",
+-    desc: "Search through your open tabs",
+-    group: "vomnibar",
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateEditUrl",
+-    desc: "Edit the current URL",
+-    group: "vomnibar",
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateEditUrlInNewTab",
+-    desc: "Edit the current URL and open in a new tab",
+-    group: "vomnibar",
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "Vomnibar.activateCommandSelection",
+-    desc: "Execute a Vimium command",
+-    group: "vomnibar",
+-    topFrame: true,
+-    noRepeat: true,
+-  },
+-
+-  //
+-  // Find
+-  //
+-
+   {
+     name: "enterFindMode",
+-    desc: "Enter find mode.",
++    desc: "Найти на странице",
+     group: "find",
+     noRepeat: true,
+     options: {
+@@ -398,252 +283,45 @@ const list = [
+ 
+   {
+     name: "performFind",
+-    desc: "Cycle forward to the next find match",
++    desc: "Следующее совпадение",
+     group: "find",
+   },
+ 
+   {
+     name: "performBackwardsFind",
+-    desc: "Cycle backward to the previous find match",
++    desc: "Предыдущее совпадение",
+     group: "find",
+   },
+ 
+   {
+     name: "findSelected",
+-    desc: "Find the selected text",
++    desc: "Найти выделенное",
+     group: "find",
+     advanced: true,
+   },
+ 
+   {
+     name: "findSelectedBackwards",
+-    desc: "Find the selected text, searching backwards",
++    desc: "Найти выделенное, назад",
+     group: "find",
+     advanced: true,
+   },
+ 
+-  //
+-  // History
+-  //
+-
+   {
+     name: "goBack",
+-    desc: "Go back in history",
++    desc: "Назад",
+     group: "history",
+   },
+ 
+   {
+     name: "goForward",
+-    desc: "Go forward in history",
++    desc: "Вперёд",
+     group: "history",
+   },
+ 
+-  //
+-  // Tabs
+-  //
+-
+-  {
+-    name: "createTab",
+-    desc: "Create new tab",
+-    options: {
+-      "(any url)": "Open this URL, rather than the browser's new tab page. " +
+-        "E.g.: `map X createTab https://example.com`",
+-      window: "Create the tab in a new window",
+-      incognito: "Create the tab in an incognito window",
+-      position: "Where to place the tab in the tab bar. " +
+-        "One of `start`, `before`, `after`, `end`. `after` is the default.",
+-    },
+-    group: "tabs",
+-    background: true,
+-    repeatLimit: 20,
+-  },
+-
+-  {
+-    name: "previousTab",
+-    desc: "Go one tab left",
+-    group: "tabs",
+-    background: true,
+-  },
+-
+-  {
+-    name: "nextTab",
+-    desc: "Go one tab right",
+-    group: "tabs",
+-    background: true,
+-  },
+-
+-  {
+-    name: "visitPreviousTab",
+-    desc: "Go to previously-visited tab",
+-    group: "tabs",
+-    background: true,
+-  },
+-
+-  {
+-    name: "firstTab",
+-    desc: "Go to the first tab",
+-    group: "tabs",
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "lastTab",
+-    desc: "Go to the last tab",
+-    group: "tabs",
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "duplicateTab",
+-    desc: "Duplicate current tab",
+-    group: "tabs",
+-    background: true,
+-    repeatLimit: 20,
+-  },
+-
+-  {
+-    name: "togglePinTab",
+-    desc: "Pin or unpin current tab",
+-    group: "tabs",
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "toggleMuteTab",
+-    desc: "Mute or unmute current tab",
+-    options: {
+-      all: "Mute all tabs.",
+-      other: "Mute every tab except the current one.",
+-    },
+-    group: "tabs",
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "removeTab",
+-    desc: "Close current tab",
+-    group: "tabs",
+-    background: true,
+-    // Don't close (in one command invocation) more than the number of tabs that can be re-opened by
+-    // the browser.
+-    // `chrome` is undefined when the e2e test harness imports this file, outside of the extension.
+-    repeatLimit: globalThis.chrome?.sessions?.MAX_SESSION_RESULTS || 25,
+-  },
+-
+-  {
+-    name: "restoreTab",
+-    desc: "Restore closed tab",
+-    group: "tabs",
+-    background: true,
+-    repeatLimit: 20,
+-  },
+-
+-  {
+-    name: "moveTabToNewWindow",
+-    desc: "Move tab to new window",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "closeTabsOnLeft",
+-    desc: "Close tabs on the left",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "closeTabsOnRight",
+-    desc: "Close tabs on the right",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "closeOtherTabs",
+-    desc: "Close all other tabs",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "moveTabLeft",
+-    desc: "Move tab to the left",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "moveTabRight",
+-    desc: "Move tab to the right",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "setZoom",
+-    desc: "Set zoom",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-    options: {
+-      level: "The zoom level. This can be a range of [0.25, 5.0]. 1.0 is the default.",
+-    },
+-    noRepeat: true,
+-  },
+-
+-  {
+-    name: "zoomIn",
+-    desc: "Zoom in",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "zoomOut",
+-    desc: "Zoom out",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-  },
+-
+-  {
+-    name: "zoomReset",
+-    desc: "Reset zoom",
+-    group: "tabs",
+-    advanced: true,
+-    background: true,
+-    noRepeat: true,
+-  },
+-
+-  //
+-  // Misc
+-  //
+-
+-  {
+-    name: "toggleViewSource",
+-    desc: "View page source",
+-    group: "misc",
+-    advanced: true,
+-    noRepeat: true,
+-  },
+-
+   {
+     name: "showHelp",
+-    desc: "Show help",
++    desc: "Показать эту справку",
+     group: "misc",
+     noRepeat: true,
+     topFrame: true,
+diff --git a/background_scripts/commands.js b/background_scripts/commands.js
+index a2f1aad..f1ec04a 100644
+--- a/background_scripts/commands.js
++++ b/background_scripts/commands.js
+@@ -414,7 +414,6 @@ const Commands = {
+ };
+ 
+ const defaultKeyMappings = {
+-  // Navigating the current page
+   "j": "scrollDown",
+   "k": "scrollUp",
+   "h": "scrollLeft",
+@@ -431,7 +430,6 @@ const defaultKeyMappings = {
+   "R": "reload hard",
+   "yy": "copyCurrentUrl",
+   "p": "openCopiedUrlInCurrentTab",
+-  "P": "openCopiedUrlInNewTab",
+   "gi": "focusInput",
+   "[[": "goPrevious",
+   "]]": "goNext",
+@@ -442,62 +440,20 @@ const defaultKeyMappings = {
+   "i": "enterInsertMode",
+   "v": "enterVisualMode",
+   "V": "enterVisualLineMode",
+-
+-  // Link hints
+   "f": "LinkHints.activateMode",
+   "F": "LinkHints.activateModeToOpenInNewTab",
+   "<a-f>": "LinkHints.activateModeWithQueue",
+   "yf": "LinkHints.activateModeToCopyLinkUrl",
+-
+-  // Using find
+   "/": "enterFindMode",
+   "n": "performFind",
+   "N": "performBackwardsFind",
+   "*": "findSelected",
+   "#": "findSelectedBackwards",
+-
+-  // Vomnibar
+-  "o": "Vomnibar.activate",
+-  "O": "Vomnibar.activateInNewTab",
+-  "T": "Vomnibar.activateTabSelection",
+-  "b": "Vomnibar.activateBookmarks",
+-  "B": "Vomnibar.activateBookmarksInNewTab",
+-  ":": "Vomnibar.activateCommandSelection",
+-  "ge": "Vomnibar.activateEditUrl",
+-  "gE": "Vomnibar.activateEditUrlInNewTab",
+-
+-  // Navigating history
+   "H": "goBack",
+   "L": "goForward",
+-
+-  // Manipulating tabs
+-  "K": "nextTab",
+-  "J": "previousTab",
+-  "gt": "nextTab",
+-  "gT": "previousTab",
+-  "^": "visitPreviousTab",
+-  "<<": "moveTabLeft",
+-  ">>": "moveTabRight",
+-  "g0": "firstTab",
+-  "g$": "lastTab",
+-  "W": "moveTabToNewWindow",
+-  "t": "createTab",
+-  "yt": "duplicateTab",
+-  "x": "removeTab",
+-  "X": "restoreTab",
+-  "<a-p>": "togglePinTab",
+-  "<a-m>": "toggleMuteTab",
+-  "zi": "zoomIn",
+-  "zo": "zoomOut",
+-  "z0": "zoomReset",
+-
+-  // Marks
+   "m": "Marks.activateCreateMode",
+   "`": "Marks.activateGotoMode",
+-
+-  // Misc
+   "?": "showHelp",
+-  "gs": "toggleViewSource",
+ };
+ 
+ export {
+diff --git a/background_scripts/main.js b/background_scripts/main.js
+index c3deb24..20690ba 100644
+--- a/background_scripts/main.js
++++ b/background_scripts/main.js
+@@ -6,13 +6,9 @@ import * as bgUtils from "../background_scripts/bg_utils.js";
+ import "../background_scripts/all_commands.js";
+ import * as commands from "../background_scripts/commands.js";
+ import * as exclusions from "../background_scripts/exclusions.js";
+-import "../background_scripts/completion/search_engines.js";
+-import "../background_scripts/completion/search_wrapper.js";
+-import "../background_scripts/completion/completers.js";
+ import "../background_scripts/tab_operations.js";
+ import * as marks from "../background_scripts/marks.js";
+ 
+-import * as completers from "./completion/completers.js";
+ 
+ // NOTE(philc): This file has many superfluous return statements in its functions, as a result of
+ // converting from coffeescript to es6. Many can be removed, but I didn't take the time to
+@@ -34,27 +30,8 @@ const randomArray = globalThis.crypto.getRandomValues(new Uint8Array(32)); // 32
+ const secretToken = randomArray.reduce((a, b) => a.toString(16) + b.toString(16));
+ chrome.storage.session.set({ vimiumSecret: secretToken });
+ 
+-const completionSources = {
+-  bookmarks: new completers.Bookmark(),
+-  commands: new completers.Command(),
+-  history: new completers.History(),
+-  domains: new completers.Domain(),
+-  tabs: new completers.Tab(),
+-  searchEngines: new completers.SearchEngine(),
+-};
+-
+-const completersByName = {
+-  omni: new completers.Multi([
+-    completionSources.bookmarks,
+-    completionSources.history,
+-    completionSources.domains,
+-    completionSources.tabs,
+-    completionSources.searchEngines,
+-  ]),
+-  bookmarks: new completers.Multi([completionSources.bookmarks]),
+-  commands: new completers.Multi([completionSources.commands]),
+-  tabs: new completers.Multi([completionSources.tabs]),
+-};
++// Bastion: the Vomnibar is gone, Bastion has its own address bar.
++const completersByName = {};
+ 
+ // A query dictionary for `chrome.tabs.query` that will return only the visible tabs.
+ const visibleTabsQueryArgs = { currentWindow: true };
+@@ -678,44 +655,6 @@ const sendRequestHandlers = {
+     // specific frame that sent this request.
+     const enabledState = exclusions.isEnabledForUrl(sender.tab.url);
+ 
+-    const isTopFrame = sender.frameId == 0;
+-    if (isTopFrame) {
+-      let whichIcon;
+-      if (!enabledState.isEnabledForUrl) {
+-        whichIcon = "disabled";
+-      } else if (enabledState.passKeys.length > 0) {
+-        whichIcon = "partial";
+-      } else {
+-        whichIcon = "enabled";
+-      }
+-
+-      let iconSet = {
+-        "enabled": {
+-          "16": "../icons/action_enabled_16.png",
+-          "32": "../icons/action_enabled_32.png",
+-        },
+-        "partial": {
+-          "16": "../icons/action_partial_16.png",
+-          "32": "../icons/action_partial_32.png",
+-        },
+-        "disabled": {
+-          "16": "../icons/action_disabled_16.png",
+-          "32": "../icons/action_disabled_32.png",
+-        },
+-      };
+-
+-      if (bgUtils.isFirefox()) {
+-        // Only Firefox supports SVG icons.
+-        iconSet = {
+-          "enabled": "../icons/action_enabled.svg",
+-          "partial": "../icons/action_partial.svg",
+-          "disabled": "../icons/action_disabled.svg",
+-        };
+-      }
+-
+-      chrome.action.setIcon({ path: iconSet[whichIcon], tabId: sender.tab.id });
+-    }
+-
+     const response = Object.assign({
+       isFirefox: bgUtils.isFirefox(),
+       firefoxVersion: await bgUtils.getFirefoxVersion(),
+@@ -828,49 +767,6 @@ function majorVersionHasIncreased(previousVersion) {
+   return Utils.compareVersions(currentMajorVersion, previousMajorVersion) == 1;
+ }
+ 
+-// Show notification on upgrade.
+-async function showUpgradeMessageIfNecessary(onInstalledDetails) {
+-  const currentVersion = Utils.getCurrentVersion();
+-  // We do not show an upgrade message for patch/silent releases. Such releases have the same
+-  // major and minor version numbers.
+-  if (
+-    !majorVersionHasIncreased(onInstalledDetails.previousVersion) ||
+-    Settings.get("hideUpdateNotifications")
+-  ) {
+-    return;
+-  }
+-
+-  // NOTE(philc): These notifications use the system notification UI. So, if you don't have
+-  // notifications enabled from your browser (e.g. in Notification Settings in OSX), then
+-  // chrome.notification.create will succeed, but you won't see it.
+-  const notificationId = "VimiumUpgradeNotification";
+-  await chrome.notifications.create(
+-    notificationId,
+-    {
+-      type: "basic",
+-      iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+-      title: "Vimium Upgrade",
+-      message:
+-        `Vimium has been upgraded to version ${currentVersion}. Click here for more information.`,
+-      isClickable: true,
+-    },
+-  );
+-  if (!chrome.runtime.lastError) {
+-    chrome.notifications.onClicked.addListener(async function (id) {
+-      if (id != notificationId) {
+-        return;
+-      }
+-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+-      const tab = tabs[0];
+-      TabOperations.openUrlInNewTab({
+-        tab,
+-        tabId: tab.id,
+-        url: "https://github.com/philc/vimium/blob/master/CHANGELOG.md",
+-      });
+-    });
+-  }
+-}
+-
+ async function injectContentScriptsAndCSSIntoExistingTabs() {
+   const manifest = chrome.runtime.getManifest();
+   const contentScriptConfig = manifest.content_scripts[0];
+@@ -934,8 +830,6 @@ chrome.runtime.onInstalled.addListener(async (details) => {
+   if (shouldInjectContentScripts) {
+     injectContentScriptsAndCSSIntoExistingTabs();
+   }
+-
+-  await showUpgradeMessageIfNecessary(details);
+ });
+ 
+ // Note that this event is not fired when an incognito profile is started.
+diff --git a/content_scripts/link_hints.js b/content_scripts/link_hints.js
+index fa681f3..295ca96 100644
+--- a/content_scripts/link_hints.js
++++ b/content_scripts/link_hints.js
+@@ -154,9 +154,9 @@ const COPY_LINK_URL = {
+       if (28 < url.length) {
+         url = url.slice(0, 26) + "....";
+       }
+-      HUD.show(`Yanked ${url}`, 2000);
++      HUD.show(`Скопировано: ${url}`, 2000);
+     } else {
+-      HUD.show("No link to yank.", 2000);
++      HUD.show("Ссылки нет", 2000);
+     }
+   },
+ };
+@@ -182,9 +182,9 @@ const COPY_LINK_TEXT = {
+       if (28 < text.length) {
+         text = text.slice(0, 26) + "....";
+       }
+-      HUD.show(`Yanked ${text}`, 2000);
++      HUD.show(`Скопировано: ${text}`, 2000);
+     } else {
+-      HUD.show("No text to yank.", 2000);
++      HUD.show("Текста нет", 2000);
+     }
+   },
+ };
+@@ -451,7 +451,7 @@ class LinkHintsMode {
+     this.confirming = null;
+ 
+     if (hintDescriptors.length === 0) {
+-      HUD.show("No links to select.", 2000);
++      HUD.show("Ссылок на экране нет", 2000);
+       return;
+     }
+ 
+diff --git a/content_scripts/marks.js b/content_scripts/marks.js
+index 0e08d3b..39cda7d 100644
+--- a/content_scripts/marks.js
++++ b/content_scripts/marks.js
+@@ -35,7 +35,7 @@ const Marks = {
+   },
+ 
+   showMessage(message, keyChar) {
+-    HUD.show(`${message} \"${keyChar}\".`, 1000);
++    HUD.show(`${message} «${keyChar}»`, 1000);
+   },
+ 
+   // If <Shift> is depressed, then it's a global mark, otherwise it's a local mark. This is
+@@ -55,7 +55,7 @@ const Marks = {
+     this.mode = new Mode();
+     this.mode.init({
+       name: "create-mark",
+-      indicator: "Create mark...",
++      indicator: "Метка: нажмите букву",
+       exitOnEscape: true,
+       suppressAllKeyboardEvents: true,
+       keydown: (event) => {
+@@ -75,10 +75,10 @@ const Marks = {
+                 markName: keyChar,
+                 scrollX,
+                 scrollY,
+-              }, () => this.showMessage("Created global mark", keyChar));
++              }, () => this.showMessage("Поставлена общая метка", keyChar));
+             } else {
+               localStorage[this.getLocationKey(keyChar)] = this.getMarkString();
+-              this.showMessage("Created local mark", keyChar);
++              this.showMessage("Поставлена метка", keyChar);
+             }
+           });
+           return handlerStack.suppressEvent;
+@@ -92,7 +92,7 @@ const Marks = {
+     this.mode = new Mode();
+     this.mode.init({
+       name: "goto-mark",
+-      indicator: "Go to mark...",
++      indicator: "К метке: нажмите букву",
+       exitOnEscape: true,
+       suppressAllKeyboardEvents: true,
+       keydown: (event) => {
+@@ -105,9 +105,9 @@ const Marks = {
+               chrome.storage.local.get(key, function (items) {
+                 if (key in items) {
+                   chrome.runtime.sendMessage({ handler: "gotoMark", markName: keyChar });
+-                  HUD.show(`Jumped to global mark '${keyChar}'`, 1000);
++                  HUD.show(`Общая метка «${keyChar}»`, 1000);
+                 } else {
+-                  HUD.show(`Global mark not set '${keyChar}'`, 1000);
++                  HUD.show(`Нет общей метки «${keyChar}»`, 1000);
+                 }
+               });
+             } else {
+@@ -122,9 +122,9 @@ const Marks = {
+                 } else {
+                   globalThis.scrollTo(position.scrollX, position.scrollY);
+                 }
+-                this.showMessage("Jumped to local mark", keyChar);
++                this.showMessage("Метка", keyChar);
+               } else {
+-                this.showMessage("Local mark not set", keyChar);
++                this.showMessage("Нет метки", keyChar);
+               }
+             }
+           });
+diff --git a/content_scripts/mode_find.js b/content_scripts/mode_find.js
+index e48648e..89d73df 100644
+--- a/content_scripts/mode_find.js
++++ b/content_scripts/mode_find.js
+@@ -362,7 +362,7 @@ class FindMode extends Mode {
+     // Bail out if we don't have any query text.
+     const nextQuery = FindMode.getQuery(backwards);
+     if (!nextQuery) {
+-      HUD.show("No query to find.", 1000);
++      HUD.show("Сначала найдите что-нибудь через /", 1000);
+       return;
+     }
+ 
+@@ -373,7 +373,7 @@ class FindMode extends Mode {
+       focusFoundLink();
+       return newPostFindMode();
+     } else {
+-      return HUD.show(`No matches for '${FindMode.query.rawQuery}'`, 1000);
++      return HUD.show(`Не найдено: ${FindMode.query.rawQuery}`, 1000);
+     }
+   }
+ 
+diff --git a/content_scripts/mode_insert.js b/content_scripts/mode_insert.js
+index fb86403..b0bf287 100644
+--- a/content_scripts/mode_insert.js
++++ b/content_scripts/mode_insert.js
+@@ -63,7 +63,7 @@ class InsertMode extends Mode {
+ 
+     const defaults = {
+       name: "insert",
+-      indicator: !this.permanent && !Settings.get("hideHud") ? "Insert mode" : null,
++      indicator: !this.permanent && !Settings.get("hideHud") ? "Режим ввода, Esc выключит" : null,
+       keypress: handleKeyEvent,
+       keydown: handleKeyEvent,
+     };
+@@ -115,7 +115,7 @@ class PassNextKeyMode extends Mode {
+ 
+     super.init({
+       name: "pass-next-key",
+-      indicator: "Pass next key.",
++      indicator: "Следующая клавиша уйдёт сайту",
+       // We exit on blur because, once we lose the focus, we can no longer track key events.
+       exitOnBlur: globalThis,
+       keypress: () => {
+diff --git a/content_scripts/mode_normal.js b/content_scripts/mode_normal.js
+index a4143c2..6f56a21 100644
+--- a/content_scripts/mode_normal.js
++++ b/content_scripts/mode_normal.js
+@@ -86,7 +86,7 @@ class NormalMode extends KeyHandlerMode {
+ function enterNormalMode(count) {
+   const mode = new NormalMode();
+   mode.init({
+-    indicator: "Normal mode (pass keys disabled)",
++    indicator: "Все клавиши включены",
+     exitOnEscape: true,
+     singleton: "enterNormalMode",
+     count,
+@@ -193,7 +193,7 @@ const NormalModeCommands = {
+       if (url.length > maxLength) {
+         url = url.slice(0, maxLength - 2) + "...";
+       }
+-      HUD.show(`Yanked ${url}`, 2000);
++      HUD.show(`Скопировано: ${url}`, 2000);
+     });
+   },
+ 
+@@ -337,7 +337,7 @@ const NormalModeCommands = {
+     );
+ 
+     if (visibleInputs.length === 0) {
+-      HUD.show("There are no inputs to focus.", 1000);
++      HUD.show("Полей ввода нет", 1000);
+       return;
+     }
+ 
+diff --git a/content_scripts/mode_visual.js b/content_scripts/mode_visual.js
+index 87b1575..180c897 100644
+--- a/content_scripts/mode_visual.js
++++ b/content_scripts/mode_visual.js
+@@ -284,7 +284,7 @@ class VisualMode extends KeyHandlerMode {
+ 
+     super.init(Object.assign(options, {
+       name: options.name != null ? options.name : "visual",
+-      indicator: options.indicator != null ? options.indicator : "Visual mode",
++      indicator: options.indicator != null ? options.indicator : "Выделение",
+       // Visual mode, visual-line mode and caret mode each displace each other.
+       singleton: "visual-mode-group",
+       exitOnEscape: true,
+@@ -371,7 +371,7 @@ class VisualMode extends KeyHandlerMode {
+ 
+       if ((this.selection.type !== "Range") && (this.name !== "caret")) {
+         new CaretMode().init();
+-        return HUD.show("No usable selection, entering caret mode...", 2500);
++        return HUD.show("Выделения нет, двигайте курсор", 2500);
+       }
+     }
+   }
+@@ -399,12 +399,12 @@ class VisualMode extends KeyHandlerMode {
+     for (let i = 0, end = count; i < end; i++) {
+       const nextQuery = FindMode.getQuery(backwards);
+       if (!nextQuery) {
+-        HUD.show("No query to find.", 1000);
++        HUD.show("Сначала найдите что-нибудь через /", 1000);
+         return;
+       }
+       if (!FindMode.execute(nextQuery, { colorSelection: false, backwards })) {
+         this.movement.setSelectionRange(initialRange);
+-        HUD.show(`No matches for '${FindMode.query.rawQuery}'`, 1000);
++        HUD.show(`Не найдено: ${FindMode.query.rawQuery}`, 1000);
+         return;
+       }
+     }
+@@ -431,8 +431,7 @@ class VisualMode extends KeyHandlerMode {
+     if (15 < this.yankedText.length) {
+       message = message.slice(0, 12) + "...";
+     }
+-    const plural = this.yankedText.length === 1 ? "" : "s";
+-    HUD.show(`Yanked ${this.yankedText.length} character${plural}: \"${message}\".`, 2500);
++    HUD.show(`Скопировано: «${message}»`, 2500);
+ 
+     return this.yankedText;
+   }
+@@ -514,7 +513,7 @@ class VisualLineMode extends VisualMode {
+     if (options == null) {
+       options = {};
+     }
+-    super.init(Object.assign(options, { name: "visual/line", indicator: "Visual mode (line)" }));
++    super.init(Object.assign(options, { name: "visual/line", indicator: "Выделение строками" }));
+     return this.extendSelection();
+   }
+ 
+@@ -580,7 +579,7 @@ class CaretMode extends VisualMode {
+         this.establishInitialSelectionAnchor();
+         if (this.selection.type === "None") {
+           this.exit();
+-          HUD.show("Create a selection before entering visual mode.", 2500);
++          HUD.show("Сначала выделите что-нибудь", 2500);
+           return;
+         }
+         break;
+diff --git a/content_scripts/vimium_frontend.js b/content_scripts/vimium_frontend.js
+index 5454215..30559ef 100644
+--- a/content_scripts/vimium_frontend.js
++++ b/content_scripts/vimium_frontend.js
+@@ -250,6 +250,11 @@ const onFocus = forTrusted(function (event) {
+ globalThis.addEventListener("focus", onFocus, true);
+ globalThis.addEventListener("hashchange", checkEnabledAfterURLChange, true);
+ 
++// The popup turns the keys on and off for this site, apply that without waiting for a focus change.
++globalThis.chrome?.storage?.onChanged?.addListener((changes) => {
++  if (changes.exclusionRules && !extensionHasBeenUnloaded()) setTimeout(checkIfEnabledForUrl, 200);
++});
++
+ async function initializeOnDomReady() {
+   // Tell the background page we're in the domReady state.
+   await chrome.runtime.sendMessage({ handler: "domReady" });
+diff --git a/lib/settings.js b/lib/settings.js
+index a05f224..7414936 100644
+--- a/lib/settings.js
++++ b/lib/settings.js
+@@ -10,12 +10,12 @@ const vimiumNewTabPageUrl = "https://vimium.github.io/new-tab/";
+ const defaultOptions = {
+   scrollStepSize: 60,
+   smoothScroll: true,
+-  keyMappings: "# Insert your preferred key mappings here.",
++  keyMappings: "# Например: map s scrollDown",
+   linkHintCharacters: "sadfjklewcmpgh",
+   linkHintNumbers: "0123456789",
+   filterLinkHints: false,
+   hideHud: false,
+-  hideUpdateNotifications: false,
++  hideUpdateNotifications: true,
+   userDefinedLinkHintCss: `\
+ div > .vimiumHintMarker {
+ /* linkhint boxes */
+@@ -49,9 +49,9 @@ div > .vimiumHintMarker > .matchingCharacter {
+   // that it gets searched for first.
+ 
+   // "\bprev\b,\bprevious\b,\bback\b,<,‹,←,«,≪,<<"
+-  previousPatterns: "prev,previous,back,older,<,\u2039,\u2190,\xab,\u226a,<<",
++  previousPatterns: "назад,предыдущая,предыдущий,раньше,prev,previous,back,older,<,\u2039,\u2190,\xab,\u226a,<<",
+   // "\bnext\b,\bmore\b,>,›,→,»,≫,>>"
+-  nextPatterns: "next,more,newer,>,\u203a,\u2192,\xbb,\u226b,>>",
++  nextPatterns: "дальше,далее,следующая,следующий,вперёд,вперед,next,more,newer,>,\u203a,\u2192,\xbb,\u226b,>>",
+   // default/fall back search engine
+   searchUrl: "https://www.google.com/search?q=",
+   // put in an example search engine
+@@ -79,7 +79,7 @@ w: https://www.wikipedia.org/w/index.php?title=Special:Search&search=%s Wikipedi
+   regexFindMode: false,
+   waitForEnterForFilteredHints: true,
+   helpDialog_showAdvancedCommands: false,
+-  ignoreKeyboardLayout: false,
++  ignoreKeyboardLayout: true,
+ };
+ 
+ /*
+diff --git a/pages/help_dialog_page.html b/pages/help_dialog_page.html
+index 0736572..5d78544 100644
+--- a/pages/help_dialog_page.html
++++ b/pages/help_dialog_page.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+-<html>
++<html lang="ru">
+   <head>
+-    <title>Vimium Help</title>
++    <title>Клавиши</title>
+     <meta name="color-scheme" content="light dark">
+     <meta charset="UTF-8">
+     <link rel="stylesheet" type="text/css" href="../content_scripts/vimium.css" />
+@@ -18,14 +18,13 @@
+       <div id="dialog">
+         <header>
+           <h1>
+-            <span class="vim">Vim</span>ium Help
++            Клавиши
+             <span id="help-dialog-title"></span>
+           </h1>
+ 
+           <!-- These buttons are wrapped in a div so they vertically center more evenly. -->
+           <div>
+-            <a id="options-page" href="#">Options</a>
+-            <a href="https://github.com/philc/vimium/wiki" target="_blank">Wiki</a>
++            <a id="options-page" href="#">Настройки</a>
+             <a id="close" href="#">&times;</a>
+           </div>
+         </header>
+@@ -35,60 +34,36 @@
+         <div id="commands-section">
+           <div class="column">
+             <div></div>
+-            <h2>Navigating the page</h2>
++            <h2>По странице</h2>
+             <div data-group="navigation"></div>
+-
+-            <div></div>
+-            <h2>Navigating history</h2>
+-            <div data-group="history"></div>
+-
+-            <div></div>
+-            <h2>Using find</h2>
+-            <div data-group="find"></div>
+           </div>
+ 
+           <div class="column">
+             <div></div>
+-            <h2>Using the Vomnibar</h2>
+-            <div data-group="vomnibar"></div>
++            <h2>Назад и вперёд</h2>
++            <div data-group="history"></div>
+ 
+             <div></div>
+-            <h2>Manipulating tabs</h2>
+-            <div data-group="tabs"></div>
++            <h2>Поиск на странице</h2>
++            <div data-group="find"></div>
+ 
+             <div></div>
+-            <h2>Miscellaneous</h2>
++            <h2>Справка</h2>
+             <div data-group="misc"></div>
+           </div>
+         </div>
+ 
+         <div id="toggle-advanced">
+-          <a href="#">Show advanced commands</a>
++          <a href="#">Показать редкие</a>
+         </div>
+ 
+         <div class="divider"></div>
+ 
+         <footer>
+           <div>
+-            Enjoying Vimium?
+-            <a
+-              target="_blank"
+-              href="https://chrome.google.com/webstore/detail/vimium/dbepggeogbaibhgnhhndojpepiihcmeb/reviews"
+-            >Leave us feedback</a>.<br>
+-            Found a bug? <a
+-              target="_blank"
+-              href="https://github.com/philc/vimium/issues"
+-            >Report it here</a>.
+-          </div>
+-
+-          <div class="version-info">
+-            Version <span id="vimium-version"></span>
+-            <br>
+-            <a
+-              href="https://github.com/philc/vimium/blob/master/CHANGELOG.md"
+-              target="_blank"
+-            >What's new?</a>
++            Сделано из <a href="https://github.com/philc/vimium" target="_blank">Vimium</a>, лицензия MIT.
+           </div>
++          <div class="version-info">Версия <span id="vimium-version"></span></div>
+         </footer>
+       </div>
+     </div>
+diff --git a/pages/help_dialog_page.js b/pages/help_dialog_page.js
+index 8aaa67e..0aff870 100644
+--- a/pages/help_dialog_page.js
++++ b/pages/help_dialog_page.js
+@@ -112,6 +112,7 @@ const Page = {
+     const maxLength = 40;
+     const descEl = rowEl.querySelector(".help-description");
+     let desc = command.desc;
++    descEl.title = command.name;
+     if (options != "") {
+       const optionsString = ellipsize(options, maxLength - command.desc.length);
+       desc += ` (${optionsString})`;
+@@ -169,7 +170,7 @@ const Page = {
+   },
+ 
+   showAdvancedCommands(visible) {
+-    const caption = visible ? "Hide advanced commands" : "Show advanced commands";
++    const caption = visible ? "Скрыть редкие" : "Показать редкие";
+     document.querySelector("#toggle-advanced a").textContent = caption;
+     if (visible) {
+       Page.dialogElement.classList.add("show-advanced");
+diff --git a/pages/hud_page.js b/pages/hud_page.js
+index 9a35223..8eb56f1 100644
+--- a/pages/hud_page.js
++++ b/pages/hud_page.js
+@@ -203,8 +203,8 @@ export const handlers = {
+       document.querySelector("#hud-find-input").focus();
+     }
+     const countText = matchCount > 0
+-      ? ` (${matchCount} Match${matchCount === 1 ? "" : "es"})`
+-      : " (No matches)";
++      ? ` (найдено: ${matchCount})`
++      : " (не найдено)";
+     countEl.textContent = showMatchText ? countText : "";
+   },
+ 
+diff --git a/pages/options.html b/pages/options.html
+index 5763179..04c4df0 100644
+--- a/pages/options.html
++++ b/pages/options.html
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+-<html>
++<html lang="ru">
+   <head>
+-    <title>Vimium Options</title>
++    <title>Клавиши: настройки</title>
+     <meta charset="UTF-8">
+     <meta name="color-scheme" content="light dark">
+     <link rel="stylesheet" type="text/css" href="options.css">
+@@ -11,253 +11,162 @@
+ 
+   <body class="vimium-body">
+     <div id="wrapper">
+-      <header>Vimium Options</header>
++      <header>Клавиши: настройки</header>
+       <input type="hidden" name="settingsVersion" />
+ 
+       <div id="settings-grid-container">
+-        <h2>Excluded URLs and keys</h2>
++        <h2>Где не работать</h2>
+         <div>
+           <div id="exclusion-scroll-box">
+             <table id="exclusion-rules">
+               <tr>
+-                <td><span class="exclusion-header-text">Patterns</span></td>
+-                <td><span class="exclusion-header-text">Keys to exclude</span></td>
++                <td><span class="exclusion-header-text">Адреса</span></td>
++                <td><span class="exclusion-header-text">Какие клавиши отдать сайту</span></td>
+               </tr>
+             </table>
+           </div>
+-          <button id="exclusion-add-button">Add rule</button>
++          <button id="exclusion-add-button">Добавить сайт</button>
+         </div>
+         <div class="example">
+-          Disable Vimium on URLs.<br>
+-          "Patterns" are URL regular expressions. <code>*</code> will match zero or more characters.
+-          <br>
+-          "Keys": Vimium will exclude these keys and pass them through to the page.
++          <code>*</code> значит «что угодно». Если клавиши не указать, на сайте не работает ничего.
+         </div>
+ 
+-        <h2>Custom key mappings</h2>
++        <h2>Свои клавиши</h2>
+         <textarea name="keyMappings" type="text" spellcheck="false"></textarea>
+         <div class="example">
+-          Example syntax:<br>
++          По одной на строке:<br>
+           <pre id="exampleKeyMapping">
+-map j scrollDown
+-map z2 setZoom level=2
++map s scrollDown
+ unmap j
+-unmapAll
+-" this is a comment
+-# this is also a comment</pre>
+-          <a href="/pages/command_listing.html" target="_blank">See all available commands</a>.
++# так пишут заметку</pre>
++          Название действия появится, если навести на него мышь в справке: клавиша <strong>?</strong>.
+         </div>
+ 
+-        <h2>Custom search engines</h2>
+-        <textarea name="searchEngines" spellcheck="false"></textarea>
+-        <div class="example">
+-          Add search-engine shortcuts to the Vomnibar. Format:<br>
+-          <pre>
+-a: http://a.com/?q=%s
+-b: http://b.com/?q=%s description
+-" this is a comment
+-# this is also a comment</pre>
+-          %s is replaced with the search terms. <br>
+-          For search completion, see <a href="doc_search_completion.html" target="_blank">here</a>.
+-        </div>
+-
+-        <h2>New tab URL</h2>
+-        <div id="new-tab-url-container">
+-          <input
+-            id="vimiumNewTabPage"
+-            type="radio"
+-            name="newTabDestination"
+-            value="vimiumNewTabPage"
+-          />
+-          <label for="vimiumNewTabPage">Vimium blank new tab page</label>
+-          <div id="openVomnibarContainer">
+-            <input id="openVomnibarOnNewTabPage" type="checkbox" name="openVomnibarOnNewTabPage">
+-            <label for="openVomnibarOnNewTabPage">Open the Vomnibar when the page loads</label>
+-          </div>
+-          <input
+-            id="browserNewTabPage"
+-            type="radio"
+-            name="newTabDestination"
+-            value="browserNewTabPage"
+-          />
+-          <label for="browserNewTabPage">Browser's default new tab page</label>
+-          <input id="customUrl" type="radio" name="newTabDestination" value="customUrl" />
+-          <label for="customUrl">Custom URL</label>
+-          <input type="text" name="newTabCustomUrl" style="display: none" />
+-        </div>
+-        <div class="example">
+-          The page to open when using Vimium's "create new tab" command. To have Vimium commands
+-          work on <em>all</em> new tab pages opened by the browser, a separate Vimium new tab
+-          extension is required. See the full details <a
+-            href="https://github.com/philc/vimium/blob/master/README.md#how-to-allow-vimium-to-work-on-new-tab-pages"
+-            target="_blank"
+-          >here</a>.
+-        </div>
+-
+-        <header>Advanced Options</header>
+-
+-        <h2>Scroll step size</h2>
++        <h2>Шаг прокрутки</h2>
+         <span>
+-          <input name="scrollStepSize" type="number" />px
++          <input name="scrollStepSize" type="number" /> пикселей
+         </span>
+-        <div class="example">
+-          The size for basic movements (usually j/k/h/l).
+-        </div>
++        <div class="example">Для клавиш J, K, H и L.</div>
+ 
+         <div id="link-hint-characters-container">
+-          <h2>Characters used for link hints</h2>
++          <h2>Буквы на ссылках</h2>
+           <div class="link-hint-characters-field">
+             <input name="linkHintCharacters" type="text" />
+-            <div class="example reset-link"><a href="#">Reset</a></div>
+-          </div>
+-          <div class="example">
+-            The characters placed next to each link after typing "f" to enter link-hint mode.
++            <div class="example reset-link"><a href="#">Сбросить</a></div>
+           </div>
++          <div class="example">Появляются у ссылок после клавиши F.</div>
+         </div>
+ 
+         <div id="link-hint-numbers-container">
+-          <h2>Numbers used for link hints</h2>
++          <h2>Цифры на ссылках</h2>
+           <div class="link-hint-characters-field">
+             <input name="linkHintNumbers" type="text" />
+-            <div class="example reset-link"><a href="#">Reset</a></div>
+-          </div>
+-          <div class="example">
+-            The characters placed next to each link after typing "f" to enter link-hint mode.
++            <div class="example reset-link"><a href="#">Сбросить</a></div>
+           </div>
++          <div class="example">Появляются у ссылок после клавиши F.</div>
+         </div>
+ 
+         <div class="spacer"></div>
+ 
+         <label class="boolean-label">
+           <input name="smoothScroll" type="checkbox" />
+-          Use smooth scrolling</label>
++          Плавная прокрутка</label>
+         <div class="example"></div>
+ 
+         <h2></h2>
+         <label class="boolean-label">
+           <input name="filterLinkHints" type="checkbox" />
+-          Use the link's name and characters for link-hint filtering
++          Выбирать ссылку по её тексту
+         </label>
+-        <div class="example">
+-          In link-hint mode, this option lets you select a link by typing its text.
+-        </div>
++        <div class="example">После F печатайте слова из ссылки, а не буквы рядом с ней.</div>
+ 
+         <div id="wait-for-enter">
+           <h2></h2>
+           <label class="boolean-label">
+             <input name="waitForEnterForFilteredHints" type="checkbox" />
+-            Require <tt>Enter</tt> when filtering hints
++            Открывать такую ссылку по Enter
+           </label>
+-          <div class="example">
+-            You activate the link with <tt>Enter</tt>, <em>always</em>; so you never accidentally
+-            type Vimium commands.
+-          </div>
++          <div class="example">Иначе она откроется сама, как только останется одна.</div>
+         </div>
+ 
+         <h2></h2>
+         <label class="boolean-label">
+           <input name="grabBackFocus" type="checkbox" />
+-          Don't let pages steal the focus on load
++          Не ставить курсор в поле при открытии страницы
+         </label>
+-        <div class="example">
+-          Prevent pages from focusing an input on load (e.g. Google, Bing, etc.).
+-        </div>
++        <div class="example">Чтобы клавиши работали сразу, например на страницах поиска.</div>
+ 
+         <h2></h2>
+         <label class="boolean-label">
+           <input name="hideHud" type="checkbox" />
+-          Hide the Heads Up Display (HUD) in insert mode
++          Не показывать «Режим ввода» внизу страницы
+         </label>
+-        <div class="example">
+-          When enabled, the HUD will not be displayed in insert mode.
+-        </div>
+-
+-        <h2></h2>
+-        <label class="boolean-label">
+-          <input name="hideUpdateNotifications" type="checkbox" />
+-          Hide update notifications
+-        </label>
+-        <div class="example">
+-          When enabled, "Vimium has been updated" notifications will not be shown.
+-        </div>
++        <div class="example"></div>
+ 
+         <h2></h2>
+         <label class="boolean-label">
+           <input name="regexFindMode" type="checkbox" />
+-          Treat find queries as JavaScript regular expressions
++          Искать на странице по регулярным выражениям
+         </label>
+-        <div class="example">
+-          Switch back to plain find mode by using the <code>\R</code> escape sequence.
+-        </div>
++        <div class="example"></div>
+ 
+         <h2></h2>
+         <label class="boolean-label">
+           <input name="ignoreKeyboardLayout" type="checkbox" />
+-          Ignore keyboard layout
++          Работать в любой раскладке
+         </label>
+-        <div class="example">
+-          This forces the use of <code>en-US</code> QWERTY layout and can be helpful for non-Latin
+-          keyboards.
+-        </div>
++        <div class="example">Клавиши срабатывают и при включённой русской раскладке.</div>
+ 
+-        <h2>Previous patterns</h2>
++        <h2>Слова ссылки «Назад»</h2>
+         <div>
+           <input name="previousPatterns" type="text" />
+-          <div class="example reset-link"><a href="#">Reset</a></div>
+-        </div>
+-        <div class="example">
+-          The "navigate to previous page" command uses these patterns to find the link to follow.
++          <div class="example reset-link"><a href="#">Сбросить</a></div>
+         </div>
++        <div class="example">По ним клавиши [[ находят ссылку на прошлую страницу.</div>
+ 
+-        <h2>Next patterns</h2>
++        <h2>Слова ссылки «Дальше»</h2>
+         <div>
+           <input name="nextPatterns" type="text" />
+-          <div class="example reset-link"><a href="#">Reset</a></div>
+-        </div>
+-        <div class="example">
+-          The "navigate to next page" command uses these patterns to find the link to follow.
++          <div class="example reset-link"><a href="#">Сбросить</a></div>
+         </div>
++        <div class="example">По ним клавиши ]] находят ссылку на следующую страницу.</div>
+ 
+-        <h2>CSS for Vimium UI</h2>
++        <h2>Оформление (CSS)</h2>
+         <div>
+-          <textarea
+-            name="userDefinedLinkHintCss"
+-            class="code"
+-            type="text"
+-            spellcheck="false"
+-          ></textarea>
+-          <div class="example reset-link"><a href="#">Reset</a></div>
+-        </div>
+-        <div class="example">
+-          These styles are applied to link hints, the Vomnibar, the help dialog, the exclusions
+-          pop-up and the HUD.<br>
+-          By default, this CSS is used to style the characters next to each link hint.<br>
+-          <br>
+-          These styles are used in addition to and take precedence over Vimium's default styles.
++          <textarea name="userDefinedLinkHintCss" class="code" type="text" spellcheck="false"></textarea>
++          <div class="example reset-link"><a href="#">Сбросить</a></div>
+         </div>
++        <div class="example">Как выглядят буквы у ссылок, справка и подсказки.</div>
+ 
+-        <header>Backup and Restore</header>
+-
+-        <h2>Backup</h2>
+-        <a id="download-backup" download="vimium-options.json" href="#">Download backup</a>
+-        <div class="example">Download a backup of your settings.</div>
++        <h2>Копия настроек</h2>
++        <a id="download-backup" download="klavishi.json" href="#">Скачать файл</a>
++        <div class="example"></div>
+ 
+-        <h2>Restore</h2>
++        <h2>Вернуть из копии</h2>
+         <input id="upload-backup" type="file" accept=".json" />
+-        <div class="example">
+-          Choose a backup file to restore.
++        <div class="example"></div>
++
++        <!-- Чего в Bastion нет: своей адресной строки и страницы новой вкладки. -->
++        <div hidden>
++          <textarea name="searchEngines"></textarea>
++          <input id="vimiumNewTabPage" type="radio" name="newTabDestination" value="vimiumNewTabPage" />
++          <input id="browserNewTabPage" type="radio" name="newTabDestination" value="browserNewTabPage" />
++          <input id="customUrl" type="radio" name="newTabDestination" value="customUrl" />
++          <input type="text" name="newTabCustomUrl" />
++          <div id="openVomnibarContainer"><input type="checkbox" name="openVomnibarOnNewTabPage" /></div>
++          <input name="hideUpdateNotifications" type="checkbox" />
+         </div>
+       </div>
+ 
+       <footer>
+         <div id="footer-content">
+           <div id="footer-help-text">
+-            Type <strong>?</strong> to show the help dialog.
++            <strong>?</strong> на любой странице покажет все клавиши.
+             <br>
+-            Type <strong id="shortcut-to-save-all"></strong> to save all options.
++            <strong id="shortcut-to-save-all"></strong> сохранит настройки.
+           </div>
+           <div id="footer-save-options">
+-            <button id="save" disabled="disabled">No changes</button>
++            <button id="save" disabled="disabled">Сохранить</button>
+           </div>
+         </div>
+       </footer>
+@@ -266,10 +175,10 @@ b: http://b.com/?q=%s description
+     <template id="exclusion-rule-template">
+       <tr class="rule">
+         <td>
+-          <input type="text" name="pattern" spellcheck="false" placeholder="URL pattern" />
++          <input type="text" name="pattern" spellcheck="false" placeholder="https?://example.com/*" />
+         </td>
+         <td>
+-          <input type="text" name="passKeys" spellcheck="false" placeholder="All" />
++          <input type="text" name="passKeys" spellcheck="false" placeholder="Все" />
+         </td>
+         <td>
+           <input type="button" class="remove" value="&#x2716;" />
+diff --git a/pages/options.js b/pages/options.js
+index d1cb39e..eaf0b7a 100644
+--- a/pages/options.js
++++ b/pages/options.js
+@@ -37,7 +37,7 @@ export async function init() {
+   const onUpdated = () => {
+     maintainNewTabUrlView();
+     saveButton.disabled = false;
+-    saveButton.textContent = "Save changes";
++    saveButton.textContent = "Сохранить";
+   };
+ 
+   for (const el of document.querySelectorAll("input, textarea")) {
+@@ -275,7 +275,7 @@ export async function save() {
+   await Settings.setSettings(getSettingsFromForm());
+   const el = document.querySelector("#save");
+   el.disabled = true;
+-  el.textContent = "Saved";
++  el.textContent = "Сохранено";
+ }
+ 
+ function showElement(el, visible) {
+@@ -355,7 +355,7 @@ function onUploadBackupClicked() {
+       setFormFromSettings(Settings.getSettings());
+       const saveButton = document.querySelector("#save");
+       saveButton.disabled = true;
+-      saveButton.textContent = "Saved";
++      saveButton.textContent = "Сохранено";
+       alert("Settings have been restored from the backup.");
+     };
+   }

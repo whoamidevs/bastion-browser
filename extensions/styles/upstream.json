@@ -1,0 +1,79 @@
+{
+  "name": "Stylus",
+  "title": "Стили",
+  "version": "2.4.2101",
+  "license": "GPL-3.0",
+  "repo": "https://github.com/openstyles/stylus",
+  "commit": "80dc42c24e67017c2339af1da9c3f483b33e455a",
+  "build": [
+    "pnpm install --frozen-lockfile --config.engine-strict=false",
+    "pnpm build-chrome-mv3"
+  ],
+  "dist": "dist-chrome-mv3",
+  "drop": [
+    "sidepanel.html",
+    "js/sidepanel.js"
+  ],
+  "icons": [
+    "icon/16.png",
+    "icon/16w.png",
+    "icon/16x.png",
+    "icon/19.png",
+    "icon/19w.png",
+    "icon/19x.png",
+    "icon/32.png",
+    "icon/32w.png",
+    "icon/32x.png",
+    "icon/38.png",
+    "icon/38w.png",
+    "icon/38x.png",
+    "icon/light/16.png",
+    "icon/light/16w.png",
+    "icon/light/16x.png",
+    "icon/light/19.png",
+    "icon/light/19w.png",
+    "icon/light/19x.png",
+    "icon/light/32.png",
+    "icon/light/32w.png",
+    "icon/light/32x.png",
+    "icon/light/38.png",
+    "icon/light/38w.png",
+    "icon/light/38x.png",
+    "icon/48.png",
+    "icon/128.png"
+  ],
+  "shared": false,
+  "manifest": {
+    "permissions": [
+      "alarms",
+      "contextMenus",
+      "storage",
+      "tabs",
+      "unlimitedStorage",
+      "webNavigation",
+      "webRequest",
+      "declarativeNetRequestWithHostAccess",
+      "idle",
+      "offscreen",
+      "scripting"
+    ]
+  },
+  "messages": {
+    "description": "Свои цвета и оформление для любого сайта.",
+    "appliesUrlOption": "Адрес",
+    "cm_advancedOptions": "Другие настройки",
+    "cm_advancedOptionsHint": "Смотрите <a>описание CodeMirror 5</a>. Изменения сработают, когда откроете редактор снова.",
+    "cm_currentEditorOptions": "Настройки этого редактора",
+    "importReportEnableDisable": "Включать и выключать стили так, как в копии",
+    "panelAutoHide": "Прятать панели",
+    "panelAutoHideHint": "Открытая панель спрячется сама, если курсор ушёл с неё больше чем на секунду. Правый щелчок или долгое нажатие открывает панель с обратным поведением.",
+    "saveViaHotkey": "Сохранять при переключении клавишами",
+    "unreachableFileHint": "Файлы с компьютера расширению недоступны.",
+    "backupReminder": "<b>Сохраняйте стили в файл</b> кнопкой «Экспорт», когда меняете что-то важное: при сбое диска или профиля они могут пропасть."
+  },
+  "words": {
+    "менеджера стилей Stylus": "этого расширения",
+    "Stylus": "«Стили»"
+  },
+  "own_icons": true
+}

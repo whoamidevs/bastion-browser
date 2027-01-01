@@ -1,0 +1,35 @@
+{
+  "name": "Dark Reader",
+  "title": "Тёмная тема",
+  "version": "4.9.13801",
+  "license": "MIT",
+  "repo": "https://github.com/darkreader/darkreader",
+  "commit": "2ecc31981e46aea01011bfd9002d853bc439b4d6",
+  "build": [
+    "npm ci --ignore-scripts --no-audit --no-fund",
+    "node --max-old-space-size=3072 tasks/cli.js build --release --chrome-mv3"
+  ],
+  "dist": "build/release/chrome-mv3",
+  "drop": [
+    "ui/",
+    "icons/"
+  ],
+  "icons": [
+    "icons/dr_active_19.png",
+    "icons/dr_active_38.png",
+    "icons/dr_active_light_19.png",
+    "icons/dr_active_light_38.png"
+  ],
+  "manifest": {
+    "options_ui": null,
+    "permissions": [
+      "alarms",
+      "scripting",
+      "storage"
+    ],
+    "commands": null,
+    "content_security_policy": {
+      "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src * data:; connect-src *"
+    }
+  }
+}

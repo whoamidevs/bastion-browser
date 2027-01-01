@@ -1,0 +1,98 @@
+diff --git a/src/core/bg/config.js b/src/core/bg/config.js
+index a8b03a4..db38fa6 100644
+--- a/src/core/bg/config.js
++++ b/src/core/bg/config.js
+@@ -43,7 +43,8 @@ const EXTERNAL_CAPTURE_DENIED_EXTENSION_IDS_KEY = "externalCaptureDeniedExtensio
+ const MENU_LAYOUT_KEY = "menuLayout";
+ const AUTO_SAVE_TABS_KEY = "autoSaveTabs";
+ 
+-const BACKGROUND_SAVE_SUPPORTED = !(/Mobile.*Firefox/.test(navigator.userAgent));
++// Bastion: the page saves the file, so it goes through the browser's own downloads panel.
++const BACKGROUND_SAVE_SUPPORTED = false;
+ const BROWSER_MENUS_API_SUPPORTED = Boolean(browser.contextMenus);
+ const LEGACY_FILENAME_REPLACED_CHARACTERS = ["~", "+", "\\\\", "?", "%", "*", ":", "|", "\"", "<", ">", "\u0000-\u001f", "\u007f"];
+ 
+diff --git a/src/ui/bg/ui-button.js b/src/ui/bg/ui-button.js
+index 2d20dec..afcc20a 100644
+--- a/src/ui/bg/ui-button.js
++++ b/src/ui/bg/ui-button.js
+@@ -150,6 +150,17 @@ function init(businessApi) {
+ }
+ 
+ function onMessage(message, sender) {
++	// Bastion: the popup saves the page under it, action.onClicked never fires there.
++	if (message.method == "ui.bastionSave") {
++		return browser.tabs.get(message.tabId).then(tab => {
++			if (business.isSavingTab(tab)) {
++				business.cancelTab(tab.id);
++				return { cancelled: true };
++			}
++			business.saveTabs([tab], message.selected ? { selected: true } : { buttonClicked: true });
++			return {};
++		});
++	}
+ 	if (message.method.endsWith(".processInit")) {
+ 		const allTabsData = tabsData.getTemporary(sender.tab.id);
+ 		delete allTabsData[sender.tab.id].button;
+diff --git a/src/ui/bg/ui-menus.js b/src/ui/bg/ui-menus.js
+index 7f64bf5..5e0fa65 100644
+--- a/src/ui/bg/ui-menus.js
++++ b/src/ui/bg/ui-menus.js
+@@ -161,6 +161,10 @@ function createEntries(surface, entries, state, parentId) {
+ 
+ function isRenderable(surface, entry, state) {
+ 	const definition = ACTIONS[entry.action];
++	// Bastion: both of these save from the background, see BACKGROUND_SAVE_SUPPORTED.
++	if (/archive|auto-save/.test(entry.action)) {
++		return false;
++	}
+ 	if (!definition || (definition.surfaces && !definition.surfaces.includes(surface)) || !getContexts(surface, entry).length) {
+ 		return false;
+ 	}
+diff --git a/src/ui/pages/batch-save-urls.css b/src/ui/pages/batch-save-urls.css
+index 2cd824f..ab116f4 100644
+--- a/src/ui/pages/batch-save-urls.css
++++ b/src/ui/pages/batch-save-urls.css
+@@ -509,4 +509,8 @@ html.side-panel #viewArchiveButton {
+     .popup-content main textarea {
+         color: black;
+     }
+-}
+\ No newline at end of file
++}
++/* Bastion: the archive saves from the background, see config.js */
++#viewArchiveButton, #addToArchiveButton {
++	display: none !important;
++}
+diff --git a/src/ui/pages/options.css b/src/ui/pages/options.css
+index ae33ac0..1989804 100644
+--- a/src/ui/pages/options.css
++++ b/src/ui/pages/options.css
+@@ -913,3 +913,12 @@ html.maximized {
+     white-space: nowrap;
+     opacity: 0.7;
+ }
++
++/* Bastion: pages are saved to a file only, without clouds, bookmarks and proofs */
++details:has(> #destinationLabel), #autoSaveSection, #autoSaveTabsSection, #backgroundSaveOptions, #bookmarksOptions, #externalCapturePermissionsSection, .sync-input,
++div:has(> #proofMethodLabel),
++div:has(> #addProofLabel),
++div:has(> #woleetKeyLabel),
++div:has(> #userScriptEnabledLabel) {
++	display: none !important;
++}
+diff --git a/src/ui/pages/pendings.css b/src/ui/pages/pendings.css
+index 2ba90a4..2b582c1 100644
+--- a/src/ui/pages/pendings.css
++++ b/src/ui/pages/pendings.css
+@@ -282,4 +282,8 @@ html.side-panel #addUrlsButton {
+ 
+ #progressLabel {
+     margin-inline-start: 8px;
+-}
+\ No newline at end of file
++}
++/* Bastion: the archive saves from the background, see config.js */
++#viewArchiveButton, #addToArchiveButton {
++	display: none !important;
++}
