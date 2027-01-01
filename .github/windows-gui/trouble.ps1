@@ -84,7 +84,7 @@ try {
 } finally {
   End
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
-  Get-Content $log, "$Out\app.log"
+  Get-Content $log, "$Out\profile\bastion.log"
 }
 Passed
 if ($script:failed) { exit 1 }
