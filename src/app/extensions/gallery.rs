@@ -273,7 +273,8 @@ mod tests {
                     item.slug
                 );
                 assert_eq!(
-                    fs::read_to_string(target.join("bastion-current-tab.js"))?.replace("\r\n", "\n"),
+                    fs::read_to_string(target.join("bastion-current-tab.js"))?
+                        .replace("\r\n", "\n"),
                     include_str!("current_tab.js")
                         .replace("\r\n", "\n")
                         .replace("__BASTION_PAGE__", "null"),
