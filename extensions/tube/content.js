@@ -7,15 +7,18 @@
     shorts: `
       ytd-reel-shelf-renderer,ytd-rich-shelf-renderer[is-shorts],ytd-rich-section-renderer:has([is-shorts],a[href^="/shorts/"]),
       grid-shelf-view-model:has(a[href^="/shorts/"]),
-      :is(ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer,ytd-rich-item-renderer,ytd-notification-renderer):has(a[href^="/shorts/"]),
-      :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer):has(a[title="Shorts"]),
-      ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+      :is(ytd-video-renderer,ytd-grid-video-renderer,ytd-compact-video-renderer,ytd-rich-item-renderer,yt-lockup-view-model,ytd-notification-renderer):has(a[href^="/shorts/"]),
+      :is(ytd-guide-entry-renderer,ytd-mini-guide-entry-renderer):has(a[title="Shorts"],a[href^="/shorts"]),
       :is(yt-tab-shape,tp-yt-paper-tab)[tab-title="Shorts"]{display:none!important}`,
     home: 'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer{display:none!important}',
     related: '#related,ytd-watch-next-secondary-results-renderer{display:none!important}',
     comments: 'ytd-comments,ytd-watch-metadata + #comments,ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"]{display:none!important}',
     ends: '.ytp-ce-element,.ytp-endscreen-content,.ytp-fullscreen-grid,.ytp-suggestion-set,.ytp-autonav-endscreen-countdown-overlay{display:none!important}',
-    counts: 'ytd-watch-metadata segmented-like-dislike-button-view-model .yt-spec-button-shape-next__button-text-content,ytd-video-meta-block #metadata-line>span:first-of-type,#owner-sub-count,ytd-watch-metadata #info>span:first-child{visibility:hidden!important}',
+    counts: `
+      ytd-watch-metadata segmented-like-dislike-button-view-model :is([class*="ButtonTextContent"],[class*="button-text-content"]),
+      ytd-video-meta-block #metadata-line>span:first-of-type,
+      yt-content-metadata-view-model>div:last-child>:nth-child(1 of .ytContentMetadataViewModelMetadataText),
+      #owner-sub-count,ytd-watch-metadata #info>span:first-child{visibility:hidden!important}`,
   };
   const style = document.createElement('style');
 

@@ -53,6 +53,8 @@
   function open() {
     if (box) return;
     const found = findArticle();
+    // Голоса Windows отдаёт не сразу: просим заранее, пока человек не нажал «Вслух».
+    speechSynthesis.getVoices();
     box = document.createElement('div');
     const root = box.attachShadow({ mode: 'closed' });
     const sheet = node('div', { className: 'r', tabIndex: -1 });

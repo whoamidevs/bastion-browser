@@ -22,7 +22,7 @@
   let undone = [];
 
   const CSS = `
-    :host{all:initial!important;position:absolute!important;left:0!important;top:0!important;width:0!important;height:0!important;z-index:2147483646!important;display:block!important}
+    :host{all:initial!important;position:absolute!important;inset:0 auto auto 0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;overflow:visible!important;z-index:2147483646!important;display:block!important}
     .ink{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round;stroke-linejoin:round}
     .pad{position:fixed;inset:0;cursor:crosshair;touch-action:none}
     .pad[data-tool=hand]{display:none}.pad[data-tool=erase]{cursor:cell}
@@ -85,6 +85,8 @@
     ui.pad.addEventListener('pointerup', up);
     ui.pad.addEventListener('pointercancel', up);
     document.documentElement.append(box);
+    // Верхний слой: цвета не меняет ни фильтр «Ночи», ни сам сайт.
+    try { box.popover = 'manual'; box.showPopover(); } catch { /* хватит и z-index */ }
     paint();
   }
   function close() {
