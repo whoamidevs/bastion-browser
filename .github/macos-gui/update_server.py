@@ -3,6 +3,7 @@
 Когда образ скачан, новее ничего нет, иначе проверяемая сборка обновлялась бы по кругу."""
 import http.server
 import pathlib
+import socketserver
 import sys
 
 ROOT = pathlib.Path(sys.argv[2])
@@ -39,4 +40,10 @@ class H(http.server.BaseHTTPRequestHandler):
         print(fmt % args, flush=True)
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+class Server(socketserver.ThreadingTCPServer):
+    """Не HTTPServer: тот при запуске ищет имя компьютера в сети, на Mac это до минуты без ответа."""
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+Server(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

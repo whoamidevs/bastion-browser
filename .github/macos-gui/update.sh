@@ -26,16 +26,19 @@ run() { name=$1; kill "${server:-}" 2>/dev/null; port=$((${port:-8130}+1))
   python3 "$here/update_server.py" $port "$work/files" > "$out/$name-http.log" 2>&1 & server=$!
   profile=$work/$name; mkdir -p "$profile"
   echo '{"onboarded":true,"usage_stats":false,"crash_reports":false,"adblock_updates":false,"discord":false}' > "$profile/settings.json"
-  sleep 1
+  until_ 30 curl -s "http://127.0.0.1:$port/ready"
   open -n -a "$3" --env "BASTION_PROFILE=$profile" --env BASTION_NO_STATS=1 --env BASTION_UPDATE_URL=http://127.0.0.1:$port \
     --env "BASTION_UI_HASH=$2" --stdout "$out/$name.log" --stderr "$out/$name.err" --args "http://127.0.0.1:$port/page"; }
 asked() { grep -q "$1" "$out/$name-http.log"; }
 shot() { screencapture -x "$out/$name.png"; echo "--- $name $(date +%X)"; cat "$out/$name-http.log"; tail -n 15 "$out/$name.err"; }
 
-run offer update "$app"; until_ 40 asked releases/latest; sleep 4; shot; quit
+run offer update "$app"; until_ 40 asked releases/latest; sleep 4; shot
+need "новая версия предложена" asked releases/latest
+quit
 
 echo "$(printf '0%.0s' $(seq 64))  Bastion-9.9.9-macOS.dmg" > "$work/files/SHA256SUMS.txt"
 run damaged update:install "$app"; until_ 60 asked '\.dmg'; sleep 5; shot
+need "образ скачан" asked '\.dmg'
 need "испорченный файл не поставлен" [ "$(version)" = "$was" ]
 need "после ошибки рядом с программой ничего не осталось" [ ! -e "$stage" ]
 need "после ошибки Bastion работает" ours
@@ -44,6 +47,7 @@ quit
 echo "$good" > "$work/files/SHA256SUMS.txt"
 mkdir -p "$work/image"; hdiutil attach "$dmg" -mountpoint "$work/image" -readonly -nobrowse -quiet
 run from-image update:install "$work/image/Bastion.app"; until_ 40 asked releases/latest; sleep 6; shot
+need "новая версия найдена" asked releases/latest
 need "с образа диска обновление не скачивается" eval '! asked "\.dmg"'
 need "с образа диска Bastion продолжает работать" ours
 quit; hdiutil detach "$work/image" -force -quiet
@@ -51,6 +55,7 @@ quit; hdiutil detach "$work/image" -force -quiet
 run install update:install "$app"; until_ 40 ours; before=$(ours | head -1)
 until_ 90 eval '[ "$(version)" = 9.9.9 ]'; until_ 30 eval '! kill -0 $before'
 until_ 40 eval '[ "$(grep -c "GET /page" "$out/install-http.log")" -ge 2 ]'; sleep 4; shot
+need "до обновления Bastion работал" [ -n "$before" ]
 need "поставлена самая новая версия" [ "$(version)" = 9.9.9 ]
 need "прежний Bastion закрылся" eval '! kill -0 $before 2>/dev/null'
 need "новый Bastion один и запущен из «Программ»" [ "$(pgrep -f "^$app/Contents/MacOS/bastion" | wc -l | tr -d ' ')" = 1 ]
