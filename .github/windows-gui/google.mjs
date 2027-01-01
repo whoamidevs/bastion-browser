@@ -35,14 +35,16 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
 let log = [];
 const html = (body, title = 'Google') => `<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><meta name="referrer" content="no-referrer"><body style="font:20px sans-serif;padding:40px">${body}</html>`;
 const SELECT = 'https://accounts.google.com/gsi/select?client_id=1&ux_mode=popup&ui_mode=card&origin=https%3A%2F%2Fshop.example.com';
+// Окно идёт дальше само: подключённый к нему DevTools менял бы то, что проверяем.
+const SUBMIT = '<script>setTimeout(() => document.forms[0].submit(), 1500)</script>';
 const pages = {
   'shop.example.com/': html(`<button id="in" style="font-size:30px">Войти через Google</button><p id="who">никто</p><script>
     const o = 'https://accounts.google.com';
     addEventListener('message', (e) => { if (e.origin === o && e.data.credential) { who.textContent = e.data.credential; } });
     document.getElementById('in').onclick = () => { window.w = open('${SELECT}', 'g_credential_picker_1', 'popup=1,toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=no,resizable=no,copyhistory=no,width=500,height=600,top=100,left=300'); };
   </script>`, 'Магазин'),
-  'accounts.google.com/v3/signin/identifier': html('<form method="post" action="/v3/signin/challenge"><input name="pass" value="1"><button id="next">Далее</button></form>'),
-  'accounts.google.com/gsi/select/list': html('<form method="post" action="/gsi/transform"><input type="hidden" name="response" value="ivan"><button id="pick">Иван</button></form>'),
+  'accounts.google.com/v3/signin/identifier': html('<form method="post" action="/v3/signin/challenge"><input name="pass" value="1"></form>' + SUBMIT),
+  'accounts.google.com/gsi/select/list': html('<form method="post" action="/gsi/transform"><input type="hidden" name="response" value="ivan"></form>' + SUBMIT),
 };
 https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (request, response) => {
   const url = new URL(request.url, `https://${request.headers.host.split(':')[0]}`);
@@ -107,12 +109,10 @@ for (const [name, settings] of Object.entries(cases)) {
       return page;
     };
     const shop = await click('#in');
-    await click('#next');
-    await click('#pick');
-    const who = await until(async () => { const t = await shop.textContent('#who'); return t !== 'никто' && t; }, 10000);
+    const who = await until(async () => { const t = await shop.textContent('#who'); return t !== 'никто' && t; }, 20000);
     need(who === 'ivan', `${name}: сайт узнал, кто вошёл (${who})`);
-    need(await until(() => !all().some((p) => p.url().includes('accounts.')), 8000), `${name}: окно входа закрылось само`);
-    console.log(all().map((p) => p.url()).filter((u) => u.startsWith('https')));
+    need(await until(() => fetch(`http://127.0.0.1:${PORT}/json/list`).then((r) => r.json()).then((t) => !t.some((p) => p.url.includes('accounts.'))), 8000), `${name}: окно входа закрылось само`);
+    for (const t of await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) console.log(t.type, t.url, t.title);
     await browser.close();
   } catch (e) { need(false, `${name}: ${e}`); }
   spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f']);
