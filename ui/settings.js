@@ -350,6 +350,7 @@ function createPanels(ax) {
           ${row('Панель закладок', 'Под адресной строкой, видна, когда есть закладки. Ctrl+Shift+B', toggle('data-key', 'bookmarksBar'), 'data-kw="закладки избранное bookmarks панель закладок"')}
           ${row('Кнопка прокси', 'Щит рядом с кнопкой ИИ: виден при своём прокси и при включённом WARP. Выключили WARP щитом — щит остаётся', toggle('data-key', 'showNetBtn'), 'data-kw="прокси proxy warp vpn впн cloudflare щит обход блокировок"')}
           ${row('Островок', 'Чёлка сверху: видео на других вкладках и загрузки. Выключите — чёлки не будет совсем', toggle('data-key', 'island'), 'id="islRow" data-kw="островок чёлка челка вырез dynamic island notch"')}
+          ${row('Цвет островка', 'Чёлка и рамка видео под ней: цвета темы или чёрные, как вырез на макбуке', '<span class="seg" data-key="islandColor"><button data-v="theme">Как тема</button><button data-v="black">Чёрный</button></span>', 'id="islColorRow" data-kw="островок чёлка челка цвет тема чёрный черный рамка видео"')}
           ${row('Строго по центру', 'Чёлка всегда посередине окна и не сдвигается, сколько бы ни было вкладок. Выключено — в одну строку она встаёт в свободное место после «+»', toggle('data-key', 'islandCenter'), 'id="islCenterRow" data-kw="островок чёлка по центру середина центр посередине сдвигается двигается"')}
           ${row('Видео в островке', 'Навели мышь на чёлку — из неё вылетает видео той вкладки', toggle('data-key', 'islandVideo'), 'id="islVideoRow"')}
           ${row('Кнопка «Видео в окне»', 'В островке: видео в отдельное окошко, его можно таскать и закрыть', toggle('data-key', 'islandPip'), 'id="islPipRow"')}
@@ -664,6 +665,7 @@ function createPanels(ax) {
       $('#gpuRow').hidden = sys.platform !== 'linux';
       // Настройки островка — пока он включён: выключенного нет совсем.
       const isl = ax.A.island !== false;
+      $('#islColorRow').hidden = !isl;
       $('#islVideoRow').hidden = !isl || (!win && sys.platform !== 'linux');
       $('#uiCpuRow').hidden = sys.platform !== 'linux';
       // «Картинки в картинке» в WebKitGTK нет.

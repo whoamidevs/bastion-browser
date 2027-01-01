@@ -1,5 +1,5 @@
 'use strict';
-// Островок — чёрная чёлка посередине верхнего ряда, как вырез на макбуке.
+// Островок — чёлка в цветах темы посередине верхнего ряда, как вырез на макбуке.
 // В тишине его нет совсем. Он выезжает сверху, когда на другой вкладке видео (играет
 // или стоит на паузе) или идёт загрузка, и уезжает, когда всё кончилось. Пока он виден,
 // вкладки расступаются: в ряд вкладок вставляется пустой промежуток (.isl-gap). Порядок
@@ -59,6 +59,7 @@ function createIsland(ax) {
   // Раскрытый островок может зайти на страницу: под ним снимок страницы (Windows).
   // На Linux снимков нет — см. `inline`.
   let overPage = true;
+  let tint = ''; // цвет чёлки: сменился (тема, настройка) — рамке видео нужен новый
   let wide = false; // Linux: чёлка раскрыта вширь, кнопки прямо в ней
   let peekH = 0; // высота острова с видео (от Rust) — под неё место в боковой панели
   // Остров с видео выезжает (или выехал): с этого мига чёлка раздаётся до его ширины, в
@@ -68,8 +69,8 @@ function createIsland(ax) {
   let vidOutTimer = 0;
   // Выезд и уезд видео: длительность и кривая — как у острова (OPEN и CLOSE в
   // src/tabs/mini.rs) и у ширины чёлки (.isl.vid, .isl.vid-out в ui/styles.css).
-  const VID_IN = { ms: 460, ease: 'cubic-bezier(.3,.3,0,1)' };
-  const VID_OUT = { ms: 300, ease: 'cubic-bezier(.4,0,.2,1)' };
+  const VID_IN = { ms: 260, ease: 'cubic-bezier(.25,.5,.2,1)' };
+  const VID_OUT = { ms: 200, ease: 'cubic-bezier(.4,0,.2,1)' };
   let hadButtons = false; // в чёлке кнопки видео (а не значок звука)
   let swapTimer = 0;
   let downloads = [];
@@ -662,16 +663,18 @@ function createIsland(ax) {
   }
 
   // Где чёлка — Rust ставит под неё остров с видео (src/tabs/mini.rs). Остров заходит
-  // под низ чёлки на её скругление, и вместе они — одно чёрное целое. `from` — ширина
+  // под низ чёлки на её скругление, и вместе они — одно целое. `color` — цвет чёлки: таким
+  // же страница закрасит рамку вокруг видео. `from` — ширина
   // чёлки без видео: остров раздаётся вширь из неё, как сама чёлка; `speed` — скорость
   // анимаций (0 — без них), чтобы остров не ехал, когда чёлка прыгает сразу.
+  const color = () => ax.toHex(getComputedStyle(el).backgroundColor);
   let dockKey = '';
   function sendDock(z, from) {
     const speed = Math.round(ax.ms(1000)) / 1000;
     // В боковой панели видео выезжает под карточкой, во всю её ширину.
     const dock = !z ? null : z.mode === 'panel'
-      ? { cx: Math.round(z.cx), top: Math.round(z.top + CARD), width: Math.round(z.width), notch_top: Math.round(z.top), from: Math.round(z.width), speed }
-      : { cx: Math.round(z.cx), top: H - 8, width: VW, notch_top: 0, from: Math.round(Math.min(from || W, VW)), speed };
+      ? { cx: Math.round(z.cx), top: Math.round(z.top + CARD), width: Math.round(z.width), notch_top: Math.round(z.top), from: Math.round(z.width), speed, color: color() }
+      : { cx: Math.round(z.cx), top: H - 8, width: VW, notch_top: 0, from: Math.round(Math.min(from || W, VW)), speed, color: color() };
     const key = JSON.stringify(dock);
     if (key === dockKey) return;
     dockKey = key;
@@ -830,7 +833,7 @@ function createIsland(ax) {
     if (collapsed || hovering || (!e.movementX && !e.movementY)) return;
     hovering = true;
     clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => { if (!peek()) expand(); }, 140);
+    hoverTimer = setTimeout(() => { if (!peek()) expand(); }, 50);
   });
   el.addEventListener('mouseleave', () => {
     hovering = false;
@@ -986,7 +989,7 @@ function createIsland(ax) {
     // Настройки: островок, видео из чёлки, кнопка «видео в окне», свёрнут ли он; может ли
     // раскрытый островок зайти на страницу (есть ли под ним снимок — нет на Linux).
     configure(o) {
-      const was = [enabled, showVideo, showPip, collapsed, sidePlace, barDown, overPage].join();
+      const was = [enabled, showVideo, showPip, collapsed, sidePlace, barDown, overPage, tint].join();
       const wasOn = enabled;
       enabled = o.enabled !== false;
       if (wasOn && !enabled) forget();
@@ -997,7 +1000,8 @@ function createIsland(ax) {
       sidePlace = o.side === 'top' ? 'top' : 'panel';
       barDown = !!o.down;
       overPage = o.overPage !== false;
-      if ([enabled, showVideo, showPip, collapsed, sidePlace, barDown, overPage].join() !== was) {
+      tint = color();
+      if ([enabled, showVideo, showPip, collapsed, sidePlace, barDown, overPage, tint].join() !== was) {
         el.querySelector('.isl-r').dataset.k = '';
         sync();
       }

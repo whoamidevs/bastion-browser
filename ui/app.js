@@ -70,7 +70,7 @@
   const DEFAULTS = {
     preset: 'graphite', mode: 'dark', hue: 265, tint: 0.012, oled: false, accent: '#8b9cff',
     layout: 'one', barPos: 'top', radius: 10, gap: 6, font: 'system', customFont: '', fontSize: 12.5, speed: 1,
-    tabTitles: true, showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false,
+    tabTitles: true, showNav: true, showAiBtn: true, showNetBtn: true, bookmarksBar: true, fullUrl: false, customCss: '', aiWidth: 400, island: true, islandVideo: true, islandPip: true, islandCollapsed: false, islandSide: 'panel', islandCenter: false, islandColor: 'theme',
     // Фон из галереи (ui/backdrops.js) и показывать ли фон за панелями окна.
     bgScene: 'aurora', bgPanels: true,
     // Новая вкладка: где какие виджеты и что в них (ui/widgets.js); null — как всегда.
@@ -341,7 +341,7 @@
 
   // ---------- островок (ui/island.js) ----------
   // favHtml объявлена ниже (function), к первому вызову она уже есть.
-  const isl = createIsland({ esc, send, ms, setOverlay, favHtml: (u) => favHtml(u), tabs: () => S.tabs, active: () => S.active, layout: () => A.layout, center: () => A.islandCenter === true, collapse: (on) => setA('islandCollapsed', !!on) });
+  const isl = createIsland({ esc, send, ms, setOverlay, favHtml: (u) => favHtml(u), tabs: () => S.tabs, active: () => S.active, layout: () => A.layout, center: () => A.islandCenter === true, collapse: (on) => setA('islandCollapsed', !!on), toHex: (css) => toHex(css) });
 
   // ---------- обновления (ui/update.js) ----------
   const upd = createUpdate({ esc, send, ms, speed, setOverlay, blocked: () => overlayReasons.size > 0, copyText: (t) => copyText(t), toast: (t) => toast(t), onChange: () => panels.sync() });
@@ -748,6 +748,7 @@
     const video = win || SYS.platform === 'linux';
     // Откреплённая боковая панель большую часть времени свёрнута: островок — над страницей.
     const side = freeSide() ? 'top' : A.islandSide;
+    root.dataset.isl = A.islandColor === 'black' ? 'black' : 'theme';
     isl.configure({ enabled: A.island !== false, video: video && A.islandVideo !== false, pip: win && A.islandPip !== false, collapsed: !!A.islandCollapsed, side, down: barDown(), overPage: SYS.platform !== 'linux' });
   }
   function applyAppearance() {
