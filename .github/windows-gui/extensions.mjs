@@ -66,6 +66,8 @@ async function start(env = {}) {
   });
   browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`), 60000);
   if (!browser) throw new Error('Bastion не открыл DevTools-порт');
+  // Playwright уводит загрузки в свою временную папку, а проверить нужно путь Bastion.
+  await (await browser.newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' });
 }
 async function stop() {
   await browser.close();

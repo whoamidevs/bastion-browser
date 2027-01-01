@@ -1,5 +1,5 @@
 diff --git a/src/core/bg/config.js b/src/core/bg/config.js
-index a8b03a4..1e68d6a 100644
+index a8b03a4..db38fa6 100644
 --- a/src/core/bg/config.js
 +++ b/src/core/bg/config.js
 @@ -43,7 +43,8 @@ const EXTERNAL_CAPTURE_DENIED_EXTENSION_IDS_KEY = "externalCaptureDeniedExtensio
@@ -7,7 +7,7 @@ index a8b03a4..1e68d6a 100644
  const AUTO_SAVE_TABS_KEY = "autoSaveTabs";
  
 -const BACKGROUND_SAVE_SUPPORTED = !(/Mobile.*Firefox/.test(navigator.userAgent));
-+// Bastion: files started by an extension background never reach its downloads, so the page saves them.
++// Bastion: the page saves the file, so it goes through the browser's own downloads panel.
 +const BACKGROUND_SAVE_SUPPORTED = false;
  const BROWSER_MENUS_API_SUPPORTED = Boolean(browser.contextMenus);
  const LEGACY_FILENAME_REPLACED_CHARACTERS = ["~", "+", "\\\\", "?", "%", "*", ":", "|", "\"", "<", ">", "\u0000-\u001f", "\u007f"];
