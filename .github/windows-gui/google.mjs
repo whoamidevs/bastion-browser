@@ -1,0 +1,122 @@
+// Вход через Google в настоящем Bastion на Windows (отладочная сборка с DevTools-портом).
+// google.mjs <bastion.exe> <папка>
+// Сайт, вход Google и accounts.youtube.com — здесь же, на своём сервере: по дороге те же
+// переадресации и та же форма POST на /gsi/transform, что и у настоящего окна входа.
+// Ответ принимает страница, открывшая окно, а окно закрывается само.
+import { chromium } from 'playwright-core';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import https from 'node:https';
+import path from 'node:path';
+
+const [exe, out] = process.argv.slice(2, 4).map((p) => path.resolve(p));
+const PORT = 9333;
+const WEB = 8443;
+const SHOP = 'https://shop.example.com/';
+fs.mkdirSync(out, { recursive: true });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+async function until(test, ms = 20000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await Promise.resolve().then(test).catch(() => null);
+    if (value || Date.now() > end) return value;
+    await wait(200);
+  }
+}
+let failed = 0;
+const need = (ok, what) => {
+  if (!ok) failed++;
+  console.log(ok ? `OK: ${what}` : `::error::Не прошло: ${what}`);
+};
+
+// ---------- сайты ----------
+const [key, cert] = [path.join(out, 'key.pem'), path.join(out, 'cert.pem')];
+execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-keyout', key, '-out', cert, '-subj', '//CN=test'], { stdio: 'ignore' });
+let log = [];
+const html = (body, title = 'Google') => `<!doctype html><html lang="ru"><meta charset="utf-8"><title>${title}</title><meta name="referrer" content="no-referrer"><body style="font:20px sans-serif;padding:40px">${body}</html>`;
+const SELECT = 'https://accounts.google.com/gsi/select?client_id=1&ux_mode=popup&ui_mode=card&origin=https%3A%2F%2Fshop.example.com';
+const pages = {
+  'shop.example.com/': html(`<button id="in" style="font-size:30px">Войти через Google</button><p id="who">никто</p><script>
+    const o = 'https://accounts.google.com';
+    addEventListener('message', (e) => { if (e.origin === o && e.data.credential) { who.textContent = e.data.credential; } });
+    document.getElementById('in').onclick = () => { window.w = open('${SELECT}', 'g_credential_picker_1', 'popup=1,toolbar=no,location=no,directories=no,status=no,menubar=no,scrollbars=no,resizable=no,copyhistory=no,width=500,height=600,top=100,left=300'); };
+  </script>`, 'Магазин'),
+  'accounts.google.com/v3/signin/identifier': html('<form method="post" action="/v3/signin/challenge"><input name="pass" value="1"><button id="next">Далее</button></form>'),
+  'accounts.google.com/gsi/select/list': html('<form method="post" action="/gsi/transform"><input type="hidden" name="response" value="ivan"><button id="pick">Иван</button></form>'),
+};
+https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (request, response) => {
+  const url = new URL(request.url, `https://${request.headers.host.split(':')[0]}`);
+  let body = '';
+  request.on('data', (d) => { body += d; }).on('end', () => {
+    const at = url.hostname + url.pathname;
+    const h = request.headers;
+    const ua = /WebView2|Edg\//.exec(h['user-agent'])?.[0] || /Firefox|Chrome/.exec(h['user-agent'])?.[0];
+    if (!at.endsWith('favicon.ico')) log.push(`${request.method} ${at} ua=${ua} referer=${h.referer ?? '-'} origin=${h.origin ?? '-'} dest=${h['sec-fetch-dest']} body=${body}`);
+    const go = (to, more = {}) => { response.writeHead(302, { location: to, ...more }); response.end(); };
+    const page = (text, code = 200) => { response.writeHead(code, { 'content-type': 'text/html', 'cache-control': 'no-store' }); response.end(text); };
+    const signed = /SID=1/.test(h.cookie || '');
+    if (at === 'accounts.google.com/gsi/select') {
+      if (signed) page(pages['accounts.google.com/gsi/select/list']);
+      else go('https://accounts.google.com/v3/signin/identifier?continue=x');
+    } else if (at === 'accounts.google.com/v3/signin/challenge') go('https://accounts.youtube.com/accounts/SetSID?ssdc=1', { 'set-cookie': 'SID=1; Path=/; Domain=google.com; Secure; HttpOnly; SameSite=None' });
+    else if (at === 'accounts.youtube.com/accounts/SetSID') go('https://accounts.google.ru/accounts/SetSID');
+    else if (at === 'accounts.google.ru/accounts/SetSID') go(SELECT);
+    else if (at === 'accounts.google.com/gsi/transform') {
+      if (request.method !== 'POST') { page(html(''), 405); return; }
+      const name = new URLSearchParams(body).get('response') || 'пусто';
+      page(html(`<script>
+        fetch('/report?opener=' + !!window.opener);
+        window.opener.postMessage({ credential: ${JSON.stringify(name)} }, 'https://shop.example.com');
+        window.close();
+      </script>`));
+    } else if (pages[at]) page(pages[at]);
+    else { response.writeHead(204); response.end(); }
+  });
+}).listen(WEB, '127.0.0.1');
+
+// ---------- настройки ----------
+const shield = { shield: true, shield_traits: true, shield_edge: true, shield_origin: true, shield_prompts: true, shield_cookies: true, shield_stay: true, shield_ip: true, shield_gpc: true, shield_window: 'hide', shield_trail: 'trackers', shield_canvas: 'noise', shield_audio: 'noise' };
+const cases = {
+  'по умолчанию': {},
+  'защита': shield,
+  'Firefox': { user_agent: 'firefox' },
+  'без Referer': { referer: 'off' },
+  'Firefox, без Referer, защита': { ...shield, user_agent: 'firefox', referer: 'off' },
+};
+let n = 0;
+for (const [name, settings] of Object.entries(cases)) {
+  log = [];
+  const profile = path.join(out, `profile${++n}`);
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ onboarded: true, check_updates: false, adblock_updates: false, discord: false, search_suggest: false, start_maximized: true, ...settings }));
+  const app = spawn(exe, [SHOP], {
+    env: { ...process.env, BASTION_PROFILE: profile, BASTION_CDP_PORT: String(PORT), BASTION_NO_STATS: '1', BASTION_EXTRA_ARGS: `"--host-resolver-rules=MAP *.example.com:443 127.0.0.1:${WEB},MAP accounts.*:443 127.0.0.1:${WEB}" --ignore-certificate-errors` },
+    stdio: ['ignore', 'inherit', 'inherit'],
+  });
+  try {
+    const browser = await until(() => chromium.connectOverCDP(`http://127.0.0.1:${PORT}`), 60000);
+    const all = () => browser.contexts().flatMap((c) => c.pages());
+    const find = (css, ms) => until(async () => {
+      for (const page of all()) if (await page.evaluate((s) => !!document.querySelector(s) && document.readyState === 'complete', css).catch(() => false)) return page;
+    }, ms);
+    const click = async (css) => {
+      const page = await find(css);
+      if (!page) { console.log(`нет ${css}:`, all().map((p) => p.url())); return null; }
+      await wait(500);
+      await page.click(css, { noWaitAfter: true, timeout: 5000 }).catch((e) => console.log(css, String(e).slice(0, 300)));
+      return page;
+    };
+    const shop = await click('#in');
+    await click('#next');
+    await click('#pick');
+    const who = await until(async () => { const t = await shop.textContent('#who'); return t !== 'никто' && t; }, 10000);
+    need(who === 'ivan', `${name}: сайт узнал, кто вошёл (${who})`);
+    need(await until(() => !all().some((p) => p.url().includes('accounts.')), 8000), `${name}: окно входа закрылось само`);
+    console.log(all().map((p) => p.url()).filter((u) => u.startsWith('https')));
+    await browser.close();
+  } catch (e) { need(false, `${name}: ${e}`); }
+  spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f']);
+  console.log(`--- ${name}\n${log.join('\n')}\n`);
+  await wait(3000);
+}
+process.exit(failed ? 1 : 0);
