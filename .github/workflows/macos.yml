@@ -47,6 +47,9 @@ jobs:
       - run: packaging/macos/bundle.sh target/debug/bastion "$RUNNER_TEMP/app"
       - name: Настоящий Bastion на экране
         run: .github/macos-gui/check.sh "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app/Bastion.app"
+      - name: Обновление одной кнопкой
+        if: ${{ !cancelled() }}
+        run: .github/macos-gui/update.sh "$RUNNER_TEMP/shots/update" "$RUNNER_TEMP/app/Bastion.app"
       - name: Режим Tor с настоящей сетью
         if: ${{ !cancelled() }}
         run: .github/macos-gui/tor.sh "$RUNNER_TEMP/shots/tor" "$RUNNER_TEMP/app/Bastion.app"
