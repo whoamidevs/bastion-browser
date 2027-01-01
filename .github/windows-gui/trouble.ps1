@@ -80,7 +80,8 @@ try {
   $b = Shot $r "$Out\gone.png"
   $back = '{0:x6}' -f ($b.GetPixel($b.Width - 60, 300).ToArgb() -band 0xffffff)
   $page = Share $b $back 0.4 0.55 100 180
-  Need ($page -lt 0.5) "сайт не отвечает: подсказка есть ($page)"
+  # Кнопки подсказки почти цвета фона, поэтому не ноль: без неё ровно 1.
+  Need ($page -lt 0.8) "сайт не отвечает: подсказка есть ($page)"
 } finally {
   End
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
