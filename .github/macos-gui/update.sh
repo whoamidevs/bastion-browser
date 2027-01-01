@@ -30,7 +30,7 @@ run() { name=$1; kill "${server:-}" 2>/dev/null; port=$((${port:-8130}+1))
   open -n -a "$3" --env "BASTION_PROFILE=$profile" --env BASTION_NO_STATS=1 --env BASTION_UPDATE_URL=http://127.0.0.1:$port \
     --env "BASTION_UI_HASH=$2" --stdout "$out/$name.log" --stderr "$out/$name.err" --args "http://127.0.0.1:$port/page"; }
 asked() { grep -q "$1" "$out/$name-http.log"; }
-shot() { screencapture -x "$out/$name$1.png"; }
+shot() { screencapture -x "$out/$name.png"; echo "--- $name $(date +%X)"; cat "$out/$name-http.log"; tail -n 15 "$out/$name.err"; }
 
 run offer update "$app"; until_ 40 asked releases/latest; sleep 4; shot; quit
 
@@ -62,6 +62,5 @@ need "образ отключён" eval '! mount | grep -q Bastion-update'
 ls -la "$stage"; quit; kill $server
 
 cp "$work"/install/*.log "$out/" 2>/dev/null
-cat "$out/install-http.log"; tail -n 20 "$out"/*.err
 rm -rf "$app" "$stage"
 exit $bad
