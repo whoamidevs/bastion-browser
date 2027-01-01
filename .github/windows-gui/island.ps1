@@ -23,7 +23,7 @@ $script:n = 0
 function Same($name) {
   $b = Shot $r ('{0}\{1}.png' -f $Out, $name)
   $top = [Math]::Max(0, -$r.T)
-  $row = $b.GetPixel([int]($b.Width * 0.8), $top + 11)
+  $row = $b.GetPixel([int]($b.Width * 0.8), $top + 3)
   $notch = $b.GetPixel($cx - 120, $top + 3)
   $frame = $b.GetPixel($cx - 196, $top + 110)
   $b.Dispose()
@@ -65,6 +65,7 @@ try {
   Need (Video 'выехало') 'навели мышь: видео выехало'
   Need (Same 'цвет') 'чёлка и рамка — в цвете темы'
   # Сколько прошло от наведения (после паузы 50 мс) до целиком выехавшего видео.
+  # На машине GitHub анимации Windows выключены: выезд там сразу.
   $at = { param($re) [double]((Select-String -Path "$Out\peek.log" -Pattern $re)[0].Line -split ' ')[0] }
   $hover = & $at ' hover$'; $go = & $at 'anim open=true'; $end = & $at 'frame k=1\.000'
   Write-Host ('::notice::Подготовка {0:n0} мс, выезд {1:n0} мс' -f ($go - $hover), ($end - $go))
