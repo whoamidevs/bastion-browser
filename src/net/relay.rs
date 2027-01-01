@@ -14,7 +14,9 @@
 //! - Прокси включён, но не отвечает — соединение не открывается вовсе, а не идёт мимо
 //!   него: страницы не грузятся, пока прокси не оживёт или его не выключат.
 //! - Смена маршрута рвёт все открытые соединения: иначе живые keep-alive ходили бы
-//!   по-старому, и после «Включить» часть сайтов ещё шла бы напрямую.
+//!   по-старому, и после «Включить» часть сайтов ещё шла бы напрямую. Смена списка
+//!   исключений рвёт только соединения сайтов, у которых поменялась дорога: «Открыть без
+//!   WARP» на одном сайте не обрывает видео, звонки и загрузки в остальных вкладках.
 //! - Полузакрытие передаётся дальше: сторона, закончившая писать, шлёт FIN, а ответ
 //!   в обратную сторону ещё доходит.
 
@@ -86,7 +88,7 @@ mod reply {
 }
 
 /// Сколько ждать рукопожатия движка и ответа прокси.
-const HANDSHAKE: Duration = Duration::from_secs(15);
+const HANDSHAKE: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 15 });
 /// То же через Tor: сам он сдаётся через две минуты.
 const HANDSHAKE_TOR: Duration = Duration::from_secs(125);
 /// Сколько держать соединение без дороги.
@@ -151,12 +153,27 @@ struct Shared {
     bypass: Mutex<Vec<String>>,
     /// Растёт при каждой смене маршрута: соединение, начатое по старому, не доживёт.
     epoch: AtomicU64,
-    /// Сокеты открытых соединений: при смене маршрута их закрывают.
-    live: Mutex<HashMap<u64, [TcpStream; 2]>>,
+    /// Открытые соединения: при смене маршрута их закрывают.
+    live: Mutex<HashMap<u64, Live>>,
     next: AtomicU64,
     health: AtomicU8,
     notify: Box<dyn Fn(Health) + Send + Sync>,
     closed: AtomicBool,
+}
+
+/// Открытое соединение.
+struct Live {
+    sockets: [TcpStream; 2],
+    /// Сайт и решение списка исключений о нём; `None` — список ни при чём.
+    listed: Option<(Target, bool)>,
+}
+
+impl Live {
+    fn cut(&self) {
+        for socket in &self.sockets {
+            let _ = socket.shutdown(Shutdown::Both);
+        }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -214,8 +231,8 @@ impl Relay {
         self.shared.cut_all();
     }
 
-    /// Новый список исключений. Соединения рвутся, чтобы страница не осталась
-    /// на старом маршруте: следующая загрузка уже пойдёт напрямую.
+    /// Новый список исключений. Соединения сайтов, у которых поменялась дорога, рвутся,
+    /// чтобы страница не осталась на старой; остальные сайты живут дальше.
     pub fn set_bypass(&self, bypass: Vec<String>) {
         {
             let mut current = lock(&self.shared.bypass);
@@ -223,9 +240,8 @@ impl Relay {
                 return;
             }
             *current = bypass;
-            self.shared.epoch.fetch_add(1, Ordering::SeqCst);
         }
-        self.shared.cut_all();
+        self.shared.cut_moved();
     }
 
     /// Проверяет в фоне, отвечает ли прокси текущего маршрута; итог — через `notify`.
@@ -274,17 +290,25 @@ impl Shared {
     }
 
     /// Берёт соединение на учёт, если маршрут с `epoch` не сменился.
-    /// Проверка — под тем же замком, что и `cut_all`: соединение либо попадёт
-    /// под обрыв, либо не будет принято вовсе.
-    fn adopt(&self, id: u64, client: &TcpStream, upstream: &TcpStream, epoch: u64) -> bool {
+    /// Проверка — под тем же замком, что и `cut_all` с `cut_moved`: соединение либо
+    /// попадёт под обрыв, либо не будет принято вовсе.
+    fn adopt(
+        &self,
+        id: u64,
+        client: &TcpStream,
+        upstream: &TcpStream,
+        epoch: u64,
+        listed: Option<(Target, bool)>,
+    ) -> bool {
         let (Ok(client), Ok(upstream)) = (client.try_clone(), upstream.try_clone()) else {
             return false;
         };
         let mut live = lock(&self.live);
-        if self.epoch.load(Ordering::SeqCst) != epoch {
+        if self.epoch.load(Ordering::SeqCst) != epoch || self.moved(listed.as_ref()) {
             return false;
         }
-        live.insert(id, [client, upstream]);
+        let sockets = [client, upstream];
+        live.insert(id, Live { sockets, listed });
         true
     }
 
@@ -294,11 +318,24 @@ impl Shared {
 
     fn cut_all(&self) {
         let cut: Vec<_> = lock(&self.live).drain().collect();
-        for (_, sockets) in cut {
-            for socket in sockets {
-                let _ = socket.shutdown(Shutdown::Both);
-            }
+        for (_, live) in cut {
+            live.cut();
         }
+    }
+
+    /// Список исключений решает о сайте уже не так, как при соединении.
+    fn moved(&self, listed: Option<&(Target, bool)>) -> bool {
+        listed.is_some_and(|(target, direct)| bypassed(target, &lock(&self.bypass)) != *direct)
+    }
+
+    fn cut_moved(&self) {
+        lock(&self.live).retain(|_, live| {
+            let moved = self.moved(live.listed.as_ref());
+            if moved {
+                live.cut();
+            }
+            !moved
+        });
     }
 
     /// Запоминает, отвечает ли прокси, и говорит, если это поменялось. Итог по
@@ -368,7 +405,9 @@ fn serve(shared: &Shared, mut client: TcpStream) {
         };
         // Мимо Tor не ходит ничего, что бы ни стояло в списке.
         let through_tor = matches!(route, Route::Tor(_) | Route::Hold);
-        let route = if !through_tor && route != Route::Direct && bypassed(&target, &bypass) {
+        let listed = (!through_tor && route != Route::Direct)
+            .then(|| (target.clone(), bypassed(&target, &bypass)));
+        let route = if listed.as_ref().is_some_and(|(_, direct)| *direct) {
             Route::Direct
         } else {
             route
@@ -384,14 +423,14 @@ fn serve(shared: &Shared, mut client: TcpStream) {
         }
         match opened {
             Err(fail) => {
-                if shared.epoch.load(Ordering::SeqCst) != epoch {
+                if shared.epoch.load(Ordering::SeqCst) != epoch || shared.moved(listed.as_ref()) {
                     continue;
                 }
                 let _ = answer(&mut client, fail.code());
                 return;
             }
             Ok((upstream, early)) => {
-                if !shared.adopt(id, &client, &upstream, epoch) {
+                if !shared.adopt(id, &client, &upstream, epoch, listed) {
                     continue;
                 }
                 if answer(&mut client, reply::OK).is_ok()
@@ -586,6 +625,15 @@ fn code_for(err: &io::Error) -> u8 {
     }
 }
 
+/// Прокси принял запрос и молчит: не отвечает сайт, а не он. Иначе один долгий сайт
+/// показывал бы, что отвалился весь прокси.
+fn no_answer(err: &io::Error) -> Fail {
+    match err.kind() {
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => Fail::Code(reply::TIMED_OUT),
+        _ => Fail::Proxy,
+    }
+}
+
 /// SOCKS5 CONNECT у прокси: тот же адрес, что прислал движок.
 fn socks5_connect(
     s: &mut TcpStream,
@@ -635,7 +683,7 @@ fn socks5_connect(
     req.extend_from_slice(&target.port.to_be_bytes());
     s.write_all(&req).map_err(|_| Fail::Proxy)?;
     let mut head = [0u8; 4];
-    s.read_exact(&mut head).map_err(|_| Fail::Proxy)?;
+    s.read_exact(&mut head).map_err(|err| no_answer(&err))?;
     if head[0] != 5 {
         return Err(Fail::Proxy);
     }
@@ -675,7 +723,7 @@ fn http_connect(s: &mut TcpStream, target: &Target) -> Result<Vec<u8>, Fail> {
         if buf.len() > MAX_HTTP_HEAD {
             return Err(Fail::Proxy);
         }
-        let n = s.read(&mut chunk).map_err(|_| Fail::Proxy)?;
+        let n = s.read(&mut chunk).map_err(|err| no_answer(&err))?;
         if n == 0 {
             return Err(Fail::Proxy);
         }
@@ -1116,6 +1164,50 @@ mod tests {
             asked.recv_timeout(Duration::from_secs(5)).unwrap().1,
             "example.com"
         );
+    }
+
+    #[test]
+    fn bypassing_one_site_keeps_the_others() {
+        let echo = echo();
+        let (proxy, _asked) = fake_socks(echo);
+        let relay = Relay::start(Route::Socks5(upstream(proxy)), |_| {}).unwrap();
+        let (mut slow, code) = connect(relay.addr(), "www.slow.test", 443);
+        assert_eq!(code, reply::OK);
+        let (mut video, code) = connect(relay.addr(), "video.test", 443);
+        assert_eq!(code, reply::OK);
+        assert!(roundtrip(&mut slow) && roundtrip(&mut video));
+
+        // «Открыть без WARP» на одном сайте: рвётся только он.
+        relay.set_bypass(vec!["slow.test".into()]);
+        let mut rest = Vec::new();
+        assert!(matches!(slow.read_to_end(&mut rest), Ok(0) | Err(_)));
+        assert!(roundtrip(&mut video));
+        assert_eq!(relay.open_connections(), 1);
+
+        // Обратно через прокси: чужое соединение снова цело.
+        relay.set_bypass(Vec::new());
+        assert!(roundtrip(&mut video));
+        // А смена маршрута по-прежнему рвёт всё.
+        relay.set_route(Route::Direct);
+        assert!(!roundtrip(&mut video));
+    }
+
+    #[test]
+    fn slow_site_is_not_a_dead_proxy() {
+        // Прокси принял запрос, а сайт за ним молчит.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let proxy = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            let mut head = [0u8; 3];
+            c.read_exact(&mut head).unwrap();
+            c.write_all(&[5, 0]).unwrap();
+            let _ = io::copy(&mut c, &mut io::sink());
+        });
+        let relay = Relay::start(Route::Socks5(upstream(proxy)), |_| {}).unwrap();
+        let (_s, code) = connect(relay.addr(), "slow.test", 443);
+        assert_eq!(code, reply::TIMED_OUT);
+        assert_eq!(relay.health(), Health::Up);
     }
 
     #[test]
