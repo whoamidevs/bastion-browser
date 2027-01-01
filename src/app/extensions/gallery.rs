@@ -264,8 +264,23 @@ mod tests {
             let manifest: Value = serde_json::from_slice(&fs::read(target.join("manifest.json"))?)?;
             assert_eq!(manifest["key"], "key");
             assert_eq!(manifest["name"], item.name);
-            // Bastion запускает прослойку «текущей вкладки» только у расширений без своего фона.
-            assert!(manifest.get("background").is_none());
+            // Пакеты каталога ставятся как есть, поэтому фон должен сам начинаться с прослойки
+            // «текущей вкладки» (её добавляет extensions/port.py).
+            if let Some(worker) = manifest["background"]["service_worker"].as_str() {
+                assert!(
+                    fs::read_to_string(target.join(worker))?.contains("/bastion-current-tab.js"),
+                    "{}",
+                    item.slug
+                );
+                assert_eq!(
+                    fs::read_to_string(target.join("bastion-current-tab.js"))?.replace("\r\n", "\n"),
+                    include_str!("current_tab.js")
+                        .replace("\r\n", "\n")
+                        .replace("__BASTION_PAGE__", "null"),
+                    "{}: пересоберите port.py",
+                    item.slug
+                );
+            }
 
             let mut broken = bytes.clone();
             broken[100] ^= 1;

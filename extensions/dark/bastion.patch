@@ -1,0 +1,184 @@
+diff --git a/src/background/extension.ts b/src/background/extension.ts
+index 09c3f0e..d3ea5b5 100644
+--- a/src/background/extension.ts
++++ b/src/background/extension.ts
+@@ -371,7 +371,7 @@ export class Extension {
+             Extension.registeredContextMenus = false;
+             chrome.contextMenus.create({
+                 id: 'DarkReader-top',
+-                title: 'Dark Reader',
++                title: chrome.runtime.getManifest().name,
+             }, () => {
+                 if (chrome.runtime.lastError) {
+                     // Failed to create the context menu
+@@ -430,6 +430,7 @@ export class Extension {
+             colorScheme: ConfigManager.COLOR_SCHEMES_RAW!,
+             forcedScheme: Extension.autoState === 'scheme-dark' ? 'dark' : Extension.autoState === 'scheme-light' ? 'light' : null,
+             activeTab,
++            isActiveTabEnabled: isURLEnabled(activeTab.url, UserStorage.settings, activeTab, isAllowedFileSchemeAccess),
+             uiHighlights,
+         };
+     }
+diff --git a/src/background/index.ts b/src/background/index.ts
+index d71beb4..8430d06 100644
+--- a/src/background/index.ts
++++ b/src/background/index.ts
+@@ -1,6 +1,5 @@
+ import {canInjectScript, keepListeningToEvents} from '../background/utils/extension-api';
+ import type {ColorScheme, DebugMessageBGtoCS, DebugMessageBGtoUI, DebugMessageCStoBG, ExtensionData, News, UserSettings} from '../definitions';
+-import {getHelpURL, UNINSTALL_URL} from '../utils/links';
+ import {emulateColorScheme, isSystemDarkModeEnabled} from '../utils/media-query';
+ import {DebugMessageTypeBGtoCS, DebugMessageTypeBGtoUI, DebugMessageTypeCStoBG} from '../utils/message';
+ import {isFirefox} from '../utils/platform';
+@@ -52,11 +51,6 @@ type TestMessage = {
+ // Start extension
+ const extension = Extension.start();
+ 
+-const welcome = `  /''''\\
+- (0)==(0)
+-/__||||__\\
+-Welcome to Dark Reader!`;
+-console.log(welcome);
+ 
+ declare const __DEBUG__: boolean;
+ declare const __WATCH__: boolean;
+@@ -126,14 +120,6 @@ if (__WATCH__) {
+     };
+ 
+     listen();
+-} else if (!__DEBUG__ && !__TEST__) {
+-    chrome.runtime.onInstalled.addListener(({reason}) => {
+-        if (reason === 'install') {
+-            chrome.tabs.create({url: getHelpURL()});
+-        }
+-    });
+-
+-    chrome.runtime.setUninstallURL(UNINSTALL_URL);
+ }
+ 
+ if (__TEST__) {
+diff --git a/src/background/messenger.ts b/src/background/messenger.ts
+index 66006bb..80c7d21 100644
+--- a/src/background/messenger.ts
++++ b/src/background/messenger.ts
+@@ -1,13 +1,10 @@
+ import type {ExtensionData, Theme, TabInfo, MessageUItoBG, UserSettings, DevToolsData, MessageCStoBG, MessageBGtoUI, DevFixType} from '../definitions';
+ import {MessageTypeBGtoUI, MessageTypeUItoBG} from '../utils/message';
+-import {HOMEPAGE_URL} from '../utils/links';
+ import {isFirefox} from '../utils/platform';
+ 
+ import {makeFirefoxHappy} from './make-firefox-happy';
+ import {ASSERT} from './utils/log';
+ 
+-declare const __PLUS__: boolean;
+-
+ export interface ExtensionAdapter {
+     collect: () => Promise<ExtensionData>;
+     collectDevToolsData: () => Promise<DevToolsData>;
+@@ -52,12 +49,7 @@ export default class Messenger {
+             chrome.runtime.getURL('/ui/stylesheet-editor/index.html'),
+         ];
+         if (
+-            allowedSenderURL.includes(sender.url!) || (
+-                message.type === MessageTypeUItoBG.CHANGE_SETTINGS && (
+-                    sender.url?.startsWith(`${HOMEPAGE_URL}/activate/`) ||
+-                    (__PLUS__ && sender.url?.startsWith(`${HOMEPAGE_URL}/plus/activate/`))
+-                )
+-            )
++            allowedSenderURL.includes(sender.url!)
+         ) {
+             Messenger.adapter
+                 .waitUntilReady()
+diff --git a/src/background/tab-manager.ts b/src/background/tab-manager.ts
+index 69902a5..d853f15 100644
+--- a/src/background/tab-manager.ts
++++ b/src/background/tab-manager.ts
+@@ -319,8 +319,7 @@ export default class TabManager {
+             if (themeMessageTypes.includes(message.type)) {
+                 IconManager.setIcon({tabId, isActive: true, colorScheme: message.data?.theme?.mode ? 'dark' : 'light'});
+             } else if (message.type === MessageTypeBGtoCS.CLEAN_UP) {
+-                const isActive = TabManager.tabs[tabId]?.[0]?.url?.startsWith('https://darkreader.org/');
+-                IconManager.setIcon({tabId, isActive});
++                IconManager.setIcon({tabId, isActive: false});
+             }
+         }
+ 
+diff --git a/src/background/ui-highlights.ts b/src/background/ui-highlights.ts
+index 17c10d0..c9490ed 100644
+--- a/src/background/ui-highlights.ts
++++ b/src/background/ui-highlights.ts
+@@ -1,8 +1,6 @@
+ import {readLocalStorage, writeLocalStorage} from './utils/extension-api';
+ 
+-const proposedHighlights: string[] = [
+-    'anniversary',
+-];
++const proposedHighlights: string[] = [];
+ 
+ const KEY_UI_HIDDEN_HIGHLIGHTS = 'ui-hidden-highlights';
+ 
+diff --git a/src/defaults.ts b/src/defaults.ts
+index 7e73c07..f0cdf5e 100644
+--- a/src/defaults.ts
++++ b/src/defaults.ts
+@@ -71,7 +71,7 @@ const filterModeSites = [
+ export const DEFAULT_SETTINGS: UserSettings = {
+     schemeVersion: 0,
+     enabled: true,
+-    fetchNews: true,
++    fetchNews: false,
+     theme: DEFAULT_THEME,
+     presets: [],
+     customThemes: filterModeSites.map((url) => {
+@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
+     enabledFor: [],
+     disabledFor: [],
+     changeBrowserTheme: false,
+-    syncSettings: true,
++    syncSettings: false,
+     syncSitesFixes: false,
+     automation: {
+         enabled: isEdge && isMobile ? true : false,
+diff --git a/src/definitions.d.ts b/src/definitions.d.ts
+index e38faf5..de5b105 100644
+--- a/src/definitions.d.ts
++++ b/src/definitions.d.ts
+@@ -16,6 +16,7 @@ export interface ExtensionData {
+     colorScheme: ParsedColorSchemeConfig;
+     forcedScheme: 'dark' | 'light' | null;
+     activeTab: TabInfo;
++    isActiveTabEnabled?: boolean;
+     uiHighlights: string[];
+ }
+ 
+diff --git a/src/inject/index.ts b/src/inject/index.ts
+index 188d335..0d7196d 100644
+--- a/src/inject/index.ts
++++ b/src/inject/index.ts
+@@ -2,8 +2,6 @@ import type {DebugMessageBGtoCS, MessageBGtoCS, MessageCStoBG, MessageCStoUI, Me
+ import {isSystemDarkModeEnabled, runColorSchemeChangeDetector, stopColorSchemeChangeDetector, emulateColorScheme} from '../utils/media-query';
+ import {DebugMessageTypeBGtoCS, MessageTypeBGtoCS, MessageTypeCStoBG, MessageTypeCStoUI, MessageTypeUItoCS} from '../utils/message';
+ import {generateUID} from '../utils/uid';
+-import {HOMEPAGE_URL} from '../utils/links';
+-import {activateTheme} from '@plus/utils/theme';
+ 
+ import {writeEnabledForHost} from './cache';
+ import {runDarkThemeDetector, stopDarkThemeDetector} from './detector';
+@@ -259,17 +257,6 @@ if (!__THUNDERBIRD__) {
+     addEventListener('resume', onResume, {passive: true});
+ }
+ 
+-if (location.origin === HOMEPAGE_URL) {
+-    document.addEventListener('__darkreader_activate__', async (e) => {
+-        const {email, key} = (e as CustomEvent).detail;
+-        const result = await activateTheme(email, key);
+-        const detail = {result};
+-        document.dispatchEvent(new CustomEvent('__darkreader_activationResult__', {
+-            detail: __FIREFOX_MV2__ && typeof cloneInto === 'function' ? cloneInto(detail, window) : detail,
+-        }));
+-    }, {once: true});
+-}
+-
+ if (__TEST__) {
+     async function awaitDOMContentLoaded() {
+         if (document.readyState === 'loading') {

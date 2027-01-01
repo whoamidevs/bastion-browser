@@ -1,5 +1,0 @@
-#name{overflow-wrap:anywhere}
-#sites{max-height:153px;overflow-y:auto}
-#sites .row{min-height:38px;padding:3px 0;overflow-wrap:anywhere}
-#sites button{border:0;background:none;color:var(--t2);padding:4px 6px;border-radius:7px}
-#sites button:hover{background:var(--fill)}

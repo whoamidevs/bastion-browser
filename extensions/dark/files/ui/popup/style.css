@@ -1,0 +1,10 @@
+.sliders{margin-top:8px}
+.sliders .row{min-height:38px;padding:4px 0}
+output{width:46px;white-space:nowrap;text-align:right;color:var(--t2);font-variant-numeric:tabular-nums}
+.wide{width:100%;margin-top:8px}
+#list{margin-top:8px;max-height:170px;overflow:auto}
+#list .row{min-height:40px}
+#list .btn{height:28px;padding:0 10px;border-radius:8px}
+#host{overflow-wrap:anywhere}
+a{color:var(--acc)}
+.sliders .row>span:first-child{white-space:nowrap}

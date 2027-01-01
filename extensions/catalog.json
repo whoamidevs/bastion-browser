@@ -2,6 +2,30 @@
   "format": 1,
   "items": [
     {
+      "slug": "dark",
+      "name": "Тёмная тема",
+      "version": "4.9.13801",
+      "about": "Dark Reader в Bastion: тёмные цвета для любых сайтов, с яркостью и контрастом на ваш вкус.",
+      "how": "Откройте окошко на панели: там общий выключатель и выключатель для открытого сайта. Можно включаться вместе с тёмной темой или по времени.",
+      "access": "Работает на страницах всех сайтов, чтобы менять их цвета. Список исключений хранит у вас, наружу ничего не отправляет.",
+      "size": 395991,
+      "sha256": "c9586649329b8137d9b890a136e5995e391b8eca81a1a6fdcbb7cbf2d82ef36e",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzViNWZkNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzIzMjY1ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNODIgNzguNTAwQTM2IDM2IDAgMCAxIDUwIDMwLjMwMGEzNiAzNiAwIDEgMCA0Ny41MDAgNDUuNDAwQTM2IDM2IDAgMCAxIDgyIDc4LjUwMHoiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjZmZlMDhhIj48cGF0aCBkPSJNODcgMjhsMy4yMDAgOC44MDBMOTkgNDBsLTguODAwIDMuMjAwTDg3IDUybC0zLjIwMC04LjgwMEw3NSA0MGw4LjgwMC0zLjIwMHoiLz48Y2lyY2xlIGN4PSIxMDEiIGN5PSI2MCIgcj0iMy41MDAiLz48L2c+PC9zdmc+"
+    },
+    {
+      "slug": "dislike",
+      "name": "Дизлайки",
+      "version": "4.1.701",
+      "about": "Return YouTube Dislike в Bastion: возвращает число дизлайков под видео на YouTube.",
+      "how": "Откройте любое видео: число появится на кнопке «Не нравится», под кнопками будет полоска оценок. Цвета и вид чисел меняются в окошке.",
+      "access": "Работает только на YouTube. Номер открытого видео уходит на returnyoutubedislikeapi.com, оттуда приходит число. Ваши оценки туда не отправляются.",
+      "size": 88982,
+      "sha256": "667fabb00f8f0ce72d9dac7b0cbf92ad212f2848c64f715626529e8f2d85db1c",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmNWE1ZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2M4MWUzYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDAgMzBoMzZjNSAwIDkgMyAxMC41MDAgNy42MDBsNyAyMUM5NS44MDAgNjYgOTAuNTAwIDcyIDgzLjUwMCA3Mkg2OGwzIDE1YzEuNDAwIDctNCAxMy0xMC41MDAgMTMtMiAwLTMuODAwLTEuMjAwLTQuNjAwLTNMNDQgNzAuNTAwIDQwIDY4eiIgZmlsbD0iI2ZmZiIvPjxyZWN0IHg9IjI0IiB5PSIzMCIgd2lkdGg9IjEyIiBoZWlnaHQ9IjM4IiByeD0iNCIgZmlsbD0iI2ZmZiIgb3BhY2l0eT0iLjc1Ii8+PHJlY3QgeD0iMjQiIHk9IjEwNiIgd2lkdGg9IjgwIiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSIjZmZmIiBvcGFjaXR5PSIuMzUiLz48cmVjdCB4PSIyNCIgeT0iMTA2IiB3aWR0aD0iNjIiIGhlaWdodD0iNiIgcng9IjMiIGZpbGw9IiNmZmYiLz48L3N2Zz4="
+    },
+    {
       "slug": "video",
       "name": "Видеопульт",
       "version": "1.0.0",
@@ -14,28 +38,52 @@
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmN2E1OSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U4MzY0ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDYgMzQuNXY1OWE1IDUgMCAwIDAgNy43MDAgNC4yMDBsNDQuNTAwLTI5LjUwMGE1IDUgMCAwIDAgMC04LjQwMEw1My43MDAgMzAuMzAwYTUgNSAwIDAgMC03LjcwMCA0LjIwMHoiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMjkgNDZ2MzYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLW9wYWNpdHk9Ii42NSIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
     },
     {
-      "slug": "night",
-      "name": "Ночь",
-      "version": "1.0.0",
-      "about": "Делает тёмными сайты, у которых нет тёмной темы. Картинки и видео остаются как были.",
-      "how": "Поставили, и светлые страницы потемнели. В окошке выбирают силу, время и сайты, которые трогать не надо. На открытой странице помогает Alt+N.",
-      "access": "Работает на страницах всех сайтов, чтобы менять их цвета. Какие сайты светлые, помнит только на этом компьютере.",
-      "size": 24188,
-      "sha256": "948f101bc34ecb0959a41ae4c61d05ab26a6634e545277ed99f0db4828b54d7a",
+      "slug": "styles",
+      "name": "Стили",
+      "version": "2.4.2101",
+      "about": "Stylus в Bastion: свои цвета и оформление для любого сайта, можно взять готовые темы.",
+      "how": "Откройте сайт, нажмите на значок и на лупу: покажутся готовые темы для этого сайта. Там же можно написать свою.",
+      "access": "Работает на страницах всех сайтов, чтобы менять их вид. Списки тем и сами темы берёт с userstyles.world, userstyles.org и jsdelivr.net.",
+      "size": 944352,
+      "sha256": "352ca454b9b06ed1b8db5755d71b569909bdd37d6ddf9dd01377b44ec201fc5a",
       "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzViNWZkNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzIzMjY1ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNODIgNzguNTAwQTM2IDM2IDAgMCAxIDUwIDMwLjMwMGEzNiAzNiAwIDEgMCA0Ny41MDAgNDUuNDAwQTM2IDM2IDAgMCAxIDgyIDc4LjUwMHoiIGZpbGw9IiNmZmYiLz48ZyBmaWxsPSIjZmZlMDhhIj48cGF0aCBkPSJNODcgMjhsMy4yMDAgOC44MDBMOTkgNDBsLTguODAwIDMuMjAwTDg3IDUybC0zLjIwMC04LjgwMEw3NSA0MGw4LjgwMC0zLjIwMHoiLz48Y2lyY2xlIGN4PSIxMDEiIGN5PSI2MCIgcj0iMy41MDAiLz48L2c+PC9zdmc+"
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmYjM0NyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2YwNTYyYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNOTcgMjVjNSA0IDUgMTAgMSAxNUw3MCA3MyA1NyA2MmwyOC0zNGMzLTQgOC02IDEyLTN6IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTUyIDY2bDE0IDEyYzIgMTQtOSAyNi0yNyAyNi04IDAtMTQtMy0xNy03IDgtMSAxMS01IDEyLTEyIDEtMTAgOS0xOCAxOC0xOXoiIGZpbGw9IiNmZmYiIG9wYWNpdHk9Ii44MiIvPjwvc3ZnPg=="
     },
     {
-      "slug": "reader",
-      "name": "Читалка",
-      "version": "1.0.0",
-      "about": "Оставляет от страницы только текст и картинки, удобным шрифтом. Может прочитать вслух.",
-      "how": "Откройте статью и нажмите значок или Alt+R. Шрифт, размер и цвет бумаги меняются сверху, там же кнопка «Вслух». Закрыть: Esc.",
-      "access": "Работает на страницах всех сайтов, чтобы достать из них текст, но только когда вы нажмёте. Вслух читает голосами Windows.",
-      "size": 36866,
-      "sha256": "093cb4105a5c542535304a2cbc9bbbd05067cac4d45d8e61ee01dbf5ca25fc49",
+      "slug": "search",
+      "name": "Чистый поиск",
+      "version": "10.1.401",
+      "about": "uBlacklist в Bastion: убирает ненужные сайты из результатов поиска.",
+      "how": "Наведите курсор на результат поиска и нажмите кнопку рядом с ним: сайт больше не появится. Ещё можно открыть ненужный сайт и нажать на значок.",
+      "access": "Видит страницы поисковиков: Google, Яндекс, Bing, DuckDuckGo и других. Раз в день скачивает с GitHub разметку этих поисковиков. Список сайтов хранит на компьютере.",
+      "size": 1622865,
+      "sha256": "cb490a45426ffda7a8f281f264bd63d9d30a2766b9fe1f9ca5c519098a81f27a",
       "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmYjM1YyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U4NzAyYSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNjQgNDNjLTktNy0yMi05LTM2LTguNTAwYTQgNCAwIDAgMC00IDRWODhhNCA0IDAgMCAwIDQgNGMxMy0uNCAyNyAxLjYwMCAzNiA5eiIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik02NCA0M2M5LTcgMjItOSAzNi04LjUwMGE0IDQgMCAwIDEgNCA0Vjg4YTQgNCAwIDAgMS00IDRjLTEzLS40LTI3IDEuNjAwLTM2IDl6IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii43OCIvPjxnIHN0cm9rZT0iI2Q4NjQxZiIgc3Ryb2tlLXdpZHRoPSI1IiBzdHJva2UtbGluZWNhcD0icm91bmQiPjxwYXRoIGQ9Ik0zNiA1MWM2IC4zIDExIDEuMjAwIDE2IDNNMzYgNjVjNiAuMyAxMSAxLjIwMCAxNiAzTTc2IDU0YzUtMS44MDAgMTAtMi43MDAgMTYtM003NiA2OGM1LTEuODAwIDEwLTIuNzAwIDE2LTMiLz48L2c+PC9zdmc+"
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJxIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM0YWE4ZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMxYTYyZDYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjMwIiBmaWxsPSJ1cmwoI2JxKSIvPjxjaXJjbGUgY3g9IjU3IiBjeT0iNTciIHI9IjI5IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9Ii4yIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOSIvPjxwYXRoIGQ9Ik03OSA3OWwyMiAyMiIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjExIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNNDQgNTdoMjYiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI5IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48L3N2Zz4="
+    },
+    {
+      "slug": "save",
+      "name": "Страница в файл",
+      "version": "1.52.1",
+      "about": "SingleFile в Bastion: сохраняет страницу целиком в один файл HTML, с картинками и оформлением.",
+      "how": "Откройте страницу и нажмите в окошке «Сохранить страницу». Если выделить часть текста, можно сохранить только её.",
+      "access": "Работает на страницах всех сайтов, чтобы собрать файл. Скачивает картинки и шрифты страницы, сам файл остаётся на компьютере.",
+      "size": 1429799,
+      "sha256": "f0b624d35bc2a41b53cac39c3710b4610fc8b6eb4b003263b4a13df93255ed26",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2E1OGJmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzZhM2ZkOCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNNDAgMjJoMzRsMjIgMjJ2NTJhMTAgMTAgMCAwIDEtMTAgMTBINDBhMTAgMTAgMCAwIDEtMTAtMTBWMzJhMTAgMTAgMCAwIDEgMTAtMTB6IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTc0IDIybDIyIDIySDgyYTggOCAwIDAgMS04LTh6IiBmaWxsPSIjY2RiY2ZmIi8+PHBhdGggZD0iTTYzIDU0djMwTTUwIDczbDEzIDEzIDEzLTEzIiBmaWxsPSJub25lIiBzdHJva2U9IiM2YTNmZDgiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+"
+    },
+    {
+      "slug": "keys",
+      "name": "Клавиши",
+      "version": "2.4.201",
+      "about": "Vimium в Bastion: ходить по сайтам с клавиатуры, без мыши.",
+      "how": "Нажмите F, и у каждой ссылки появятся буквы: наберите их, и ссылка откроется. J и K прокручивают, Shift+H возвращает назад, ? показывает все клавиши.",
+      "access": "Работает на страницах всех сайтов, чтобы находить ссылки и слушать клавиши. Нажатия никуда не записывает.",
+      "size": 170667,
+      "sha256": "9343f7078a01c19cc4c237c37fd2c9a8081f5c4ed47fcb19320bcaad24792b9c",
+      "min_bastion": "0.13.0",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzM4Yzk4YSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzBjN2Y2MyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyNiIgeT0iMzAiIHdpZHRoPSI3NiIgaGVpZ2h0PSI3MCIgcng9IjE3IiBmaWxsPSIjMDc1YTQ2IiBvcGFjaXR5PSIuNTUiLz48cmVjdCB4PSIyNiIgeT0iMjQiIHdpZHRoPSI3NiIgaGVpZ2h0PSI2OCIgcng9IjE3IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTUyIDc2VjQwaDI3TTUyIDU4aDIxIiBmaWxsPSJub25lIiBzdHJva2U9IiMwYzdmNjMiIHN0cm9rZS13aWR0aD0iOSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+"
     },
     {
       "slug": "marker",
@@ -50,54 +98,6 @@
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmZDc1ZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2Y3YTkxYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyNCIgeT0iODIiIHdpZHRoPSI4MCIgaGVpZ2h0PSIxOCIgcng9IjYiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iLjg1Ii8+PHBhdGggZD0iTTQ3IDcwIDgzIDI1YTcgNyAwIDAgMSA5LjgwMC0xLjEwMGw3LjgwMCA2LjIwMGE3IDcgMCAwIDEgMS4xMDAgOS44MDBMNjYgODV6IiBmaWxsPSIjMmEyYTMzIi8+PHBhdGggZD0iTTQ3IDcwbDE5IDE1LTcgNS41MDAtMTcuNTAwLjUwMC0xLjUwMC0zeiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg=="
     },
     {
-      "slug": "draft",
-      "name": "Черновик",
-      "version": "1.0.0",
-      "about": "Сохраняет то, что вы пишете на сайтах. Вкладка закрылась, а текст не пропал.",
-      "how": "Пишите как обычно. Вернулись на страницу с пустым полем, и рядом появится «Вернуть черновик». Все тексты за 30 дней лежат в окошке.",
-      "access": "Работает на страницах всех сайтов и видит, что вы пишете в больших полях. Пароли, коды и данные карт не сохраняет. Тексты хранятся только на этом компьютере.",
-      "size": 27899,
-      "sha256": "5f026f37065a6c75a2f18393da166f1013046d203d12416ef5c3fc4cc8692c11",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzVmZDM5YSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE1OWE2YyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNMzYgMjhoNDBsMjAgMjB2NDhhNiA2IDAgMCAxLTYgNkgzNmE2IDYgMCAwIDEtNi02VjM0YTYgNiAwIDAgMSA2LTZ6IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTc2IDI4djE0YTYgNiAwIDAgMCA2IDZoMTR6IiBmaWxsPSIjMGY3YTU1IiBmaWxsLW9wYWNpdHk9Ii4zNSIvPjxnIHN0cm9rZT0iIzE1OWE2YyIgc3Ryb2tlLXdpZHRoPSI2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIGZpbGw9Im5vbmUiPjxwYXRoIGQ9Ik00MyA2MGgzNk00MyA3NGgyNCIvPjxwYXRoIGQ9Ik00MyA4OGgxMCIvPjwvZz48L3N2Zz4="
-    },
-    {
-      "slug": "pen",
-      "name": "Карандаш",
-      "version": "1.0.0",
-      "about": "Рисуйте поверх любой страницы: обводите, ставьте стрелки, подчёркивайте.",
-      "how": "Нажмите значок или Alt+P, и внизу появится панель с инструментами. Ctrl+Z отменяет, Esc убирает рисунок. Чтобы показать кому-то, сделайте снимок экрана: Win+Shift+S.",
-      "access": "Работает на страницах всех сайтов, чтобы рисовать поверх них. Содержимое страниц не читает, рисунки не сохраняет.",
-      "size": 29205,
-      "sha256": "28615a168ee162d918b38f5936e54abc17323cc59f4bc70c7614433c8724820b",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmOGZiMSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2UwNDQ3YyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNMzQgOTVjMTAtMTQgMTggNiAyOC01czE2LTQgMzItMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjYiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTQwIDY2IDc4IDI4YTcgNyAwIDAgMSA5LjkwMCAwbDguMTAwIDguMTAwYTcgNyAwIDAgMSAwIDkuOTAwTDU4IDg0eiIgZmlsbD0iI2ZmZiIvPjxwYXRoIGQ9Ik00MCA2NmwxOCAxOC0yMC41MDAgNWEzIDMgMCAwIDEtMy41MDAtMy41MDB6IiBmaWxsPSIjNWExMjMzIi8+PC9zdmc+"
-    },
-    {
-      "slug": "copy",
-      "name": "Копирка",
-      "version": "1.0.0",
-      "about": "Возвращает выделение, копирование, вставку и правую кнопку там, где сайт их запретил.",
-      "how": "Сайт не даёт скопировать? Нажмите значок и включите «На этом сайте». К скопированному тексту сайт больше ничего не допишет.",
-      "access": "Работает на страницах всех сайтов, но меняет их только там, где вы включили. Что вы копируете, не читает.",
-      "size": 19573,
-      "sha256": "d920f4eb9c0e423a4c909dbf170af0c4c502870e22c2a373fa065803ae10e207",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzZmYzNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzM0NzhlNSIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyOCIgeT0iMjgiIHdpZHRoPSI1MCIgaGVpZ2h0PSI1OCIgcng9IjkiIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iLjU1Ii8+PHJlY3QgeD0iNDYiIHk9IjQyIiB3aWR0aD0iNTQiIGhlaWdodD0iNjAiIHJ4PSI5IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0ibTU5IDczIDEwIDEwIDE4LTIxIiBmaWxsPSJub25lIiBzdHJva2U9IiMyYTY4ZDAiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+"
-    },
-    {
-      "slug": "tube",
-      "name": "Тихий YouTube",
-      "version": "1.0.0",
-      "about": "Убирает с YouTube то, что затягивает: Shorts, ленту на главной, рекомендации и комментарии.",
-      "how": "Сразу спрятаны Shorts и видео поверх конца ролика. Остальное включается в окошке, и страница меняется на глазах.",
-      "access": "Работает только на youtube.com: прячет там лишнее. Что вы смотрите, никуда не передаёт.",
-      "size": 19285,
-      "sha256": "b64e8c6bbd189b5cef58d083df09999725bacfdcd8cced6283cdb26d2aef00db",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzdkODU5NyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzNjNDI1MiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cmVjdCB4PSIyNCIgeT0iMzYiIHdpZHRoPSI4MCIgaGVpZ2h0PSI1NiIgcng9IjE2IiBmaWxsPSIjZmZmIi8+PHBhdGggZD0iTTU2IDUxdjI2bDIyLTEzeiIgZmlsbD0iI2U4MzY0ZiIvPjxwYXRoIGQ9Ik0yOCAxMDAgMTAwIDI4IiBzdHJva2U9IiMzYzQyNTIiIHN0cm9rZS13aWR0aD0iMTYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0yOCAxMDAgMTAwIDI4IiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"
-    },
-    {
       "slug": "focus",
       "name": "Фокус",
       "version": "1.0.0",
@@ -108,18 +108,6 @@
       "sha256": "fb67cd0d8c7ff6b50c889379a82b0b289343cbd938d9c988257cc5abec0b8068",
       "min_bastion": "0.13.0",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzRmYjNmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzI1NjNlYiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSIzNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjM4IiBzdHJva2Utd2lkdGg9IjExIi8+PHBhdGggZD0iTTY0IDI5YTM1IDM1IDAgMSAxLTMzLjMwMCA0NS44MDAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iNjQiIGN5PSI2NCIgcj0iMTEiIGZpbGw9IiNmZmYiLz48L3N2Zz4="
-    },
-    {
-      "slug": "time",
-      "name": "Время",
-      "version": "1.0.0",
-      "about": "Показывает, на какие сайты ушёл день и как прошла неделя.",
-      "how": "Ничего включать не нужно: время идёт, пока вы смотрите на страницу или на ней играет видео. Итоги в окошке, там же можно всё стереть.",
-      "access": "Работает на страницах всех сайтов, чтобы считать время. Запоминает только адрес сайта и минуты за 60 дней, на этом компьютере.",
-      "size": 21919,
-      "sha256": "262c65b20da237f73d8dfa6f316f29453bedc11244539e62f123c150959221a4",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzRmZDBjNCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzEyODU4ZiIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48ZyBmaWxsPSIjZmZmIj48cmVjdCB4PSIyOCIgeT0iNjYiIHdpZHRoPSIxNyIgaGVpZ2h0PSIzNCIgcng9IjYiIGZpbGwtb3BhY2l0eT0iLjciLz48cmVjdCB4PSI1NS41MDAiIHk9IjQ2IiB3aWR0aD0iMTciIGhlaWdodD0iNTQiIHJ4PSI2Ii8+PHJlY3QgeD0iODMiIHk9IjI4IiB3aWR0aD0iMTciIGhlaWdodD0iNzIiIHJ4PSI2IiBmaWxsLW9wYWNpdHk9Ii44NSIvPjwvZz48L3N2Zz4="
     },
     {
       "slug": "cat",
@@ -144,18 +132,6 @@
       "sha256": "f22ac70c71b80d494a542ec067e9842019756c191bfd0f3f31a48bd7f4a924cd",
       "min_bastion": "0.13.0",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iIzVhZDFlNiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJhN2ZkMCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48ZyBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBmaWxsPSJub25lIj48ZyBpZD0iYSI+PHBhdGggZD0iTTY0IDY0VjI2TTUyLjUwMCAzMy41MDAgNjQgNDRsMTEuNTAwLTEwLjUwMCIvPjwvZz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSg2MCA2NCA2NCkiLz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSgxMjAgNjQgNjQpIi8+PHVzZSBocmVmPSIjYSIgdHJhbnNmb3JtPSJyb3RhdGUoMTgwIDY0IDY0KSIvPjx1c2UgaHJlZj0iI2EiIHRyYW5zZm9ybT0icm90YXRlKDI0MCA2NCA2NCkiLz48dXNlIGhyZWY9IiNhIiB0cmFuc2Zvcm09InJvdGF0ZSgzMDAgNjQgNjQpIi8+PC9nPjwvc3ZnPg=="
-    },
-    {
-      "slug": "spark",
-      "name": "Искры",
-      "version": "1.0.0",
-      "about": "За курсором тянутся искры, звёзды, пузыри или сердечки, а щелчок рассыпает конфетти.",
-      "how": "Нажмите значок, выберите след и проверьте его прямо в окошке. Щелчкам и чтению он не мешает.",
-      "access": "Работает на страницах всех сайтов, чтобы рисовать поверх них. Содержимое страниц не читает.",
-      "size": 25564,
-      "sha256": "dcdfac497e7f063fbcc35d5a667f085f5944726d60509fc208517ec88ca2f1f8",
-      "min_bastion": "0.13.0",
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgyPSIwIiB5Mj0iMSI+PHN0b3Agc3RvcC1jb2xvcj0iI2ZmOWZmMCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzhiNDVlMCIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4IiByeD0iMzAiIGZpbGw9InVybCgjZykiLz48cGF0aCBkPSJNMzYgMjhsNDIgMTcuNTAwYTQgNCAwIDAgMS0uNCA3LjUwMEw2MSA1OGwtNS41MDAgMTYuNTAwYTQgNCAwIDAgMS03LjUwMC4zTDMxIDMzLjUwMEE0IDQgMCAwIDEgMzYgMjh6IiBmaWxsPSIjZmZmIi8+PGcgZmlsbD0iI2ZmZTI3YSI+PHBhdGggZD0iTTg0IDY2bDQuNTAwIDEyLjUwMEwxMDEgODNsLTEyLjUwMCA0LjUwMEw4NCAxMDBsLTQuNTAwLTEyLjUwMEw2NyA4M2wxMi41MDAtNC41MDB6Ii8+PGNpcmNsZSBjeD0iOTQiIGN5PSI1NSIgcj0iNC41MDAiLz48Y2lyY2xlIGN4PSI1OSIgY3k9Ijk1IiByPSI0LjUwMCIvPjwvZz48L3N2Zz4="
     }
   ]
 }

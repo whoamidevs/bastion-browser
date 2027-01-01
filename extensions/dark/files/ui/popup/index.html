@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Тёмная тема</title><link rel="stylesheet" href="../../ui.css"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><img src="../../icon-128.png" alt=""><div><b>Тёмная тема</b><small>Тёмные цвета для любых сайтов</small></div></header>
+<div class="card">
+  <label class="row"><span>Затемнять сайты</span><input type="checkbox" id="on"></label>
+  <label class="row" id="here"><span><span id="host"></span><small id="why"></small></span><input type="checkbox" id="this"></label>
+</div>
+<h2>Цвета</h2>
+<div class="seg" id="mode"><button data-v="1">Тёмные</button><button data-v="0">Мягкие светлые</button></div>
+<div class="card sliders">
+  <label class="row"><span>Яркость</span><input type="range" id="brightness" min="50" max="150"><output></output></label>
+  <label class="row"><span>Контраст</span><input type="range" id="contrast" min="50" max="150"><output></output></label>
+  <label class="row"><span>Теплота</span><input type="range" id="sepia" min="0" max="100"><output></output></label>
+  <label class="row"><span>Серость</span><input type="range" id="grayscale" min="0" max="100"><output></output></label>
+</div>
+<button class="btn wide" id="reset" hidden>Вернуть обычные цвета</button>
+<h2>Когда</h2>
+<div class="seg" id="when"><button data-v="">Всегда</button><button data-v="system">По теме</button><button data-v="time">С 18 до 9</button></div>
+<h2>Какие сайты</h2>
+<div class="seg" id="sites"><button data-v="all">Все</button><button data-v="some">Только выбранные</button></div>
+<div class="card" id="list" hidden></div>
+<p class="note" id="tip"></p>
+<p class="note">Сделано из <a href="https://github.com/darkreader/darkreader" target="_blank">Dark Reader</a>, лицензия MIT.</p>
+<script src="../../ui.js"></script><script src="index.js"></script>
+</body></html>

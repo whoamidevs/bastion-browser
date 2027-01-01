@@ -1,0 +1,5 @@
+.demo{position:relative;display:flex;justify-content:center;gap:22px;margin:0 0 12px;padding:14px 14px 20px;border-radius:14px;background:var(--card);font-weight:500}
+.demo i{position:absolute;left:50%;bottom:12px;width:190px;height:3px;margin-left:-95px;border-radius:2px;background:linear-gradient(90deg,var(--like,var(--t1)) 92%,var(--dislike,var(--t2)) 92%)}
+.demo .up{color:var(--up,inherit)}
+.demo .down{color:var(--down,inherit)}
+a{color:var(--acc)}

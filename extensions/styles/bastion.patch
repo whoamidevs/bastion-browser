@@ -1,0 +1,40 @@
+diff --git a/src/css/global.css b/src/css/global.css
+index c20d994..40f09ee 100644
+--- a/src/css/global.css
++++ b/src/css/global.css
+@@ -591,3 +591,8 @@ body {
+ /*AUTO-GENERATED-ICON*/ .i-undo::after { content: "↶"; }
+ /*AUTO-GENERATED-ICON*/ .i-update-check::after { content: "⟳"; }
+ /*AUTO-GENERATED-ICON*/ .i-v::after { content: "⋁"; }
++
++/* Bastion: no cloud sync and no webRequestBlocking in this copy */
++.sync-options, #sync-styles, .webRequestBlocking, .webRequestBlocking + .sites {
++  display: none !important;
++}
+diff --git a/src/js/prefs.js b/src/js/prefs.js
+index fe746aa..b49193d 100644
+--- a/src/js/prefs.js
++++ b/src/js/prefs.js
+@@ -85,7 +85,7 @@ const defaults = {
+   'manage.minColumnWidth': 750,
+   // the new compact layout doesn't look good on Android yet
+   [pManageNewUi]: true,
+-  [pFavicons]: true,              // show favicons for the sites in applies-to
++  [pFavicons]: false,             // show favicons for the sites in applies-to
+   [pFaviconsGray]: false,         // gray out favicons
+   [pManageNewUiTargets]: 3,       // max number of applies-to targets visible: 0 = none
+   'manage.newUI.sort': 'title,asc',
+diff --git a/src/manage.html b/src/manage.html
+index ba942cd..0dd5192 100644
+--- a/src/manage.html
++++ b/src/manage.html
+@@ -260,8 +260,7 @@
+           ['userstyles.world/explore', /*i18n*/'linkGetShareStyles'],
+           ['uso.kkx.one/browse/styles', /*i18n*/'linkGetStyles'],
+           ['github.com/openstyles/stylus/wiki', /*i18n*/'linkGetHelp'],
+-          ['github.com/openstyles/stylus', , 'GitHub'],
+-          ['explore.transifex.com/github-7/Stylus/', /*i18n*/'linkTranslate'],
++          ['github.com/openstyles/stylus', , 'Сделано из Stylus, GPL-3.0'],
+         ], ([url, tl, text]) => { if (tl) { %>
+           <a href="https://<%= url %>" target="_blank" class="target" i18n="<%= tl %>"></a>
+         <% } else { %>

@@ -1,0 +1,39 @@
+diff --git a/src/ui/bg/ui-button.js b/src/ui/bg/ui-button.js
+index 2d20dec..afcc20a 100644
+--- a/src/ui/bg/ui-button.js
++++ b/src/ui/bg/ui-button.js
+@@ -150,6 +150,17 @@ function init(businessApi) {
+ }
+ 
+ function onMessage(message, sender) {
++	// Bastion: the popup saves the page under it, action.onClicked never fires there.
++	if (message.method == "ui.bastionSave") {
++		return browser.tabs.get(message.tabId).then(tab => {
++			if (business.isSavingTab(tab)) {
++				business.cancelTab(tab.id);
++				return { cancelled: true };
++			}
++			business.saveTabs([tab], message.selected ? { selected: true } : { buttonClicked: true });
++			return {};
++		});
++	}
+ 	if (message.method.endsWith(".processInit")) {
+ 		const allTabsData = tabsData.getTemporary(sender.tab.id);
+ 		delete allTabsData[sender.tab.id].button;
+diff --git a/src/ui/pages/options.css b/src/ui/pages/options.css
+index ae33ac0..417fe76 100644
+--- a/src/ui/pages/options.css
++++ b/src/ui/pages/options.css
+@@ -913,3 +913,12 @@ html.maximized {
+     white-space: nowrap;
+     opacity: 0.7;
+ }
++
++/* Bastion: pages are saved to a file only, without clouds, bookmarks and proofs */
++details:has(> #destinationLabel), #bookmarksOptions, #externalCapturePermissionsSection, .sync-input,
++div:has(> #proofMethodLabel),
++div:has(> #addProofLabel),
++div:has(> #woleetKeyLabel),
++div:has(> #userScriptEnabledLabel) {
++	display: none !important;
++}

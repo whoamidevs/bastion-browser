@@ -1,0 +1,50 @@
+{
+  "name": "Vimium",
+  "title": "Клавиши",
+  "version": "2.4.201",
+  "license": "MIT",
+  "repo": "https://github.com/philc/vimium",
+  "commit": "e66c09c256da535eab0f292ac92a733d80ce68c1",
+  "only": [
+    "manifest.json",
+    "background_scripts/",
+    "content_scripts/",
+    "lib/",
+    "pages/",
+    "resources/"
+  ],
+  "drop": [
+    "background_scripts/(completion/|reload)",
+    "pages/(action|command_listing|doc|reload|vomnibar)"
+  ],
+  "manifest": {
+    "background": {
+      "scripts": null
+    },
+    "browser_specific_settings": null,
+    "permissions": [
+      "storage",
+      "scripting",
+      "webNavigation",
+      "clipboardWrite",
+      "clipboardRead"
+    ],
+    "action": {
+      "default_area": null,
+      "default_popup": "popup.html"
+    },
+    "web_accessible_resources": [
+      {
+        "resources": [
+          "content_scripts/vimium.css",
+          "pages/hud_page.html",
+          "pages/help_dialog_page.html",
+          "resources/tlds.txt"
+        ],
+        "matches": [
+          "<all_urls>"
+        ]
+      }
+    ]
+  }
+}

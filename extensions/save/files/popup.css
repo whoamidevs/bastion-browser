@@ -1,0 +1,7 @@
+.wide{width:100%;margin-top:8px}
+.main{height:42px;margin-top:0;font-weight:600}
+.btn:disabled{opacity:.45;filter:none;transform:none}
+#state{margin-top:8px}
+progress{width:110px;height:6px;accent-color:var(--acc)}
+#host{overflow-wrap:anywhere}
+a{color:var(--acc)}

@@ -1,0 +1,119 @@
+diff --git a/Extensions/combined/ryd.content-script.js b/Extensions/combined/ryd.content-script.js
+index 693c472..9fe5073 100644
+--- a/Extensions/combined/ryd.content-script.js
++++ b/Extensions/combined/ryd.content-script.js
+@@ -41,8 +41,6 @@ import {
+   pendingNavigationControlsAreReady,
+   reactionControlsCanInitialize,
+ } from "./src/initialization-cycle";
+-import { initPatreonFeatures } from "./src/patreon";
+-import { initDiscussion } from "./src/discussion";
+ import {
+   hasFeaturePermission,
+   onDataPermissionsChanged,
+@@ -202,10 +200,6 @@ if (!privateBrowsingContext) {
+ await initExtConfig();
+ observeColorTheme();
+ await pageWorldHelpersReady;
+-if (!privateBrowsingContext) {
+-  initPatreonFeatures();
+-  initDiscussion();
+-}
+ 
+ function ensureShortsNavigationObserver() {
+   if (!isShorts()) {
+diff --git a/Extensions/combined/src/events.js b/Extensions/combined/src/events.js
+index 70d5320..0dc0676 100644
+--- a/Extensions/combined/src/events.js
++++ b/Extensions/combined/src/events.js
+@@ -27,71 +27,20 @@ import {
+   LIKED_STATE,
+   resolveVoteTransition,
+   applyVoteTransitionCounts,
+-  shouldSubmitVote,
+ } from "../../common/vote-transition";
+ import { resolveDelegatedVoteActivation } from "../../common/delegated-vote-activation";
+-import { readPlaybackPosition } from "../../common/playback-position";
+ import { normalizeCustomColors, observeYouTubeTheme } from "../../common/color-themes";
+ import { isPrivateBrowsingContext } from "./private-browsing";
+-import { recordReviewAction } from "./review-prompt";
+-import { hasFeaturePermission, usesFirefoxDataCollectionConsent } from "./core-data-consent";
+-import { getDataConsentPrompt } from "./data-consent-prompt";
+-
+-function dispatchVote(vote, videoId, playbackPosition) {
+-  const result = getBrowser().runtime.sendMessage({ message: "send_vote", vote, videoId, playbackPosition });
+-  if (result && typeof result.catch === "function") {
+-    result.catch((error) => console.error("Vote submission failed", error));
+-  }
+-}
++import { usesFirefoxDataCollectionConsent } from "./core-data-consent";
+ 
+-let dataConsentPrompt = null;
+-let firefoxVoteSequence = 0;
+ let countPermissionAvailable = true;
+ 
+-function cancelPendingFirefoxVote() {
+-  firefoxVoteSequence += 1;
+-  dataConsentPrompt?.clearPendingVote();
+-}
+-
+ function setCountPermissionAvailable(available) {
+   countPermissionAvailable = available;
+-  if (!available) cancelPendingFirefoxVote();
+ }
+ 
+-function sendVote(vote) {
+-  if (isPrivateBrowsingContext()) return;
+-  if (!shouldSubmitVote({ disableVoteSubmission: extConfig.disableVoteSubmission })) return;
+-  if (usesFirefoxDataCollectionConsent() && !countPermissionAvailable) return;
+-  const videoId = getVideoId(window.location.href);
+-  const playbackPosition = readPlaybackPosition(videoId);
+-  if (!usesFirefoxDataCollectionConsent()) {
+-    dispatchVote(vote, videoId, playbackPosition);
+-    return;
+-  }
+-  if (!dataConsentPrompt) dataConsentPrompt = getDataConsentPrompt();
+-  const sequence = ++firefoxVoteSequence;
+-  dataConsentPrompt.clearPendingVote();
+-  const context = dataConsentPrompt.capturePageContext(videoId);
+-  void hasFeaturePermission("voting").then((granted) => {
+-    if (sequence !== firefoxVoteSequence || !dataConsentPrompt.isCurrent(context)) return;
+-    if (granted) {
+-      dispatchVote(vote, videoId, playbackPosition);
+-      return;
+-    }
+-    void dataConsentPrompt.offerVote(context, () => {
+-      if (
+-        sequence !== firefoxVoteSequence ||
+-        !dataConsentPrompt.isCurrent(context) ||
+-        !getLikeButton() ||
+-        !getDislikeButton() ||
+-        checkForSignInButton()
+-      )
+-        return;
+-      const state = getState(storedData).current;
+-      dispatchVote(state === LIKED_STATE ? 1 : state === DISLIKED_STATE ? -1 : 0, videoId, playbackPosition);
+-    });
+-  });
+-}
++// Bastion: votes stay between the viewer and YouTube, only the count on the page changes.
++function sendVote() {}
+ 
+ function updateDOMDislikes() {
+   const videoId = getVideoId(window.location.href);
+@@ -142,7 +91,6 @@ function handleVoteAction(action) {
+       );
+     }
+     updateDOMDislikes();
+-    void recordReviewAction(videoId, transition.value);
+   }
+ }
+ 
+@@ -288,7 +236,6 @@ function storageChangeHandler(changes, area) {
+ 
+ function handleDisableVoteSubmissionChangeEvent(value) {
+   extConfig.disableVoteSubmission = value;
+-  if (value === true) cancelPendingFirefoxVote();
+ }
+ 
+ function handleColoredThumbsChangeEvent(value) {

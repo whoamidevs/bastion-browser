@@ -1,0 +1,49 @@
+{
+  "name": "Return YouTube Dislike",
+  "title": "Дизлайки",
+  "version": "4.1.701",
+  "license": "GPL-3.0",
+  "repo": "https://github.com/Anarios/return-youtube-dislike",
+  "commit": "9cd1886afa64d9c39ad8450649bf2507dff90ecb",
+  "build": [
+    "npm ci --ignore-scripts --no-audit --no-fund",
+    "npm run build"
+  ],
+  "dist": "Extensions/combined/dist/chrome",
+  "only": [
+    "manifest.json",
+    "ryd.content-script.js",
+    "menu-fixer.js",
+    "content-style.css",
+    "_locales/"
+  ],
+  "manifest": {
+    "background": null,
+    "optional_permissions": null,
+    "options_ui": null,
+    "externally_connectable": null,
+    "host_permissions": null,
+    "web_accessible_resources": [
+      {
+        "resources": [
+          "menu-fixer.js"
+        ],
+        "matches": [
+          "*://*.youtube.com/*"
+        ]
+      }
+    ]
+  },
+  "cut": {
+    "content-style.css": [
+      [
+        "[data-ryd-thumb-color],",
+        ".ryd-discussion,"
+      ],
+      [
+        "#ryd-bar-container {",
+        ".ryd-premium-analytics {"
+      ]
+    ]
+  }
+}

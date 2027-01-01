@@ -1,0 +1,643 @@
+diff --git a/scripts/build.ts b/scripts/build.ts
+index d784ecc..64aa12c 100644
+--- a/scripts/build.ts
++++ b/scripts/build.ts
+@@ -119,6 +119,7 @@ async function runEsbuild(
+     loader: { ".svg": "text", ".yml": "text" },
+     logLevel: "silent",
+     metafile: true,
++    minify: !debug,
+     outbase: srcDir,
+     outdir: destDir,
+     sourcemap: debug,
+diff --git a/src/icons/icon.svg b/src/icons/icon.svg
+index cff4709..c0ca545 100644
+--- a/src/icons/icon.svg
++++ b/src/icons/icon.svg
+@@ -1 +1 @@
+-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="#fff"/><circle cx="4" cy="4" r="3" fill="none" stroke="#000" stroke-width="1"/><path d="M6 2L2 6" stroke="#000" stroke-width="1"/></svg>
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="bq" x2="0" y2="1"><stop stop-color="#4aa8ff"/><stop offset="1" stop-color="#1a62d6"/></linearGradient></defs><rect width="128" height="128" rx="30" fill="url(#bq)"/><circle cx="57" cy="57" r="29" fill="#fff" fill-opacity=".2" stroke="#fff" stroke-width="9"/><path d="M79 79l22 22" stroke="#fff" stroke-width="11" stroke-linecap="round"/><path d="M44 57h26" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg>
+diff --git a/src/manifest.ts b/src/manifest.ts
+index e8c4d81..cd655fc 100644
+--- a/src/manifest.ts
++++ b/src/manifest.ts
+@@ -1,5 +1,21 @@
+ import { GOOGLE_MATCHES } from "./shared/google-matches.ts";
+ 
++const ENGINE_MATCHES = [
++  ...["www", "www2", "www4", "cn"].map((h) => `https://${h}.bing.com/*`),
++  "https://duckduckgo.com/*",
++  "https://*.duckduckgo.com/*",
++  "https://search.brave.com/*",
++  "https://safe.search.brave.com/*",
++  "https://www.ecosia.org/*",
++  "https://*.startpage.com/*",
++  "https://kagi.com/*",
++  "https://search.yahoo.co.jp/*",
++  ...[
++    "com", "com.am", "tm", "az", "by", "ee", "eu", "com.ge", "co.il",
++    "kz", "lt", "lv", "md", "ru", "tj", "com.tr", "uz",
++  ].map((h) => `https://yandex.${h}/*`),
++];
++
+ export type ManifestContext = {
+   browser: "chrome" | "edge" | "firefox" | "safari";
+   version: string;
+@@ -39,7 +55,7 @@ export function getManifest(context: ManifestContext) {
+ 
+     content_scripts: [
+       {
+-        matches: browser === "safari" ? ["*://*/*"] : GOOGLE_MATCHES,
++        matches: [...GOOGLE_MATCHES, ...ENGINE_MATCHES],
+         js: [
+           browser === "safari"
+             ? "scripts/import-content-script.js"
+@@ -74,7 +90,15 @@ export function getManifest(context: ManifestContext) {
+ 
+     name: "__MSG_extensionName__",
+ 
+-    optional_host_permissions: ["*://*/*"],
++    host_permissions: [
++      ...new Set(
++        [...GOOGLE_MATCHES, ...ENGINE_MATCHES].map((m) =>
++          m.replace(/[^/]*$/, "*").replace("/search/*", "/*"),
++        ),
++      ),
++      // Links "subscribe to this list" on the site of uBlacklist open the settings.
++      "https://ublacklist.github.io/*",
++    ],
+ 
+     options_ui: {
+       ...(browser !== "safari" ? { open_in_tab: true } : {}),
+@@ -85,9 +109,9 @@ export function getManifest(context: ManifestContext) {
+       "activeTab",
+       "alarms",
+       "declarativeNetRequestWithHostAccess",
+-      ...(browser !== "safari" ? ["identity"] : []),
+       "scripting",
+       "storage",
++      "tabs",
+       "unlimitedStorage",
+     ],
+ 
+diff --git a/src/scripts/background/index.ts b/src/scripts/background/index.ts
+index 12506bc..3e7e5af 100644
+--- a/src/scripts/background/index.ts
++++ b/src/scripts/background/index.ts
+@@ -3,20 +3,12 @@ import { addMessageListeners } from "../shared/messages.ts";
+ import * as BackupRestore from "./backup-restore.ts";
+ import * as LocalStorage from "./local-storage.ts";
+ import * as Pages from "./pages.ts";
+-import { loadFromRawStorage } from "./raw-storage.ts";
+-import * as SearchEngines from "./search-engines.ts";
+ import * as SerpInfo from "./serpinfo.ts";
+ import * as Subscriptions from "./subscriptions.ts";
+-import * as SyncBackends from "./sync-backends.ts";
+ import * as Sync from "./sync.ts";
+ 
+ function main() {
+   addMessageListeners({
+-    "connect-to-cloud": SyncBackends.connectToCloud,
+-    "connect-to-webdav": SyncBackends.connectToWebDAV,
+-    "connect-to-browser-sync": SyncBackends.connectToBrowserSync,
+-    "disconnect-from-sync-backend": SyncBackends.disconnect,
+-
+     "save-to-local-storage": LocalStorage.save,
+     "add-subscription": LocalStorage.addSubscription,
+     "remove-subscription": LocalStorage.removeSubscription,
+@@ -40,7 +32,6 @@ function main() {
+     void LocalStorage.compileRules();
+     void Sync.setupSyncAlarm();
+     void Subscriptions.setupUpdateAllAlarm();
+-    void SearchEngines.registerContentScripts();
+     SerpInfo.onStartup();
+   };
+ 
+@@ -91,14 +82,6 @@ function main() {
+     });
+   }
+ 
+-  // Trigger sync immediately after `browser.storage.sync` is changed
+-  browser.storage.sync?.onChanged.addListener(async () => {
+-    const { syncCloudId } = await loadFromRawStorage(["syncCloudId"]);
+-    if (syncCloudId === "browserSync") {
+-      await Sync.sync();
+-    }
+-  });
+-
+   SerpInfo.main();
+ }
+ 
+diff --git a/src/scripts/options/about-section.tsx b/src/scripts/options/about-section.tsx
+index 9df31f0..27d0d49 100644
+--- a/src/scripts/options/about-section.tsx
++++ b/src/scripts/options/about-section.tsx
+@@ -51,14 +51,10 @@ export function AboutSection(props: { id: string }) {
+                     {translate("options_aboutDocumentation")}
+                   </Link>
+                   {" / "}
+-                  <Link href="https://github.com/iorate/ublacklist/releases">
++                  <Link href="https://github.com/iorate/ublacklist">
+                     {translate("options_aboutReleaseNotes")}
+                   </Link>
+                   {" / "}
+-                  <Link href={getWebsiteURL("/privacy-policy")}>
+-                    {translate("options_aboutPrivacyPolicy")}
+-                  </Link>
+-                  {" / "}
+                   <Link href={thirdPartyNoticesURL}>
+                     {translate("options_aboutThirdPartyNotices")}
+                   </Link>
+diff --git a/src/scripts/options/index.tsx b/src/scripts/options/index.tsx
+index 7668c67..4db5aac 100644
+--- a/src/scripts/options/index.tsx
++++ b/src/scripts/options/index.tsx
+@@ -15,7 +15,6 @@ import {
+   type OptionsQuery,
+   SubscriptionSection,
+ } from "./subscription-section.ts";
+-import { SyncSection } from "./sync-section.ts";
+ 
+ import containerStyles from "../styles/container.module.css";
+ 
+@@ -26,7 +25,6 @@ function Options({ query }: { query: OptionsQuery }) {
+         <div className={containerStyles.container}>
+           <GeneralSection id="general" />
+           <AppearanceSection id="appearance" />
+-          <SyncSection id="sync" />
+           <SubscriptionSection id="subscription" query={query} />
+           <BackupRestoreSection id="backup-restore" />
+           <AboutSection id="about" />
+diff --git a/src/scripts/serpinfo-options/index.tsx b/src/scripts/serpinfo-options/index.tsx
+index b03958c..1f39bdc 100644
+--- a/src/scripts/serpinfo-options/index.tsx
++++ b/src/scripts/serpinfo-options/index.tsx
+@@ -1,10 +1,9 @@
+ import { Button } from "@base-ui/react/button";
+-import { Input } from "@base-ui/react/input";
+ import { Switch } from "@base-ui/react/switch";
+ import deleteSVG from "@mdi/svg/svg/delete.svg";
+ import eyeSVG from "@mdi/svg/svg/eye.svg";
+ import homeSVG from "@mdi/svg/svg/home.svg";
+-import { parse, type SerpInfo } from "@ublacklist/serpinfo";
++import { parse } from "@ublacklist/serpinfo";
+ import clsx from "clsx";
+ import type React from "react";
+ import { Suspense, use, useEffect, useId, useState } from "react";
+@@ -17,17 +16,10 @@ import { AutoThemeProvider } from "../components/theme.tsx";
+ 
+ import "../styles/theme.css";
+ import "../styles/baseline.css";
+-import { browser } from "../shared/browser.ts";
+ import { GOOGLE_SERPINFO_URL } from "../shared/builtin-serpinfo.ts";
+-import { permissionExemptOrigins } from "../shared/constants.ts";
+-import { EnableSubscriptionURL } from "../shared/enable-subscription-url.tsx";
+-import { getLocale, getWebsiteURL, translate } from "../shared/locales.ts";
++import { getLocale, translate } from "../shared/locales.ts";
+ import { postMessage, sendMessage } from "../shared/messages.ts";
+-import { requestPermission } from "../shared/permissions.ts";
+-import type {
+-  RemoteSerpInfo,
+-  UserSerpInfo,
+-} from "../shared/serpinfo-settings.ts";
++import type { RemoteSerpInfo } from "../shared/serpinfo-settings.ts";
+ import { storageStore } from "../shared/storage-store.ts";
+ import { Editor } from "./editor.tsx";
+ 
+@@ -35,7 +27,6 @@ import buttonStyles from "../styles/button.module.css";
+ import containerStyles from "../styles/container.module.css";
+ import dialogStyles from "../styles/dialog.module.css";
+ import iconButtonStyles from "../styles/icon-button.module.css";
+-import inputStyles from "../styles/input.module.css";
+ import labelStyles from "../styles/label.module.css";
+ import listStyles from "../styles/list.module.css";
+ import rowStyles from "../styles/row.module.css";
+@@ -44,123 +35,9 @@ import styles from "../styles/switch.module.css";
+ import textStyles from "../styles/text.module.css";
+ import pageStyles from "./index.module.css";
+ 
+-function BasicSettingsSection(props: { id: string }) {
+-  const id = useId();
+-  const settings = storageStore.use.serpInfoSettings();
+-  const [hostPermissionsRequired, setHostPermissionsRequired] = useState(false);
+-  useEffect(() => {
+-    const hostPermissions = collectHostPermissions(
+-      settings.user,
+-      settings.remote,
+-    );
+-    void (
+-      hostPermissions.length
+-        ? browser.permissions.contains({ origins: hostPermissions })
+-        : Promise.resolve(true)
+-    ).then((granted) => {
+-      setHostPermissionsRequired(!granted);
+-    });
+-  }, [settings]);
+-  return (
+-    <section
+-      className={sectionStyles.section}
+-      id={props.id}
+-      aria-labelledby={`${id}-title`}
+-    >
+-      <div className={sectionStyles.header}>
+-        <h1 className={sectionStyles.title} id={`${id}-title`}>
+-          {translate("options_serpInfoBasicSettingsSection")}
+-        </h1>
+-      </div>
+-      <div className={sectionStyles.body}>
+-        <EnableSubscriptionURL type="serpinfo" />
+-        <div className={sectionStyles.item}>
+-          <div className={rowStyles.row}>
+-            <div className={clsx(rowStyles.rowItem, rowStyles.expanded)}>
+-              <div className={labelStyles.wrapper}>
+-                <div className={labelStyles.label}>
+-                  {translate("options_accessPermissionLabel")}
+-                </div>
+-                <div className={labelStyles.subLabel}>
+-                  {translate("options_accessPermissionDescription")}
+-                </div>
+-              </div>
+-            </div>
+-            <div className={rowStyles.rowItem}>
+-              <Button
+-                className={clsx(buttonStyles.button, buttonStyles.primary)}
+-                disabled={!hostPermissionsRequired}
+-                onClick={() => {
+-                  const hostPermissions = collectHostPermissions(
+-                    settings.user,
+-                    settings.remote,
+-                  );
+-                  if (hostPermissions.length) {
+-                    void browser.permissions
+-                      .request({ origins: hostPermissions })
+-                      .then((granted) => {
+-                        if (granted) {
+-                          setHostPermissionsRequired(false);
+-                        }
+-                      });
+-                  }
+-                }}
+-              >
+-                {translate("options_accessPermissionButton")}
+-              </Button>
+-            </div>
+-          </div>
+-        </div>
+-      </div>
+-    </section>
+-  );
+-}
+-
+-function collectHostPermissions(
+-  user: UserSerpInfo,
+-  remote: readonly RemoteSerpInfo[],
+-): string[] {
+-  const hostPermissions = [];
+-  if (user.parsed) {
+-    hostPermissions.push(...collectMatches(user.parsed));
+-  }
+-  for (const r of remote) {
+-    if (r.enabled) {
+-      try {
+-        if (
+-          !(permissionExemptOrigins as readonly string[]).includes(
+-            new URL(r.url).origin,
+-          )
+-        ) {
+-          hostPermissions.push(r.url);
+-        }
+-      } catch {
+-        // Ignore invalid URLs
+-      }
+-      // No need to request permission for builtin Google SERPINFO
+-      if (r.url !== GOOGLE_SERPINFO_URL && r.parsed) {
+-        hostPermissions.push(...collectMatches(r.parsed));
+-      }
+-    }
+-  }
+-  return hostPermissions;
+-}
+-
+-function collectMatches(serpInfo: SerpInfo): string[] {
+-  return serpInfo.pages.flatMap((page) =>
+-    page.matches.map((match) => (match === "<all_urls>" ? "*://*/*" : match)),
+-  );
+-}
+-
+ function RemoteSerpInfoSection(props: { id: string }) {
+   const id = useId();
+   const settings = storageStore.use.serpInfoSettings();
+-  const [addDialogInitialURL, setAddDialogInitialURL] = useState<string | null>(
+-    () => new URL(location.href).searchParams.get("url"),
+-  );
+-  const [addDialogOpen, setAddDialogOpen] = useState(
+-    addDialogInitialURL != null,
+-  );
+   const [showDialogRemote, setShowDialogRemote] =
+     useState<RemoteSerpInfo | null>(null);
+   const [updateStatus, setUpdateStatus] = useState<
+@@ -306,17 +183,6 @@ function RemoteSerpInfoSection(props: { id: string }) {
+                             className={styles.switch}
+                             id={r.url}
+                             onCheckedChange={async (value) => {
+-                              if (value && r.parsed) {
+-                                const origins = collectMatches(r.parsed);
+-                                if (
+-                                  origins.length &&
+-                                  !(await browser.permissions.request({
+-                                    origins,
+-                                  }))
+-                                ) {
+-                                  return;
+-                                }
+-                              }
+                               postMessage(
+                                 "enable-remote-serpinfo",
+                                 r.url,
+@@ -359,27 +225,9 @@ function RemoteSerpInfoSection(props: { id: string }) {
+                 </span>
+               )}
+             </div>
+-            <div className={rowStyles.rowItem}>
+-              <Button
+-                className={clsx(buttonStyles.button, buttonStyles.secondary)}
+-                onClick={() => {
+-                  setAddDialogOpen(true);
+-                }}
+-              >
+-                {translate("options_addRemoteSerpInfoButton")}
+-              </Button>
+-            </div>
+           </div>
+         </div>
+       </div>
+-      <AddRemoteSerpInfoDialog
+-        close={() => {
+-          setAddDialogOpen(false);
+-          setAddDialogInitialURL(null);
+-        }}
+-        initialURL={addDialogInitialURL ?? ""}
+-        open={addDialogOpen}
+-      />
+       <ShowRemoteSerpInfoDialog
+         close={() => {
+           setShowDialogRemote(null);
+@@ -391,110 +239,6 @@ function RemoteSerpInfoSection(props: { id: string }) {
+   );
+ }
+ 
+-function AddRemoteSerpInfoForm({
+-  close,
+-  initialURL,
+-}: {
+-  close: () => void;
+-  initialURL: string;
+-}) {
+-  const id = useId();
+-  const [url, setURL] = useState(initialURL);
+-  const [urlValid, setURLValid] = useState(() => {
+-    // pattern="https?:.*"
+-    // required
+-    if (!initialURL || !/^https?:/.test(initialURL)) {
+-      return false;
+-    }
+-    // type="url"
+-    try {
+-      new URL(initialURL);
+-    } catch {
+-      return false;
+-    }
+-    return true;
+-  });
+-  return (
+-    <>
+-      <div className={dialogStyles.header}>
+-        <DialogTitle>
+-          {translate("options_addRemoteSerpInfoDialog_title")}
+-        </DialogTitle>
+-      </div>
+-      <div>
+-        <div className={rowStyles.row}>
+-          <div className={clsx(rowStyles.rowItem, rowStyles.expanded)}>
+-            <div className={clsx(labelStyles.wrapper, labelStyles.fullWidth)}>
+-              <label className={labelStyles.controlLabel} htmlFor={`${id}-url`}>
+-                {translate("options_addRemoteSerpInfoDialog_urlLabel")}
+-              </label>
+-            </div>
+-            <Input
+-              className={inputStyles.input}
+-              id={`${id}-url`}
+-              pattern="https?:.*"
+-              required={true}
+-              type="url"
+-              value={url}
+-              onChange={(e) => {
+-                const {
+-                  value,
+-                  validity: { valid },
+-                } = e.currentTarget;
+-                setURL(value);
+-                setURLValid(valid);
+-              }}
+-            />
+-          </div>
+-        </div>
+-      </div>
+-      <div className={dialogStyles.footer}>
+-        <div className={clsx(rowStyles.row, rowStyles.right)}>
+-          <div className={rowStyles.rowItem}>
+-            <Button
+-              className={clsx(buttonStyles.button, buttonStyles.secondary)}
+-              onClick={close}
+-            >
+-              {translate("cancelButton")}
+-            </Button>
+-          </div>
+-          <div className={rowStyles.rowItem}>
+-            <Button
+-              className={clsx(buttonStyles.button, buttonStyles.primary)}
+-              disabled={!urlValid}
+-              onClick={async () => {
+-                if (!(await requestPermission([url]))) {
+-                  return;
+-                }
+-                postMessage("add-remote-serpinfo", url);
+-                close();
+-              }}
+-            >
+-              {translate("options_addRemoteSerpInfoDialog_addButton")}
+-            </Button>
+-          </div>
+-        </div>
+-      </div>
+-    </>
+-  );
+-}
+-
+-function AddRemoteSerpInfoDialog({
+-  close,
+-  initialURL,
+-  open,
+-}: {
+-  close: () => void;
+-  initialURL: string;
+-  open: boolean;
+-}) {
+-  return (
+-    <Dialog close={close} open={open}>
+-      <AddRemoteSerpInfoForm close={close} initialURL={initialURL} />
+-    </Dialog>
+-  );
+-}
+-
+ function ShowRemoteSerpInfoDialog({
+   close,
+   open,
+@@ -536,96 +280,12 @@ function ShowRemoteSerpInfoDialog({
+   );
+ }
+ 
+-function UserSerpInfoSection(props: { id: string }) {
+-  const id = useId();
+-  const settings = storageStore.use.serpInfoSettings();
+-  const [userInput, setUserInput] = useState(settings.user.content);
+-  const [userInputDirty, setUserInputDirty] = useState(false);
+-  const [userSerpInfoError, setUserSerpInfoError] = useState<string | null>(
+-    null,
+-  );
+-  return (
+-    <section
+-      className={sectionStyles.section}
+-      id={props.id}
+-      aria-labelledby={`${id}-title`}
+-    >
+-      <div className={sectionStyles.header}>
+-        <h1 className={sectionStyles.title} id={`${id}-title`}>
+-          {translate("options_userSerpInfoSection")}
+-        </h1>
+-      </div>
+-      <div className={sectionStyles.body}>
+-        <div className={sectionStyles.item}>
+-          <div className={rowStyles.row}>
+-            <div className={clsx(rowStyles.rowItem, rowStyles.expanded)}>
+-              <Editor
+-                height="calc(21em + 10px)"
+-                resizable
+-                value={userInput}
+-                onChange={(value) => {
+-                  setUserInput(value);
+-                  setUserInputDirty(true);
+-                }}
+-              />
+-            </div>
+-          </div>
+-          <div className={rowStyles.row}>
+-            <div className={clsx(rowStyles.rowItem, rowStyles.expanded)}>
+-              <Link href={getWebsiteURL("/docs/serpinfo")}>
+-                {translate("options_userSerpInfoDocumentationLink")}
+-              </Link>
+-            </div>
+-            <div className={rowStyles.rowItem}>
+-              <Button
+-                className={clsx(buttonStyles.button, buttonStyles.primary)}
+-                disabled={!userInputDirty}
+-                onClick={async () => {
+-                  const strictParseResult = parse(userInput, {
+-                    strict: true,
+-                    multilineError: true,
+-                  });
+-                  const parseResult = strictParseResult.success
+-                    ? strictParseResult
+-                    : parse(userInput);
+-                  if (parseResult.success) {
+-                    const origins = collectMatches(parseResult.data);
+-                    if (origins.length) {
+-                      await browser.permissions.request({ origins });
+-                    }
+-                  }
+-                  setUserInputDirty(false);
+-                  setUserSerpInfoError(
+-                    strictParseResult.success ? null : strictParseResult.error,
+-                  );
+-                  postMessage("set-user-serpinfo", userInput);
+-                }}
+-              >
+-                {translate("options_saveUserSerpInfo")}
+-              </Button>
+-            </div>
+-          </div>
+-          {userSerpInfoError && (
+-            <div className={rowStyles.row}>
+-              <div className={clsx(rowStyles.rowItem, rowStyles.expanded)}>
+-                <pre className={pageStyles.error}>{userSerpInfoError}</pre>
+-              </div>
+-            </div>
+-          )}
+-        </div>
+-      </div>
+-    </section>
+-  );
+-}
+-
+ function OptionsImpl() {
+   use(storageStore.attach());
+   return (
+     <div className={containerStyles.wrapper}>
+       <div className={containerStyles.container}>
+-        <BasicSettingsSection id="basic-settings" />
+         <RemoteSerpInfoSection id="remote-serpinfo" />
+-        <UserSerpInfoSection id="user-serpinfo" />
+       </div>
+     </div>
+   );
+diff --git a/src/scripts/shared/builtin-serpinfo.ts b/src/scripts/shared/builtin-serpinfo.ts
+index 19f5e0b..d90dfbe 100644
+--- a/src/scripts/shared/builtin-serpinfo.ts
++++ b/src/scripts/shared/builtin-serpinfo.ts
+@@ -4,7 +4,6 @@ import duckduckgo from "#builtin/serpinfo/duckduckgo.yml";
+ import ecosia from "#builtin/serpinfo/ecosia.yml";
+ import google from "#builtin/serpinfo/google.yml";
+ import kagi from "#builtin/serpinfo/kagi.yml";
+-import searxng from "#builtin/serpinfo/searxng.yml";
+ import startpage from "#builtin/serpinfo/startpage.yml";
+ import yahooJapan from "#builtin/serpinfo/yahoo-japan.yml";
+ import yandex from "#builtin/serpinfo/yandex.yml";
+@@ -45,10 +44,6 @@ export const BUILTINS: readonly BuiltinSerpInfo[] = [
+     url: getURL("kagi.yml"),
+     content: kagi,
+   },
+-  {
+-    url: getURL("searxng.yml"),
+-    content: searxng,
+-  },
+   {
+     url: getURL("startpage.yml"),
+     content: startpage,
+diff --git a/src/scripts/shared/permissions.ts b/src/scripts/shared/permissions.ts
+index b98a9e6..3a7a649 100644
+--- a/src/scripts/shared/permissions.ts
++++ b/src/scripts/shared/permissions.ts
+@@ -18,5 +18,9 @@ export async function requestPermission(
+     origins.push(`${u.protocol}//${u.hostname}/*`);
+   }
+   // Don't call `permissions.request` when unnecessary. re #110
+-  return origins.length ? browser.permissions.request({ origins }) : true;
++  // Bastion on WebView2 has no permission prompt: a list from a site that doesn't let others
++  // read it will show a download error in its row.
++  return origins.length
++    ? browser.permissions.request({ origins }).then(() => true, () => true)
++    : true;
+ }
+diff --git a/src/scripts/shared/serpinfo-settings.ts b/src/scripts/shared/serpinfo-settings.ts
+index fe3b31f..2b3bd66 100644
+--- a/src/scripts/shared/serpinfo-settings.ts
++++ b/src/scripts/shared/serpinfo-settings.ts
+@@ -199,7 +199,7 @@ export function mergeBuiltins(
+       return {
+         url: builtin.url,
+         custom: false,
+-        enabled: builtin.url === GOOGLE_SERPINFO_URL,
++        enabled: true,
+         content: builtin.content,
+         parsed: null,
+         downloadError: null,
