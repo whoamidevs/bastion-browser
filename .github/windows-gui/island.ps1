@@ -8,7 +8,7 @@ New-Item -ItemType Directory -Force $Out, "$Out\profile", "$Out\www" | Out-Null
 Copy-Item "$PSScriptRoot\island.html", "$PSScriptRoot\island.webm" "$Out\www"
 Json "$Out\profile\settings.json" @{
   onboarded = $true; check_updates = $false; usage_stats = $false; crash_reports = $false; adblock_updates = $false
-  search_suggest = $false; start_maximized = $true; appearance = @{ layout = 'two'; islandCenter = $true }
+  search_suggest = $false; start_maximized = $true; appearance = @{ layout = 'two'; islandCenter = $true; mode = 'light' }
 }
 $env:BASTION_PROFILE = "$Out\profile"
 $env:BASTION_PEEK_LOG = "$Out\peek.log"
@@ -19,6 +19,18 @@ function Glide($x, $y) {
   foreach ($k in 5..0) { [void][W]::SetCursorPos($x + 4 * $k, $y); Start-Sleep -Milliseconds 30 }
 }
 $script:n = 0
+# Рамка видео и чёлка — цвета ряда вкладок (светлая тема), а не чёрные.
+function Same($name) {
+  $b = Shot $r ('{0}\{1}.png' -f $Out, $name)
+  $top = [Math]::Max(0, -$r.T)
+  $row = $b.GetPixel([int]($b.Width * 0.8), $top + 11)
+  $notch = $b.GetPixel($cx - 120, $top + 3)
+  $frame = $b.GetPixel($cx - 196, $top + 110)
+  $b.Dispose()
+  Write-Host "ряд $row, чёлка $notch, рамка $frame"
+  $far = { param($c) [Math]::Abs($c.R - $row.R) + [Math]::Abs($c.G - $row.G) + [Math]::Abs($c.B - $row.B) }
+  $row.R -gt 200 -and (& $far $notch) -lt 9 -and (& $far $frame) -lt 9
+}
 # Доля цвета видео там, где остров.
 function Video($name) {
   $script:n++
@@ -51,6 +63,11 @@ try {
   [void](Video 'чёлка')
   Glide $x $y; Start-Sleep 2
   Need (Video 'выехало') 'навели мышь: видео выехало'
+  Need (Same 'цвет') 'чёлка и рамка — в цвете темы'
+  # Сколько прошло от наведения (после паузы 50 мс) до целиком выехавшего видео.
+  $at = { param($re) [double]((Select-String -Path "$Out\peek.log" -Pattern $re)[0].Line -split ' ')[0] }
+  $hover = & $at ' hover$'; $go = & $at 'anim open=true'; $end = & $at 'frame k=1\.000'
+  Write-Host ('::notice::Подготовка {0:n0} мс, выезд {1:n0} мс' -f ($go - $hover), ($end - $go))
   # Кнопки чёлки шириной 400: крестик у края, левее «свернуть», «вкладка», «в окне», «играть».
   Click ($x + 83) $y
   Need (@(Events)[-1] -eq 'pause') 'пауза нажимается'

@@ -98,6 +98,7 @@ impl PopupHole {
 /// верх самой чёлки (у карточки в боковой панели — не край окна), ширина чёлки, пока
 /// видео нет (`from`, 0 — как у острова: из неё остров раздаётся вширь), и скорость
 /// анимаций интерфейса (`speed`, 0 — без анимаций): остров выезжает в такт чёлке.
+/// `color` — цвет чёлки `#rrggbb`: такая же рамка у видео (без него — чёрная).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct IslandDock {
     pub cx: f64,
@@ -109,6 +110,8 @@ pub struct IslandDock {
     pub from: f64,
     #[serde(default = "one")]
     pub speed: f64,
+    #[serde(default)]
+    pub color: crate::tabs::mini::Color,
 }
 
 fn one() -> f64 {
@@ -2691,6 +2694,21 @@ mod tests {
         match parse(r#"{"cmd":"island_dock","dock":{"cx":960,"top":22,"width":400}}"#) {
             Ok(UiCmd::IslandDock { dock: Some(d) }) => assert_eq!((d.from, d.speed), (0.0, 1.0)),
             other => panic!("{other:?}"),
+        }
+        // Цвет чёлки — только `#rrggbb`: он попадает в правила стилей страницы.
+        match parse(
+            r##"{"cmd":"island_dock","dock":{"cx":960,"top":22,"width":400,"color":"#f0A1ff"}}"##,
+        ) {
+            Ok(UiCmd::IslandDock { dock: Some(d) }) => {
+                assert_eq!(d.color.to_string(), "#f0a1ff");
+            }
+            other => panic!("{other:?}"),
+        }
+        for bad in ["red", "#fff", "#+12345", "#00000g", "#000000}"] {
+            let raw = format!(
+                r#"{{"cmd":"island_dock","dock":{{"cx":960,"top":22,"width":400,"color":"{bad}"}}}}"#
+            );
+            assert!(parse(&raw).is_err(), "{bad}");
         }
         assert!(
             parse(r#"{"cmd":"island_dock","dock":{"cx":960,"top":22,"width":400,"speed":9}}"#)

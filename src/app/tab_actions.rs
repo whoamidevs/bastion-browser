@@ -439,6 +439,7 @@ impl App {
             });
             return;
         };
+        mini::log_for_tests("hover");
         let events = self.events.clone();
         let asked = script::ask(webview, &media::action(media::Action::Peek), move |raw| {
             let _ = events.send_event(UserEvent::MiniReady { id, raw });
@@ -459,6 +460,7 @@ impl App {
     /// (`MiniShown`). Сразу нельзя: спрятанная вкладка на первом кадре показала бы себя,
     /// какой её видели в последний раз (шапку сайта вместо видео).
     pub(super) fn mini_ready(&mut self, id: TabId, raw: &str) {
+        mini::log_for_tests(&format!("ready {raw}"));
         let size = mini::video_size(raw);
         let wanted = self.mini.as_ref().is_some_and(|s| s.id == id && !s.closing);
         let (Some(size), true) = (size, wanted) else {
@@ -726,12 +728,13 @@ impl App {
             island.w - 2.0 * mini::PAD,
             island.h - 2.0 * mini::PAD,
             scale,
+            dock.color,
         );
         let send_video = show.sent != Some(video);
         if send_video {
             script::ask(
                 webview,
-                &media::mini_script(video.0, video.1, video.2, video.3, scale),
+                &media::mini_script(video.0, video.1, video.2, video.3, scale, dock.color),
                 |raw| mini::log_for_tests(&format!("mini script: {raw}")),
             );
         }
@@ -780,6 +783,7 @@ impl App {
             notch_top: d.notch_top,
             from: d.from,
             speed: d.speed,
+            color: d.color,
         })
     }
 

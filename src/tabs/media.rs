@@ -11,13 +11,13 @@
 //!
 //! Видео в островке ([`Action::Peek`], `tabs::mini`): страница выводит своё видео в
 //! верхний слой (`popover`) поверх всего, в заданный прямоугольник ([`mini_script`]), на
-//! чёрном фоне и со скруглёнными углами. Если верхний слой недоступен, кадры видео
+//! фоне цвета чёлки и со скруглёнными углами. Если верхний слой недоступен, кадры видео
 //! рисуются на canvas поверх страницы. На Windows размер вкладки при этом не меняется
 //! (сайт не перестраивает страницу), браузер показывает только вырез под чёлкой; на Linux
 //! вкладка размером с остров. Само видео остаётся на своём месте в документе и играет
 //! дальше; стиль — отдельный лист (`adoptedStyleSheets`), его не блокирует CSP сайта.
 //! Переставит сайт плеер (YouTube в узком окне) — браузер снимет видео с верхнего слоя,
-//! и скрипт сразу вернёт его туда. Видео проявляется из чёрного, пока
+//! и скрипт сразу вернёт его туда. Видео проявляется из этого фона, пока
 //! остров выезжает, и гаснет, когда уезжает ([`mini_fade`]); браузер сначала ждёт, пока
 //! страница его нарисует ([`mini_painted`]), — иначе на первом кадре мелькнула бы
 //! страница, какой её видели в последний раз. [`Action::Unpeek`] возвращает всё как было.
@@ -27,7 +27,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::tabs::mini::Bezier;
+use crate::tabs::mini::{Bezier, Color};
 
 /// Скрипт главного фрейма вкладки (см. описание модуля).
 pub const SCRIPT: &str = r#"(() => {
@@ -81,11 +81,12 @@ pub const SCRIPT: &str = r#"(() => {
     quiet(() => h({ action: name }));
     return true;
   };
-  // ---------- видео в островке: поверх всего на чёрном, в заданном месте ----------
+  // ---------- видео в островке: поверх всего на цвете чёлки, в заданном месте ----------
   const MARK = 'data-__BASTION__';
   const hasPopover = typeof W.HTMLElement.prototype.showPopover === 'function';
   let sheet = null;
   let place = ''; // где видео: правила из последнего mini()
+  let plate = '#000'; // цвет чёлки: фон вокруг видео
   let preview = null;
   let previewWidth = 0;
   let previewHeight = 0;
@@ -103,7 +104,7 @@ pub const SCRIPT: &str = r#"(() => {
   }
   // Прямоугольник — в логических px окна; `s` — масштаб экрана. У страницы ещё свой
   // масштаб (Ctrl+колесо): CSS px = логические / (devicePixelRatio / s).
-  function mini(x, y, w, h, s) {
+  function mini(x, y, w, h, s, color) {
     const z = s > 0 ? W.devicePixelRatio / s : 1;
     [x, y, w, h] = [x, y, w, h].map((v) => num(v / (z > 0 ? z : 1)));
     if (x == null || y == null || !(w > 0) || !(h > 0)) return false;
@@ -113,6 +114,7 @@ pub const SCRIPT: &str = r#"(() => {
     // меньше «видео для островка», но переставлять его можно.
     if (!v || (v !== shown && !big(v))) return false;
     shownEl = new WeakRef(v);
+    if (/^#[0-9a-f]{6}$/.test(color)) plate = color;
     // Рамка — ровно по кадру видео, посередине острова: иначе object-fit:contain
     // оставляет внутри неё чёрные поля, скругление достаётся полям, а у самой
     // картинки углы острые (видео 21:9 или 4:3 в острове 16:9, вертикальные ролики).
@@ -135,7 +137,7 @@ pub const SCRIPT: &str = r#"(() => {
     place = `left:${x}px!important;top:${y}px!important;width:${w}px!important;height:${h}px!important`;
     restyle();
     if (preview || !hasPopover) return startPreview();
-    // Впервые — видео ещё не видно (на чёрном фоне): проявится, когда остров тронется
+    // Впервые — видео ещё не видно (один фон): проявится, когда остров тронется
     // ('miniin'); дальше только двигаем.
     if (!v.hasAttribute(MARK)) v.setAttribute(MARK, 'pre');
     if (!v.hasAttribute('popover')) { ours.add(v); v.setAttribute('popover', 'manual'); }
@@ -163,6 +165,11 @@ pub const SCRIPT: &str = r#"(() => {
     canvas.setAttribute(MARK, 'pre');
     canvas.addEventListener('click', () => act('toggle', []));
     D.documentElement.appendChild(canvas);
+    // В верхнем слое вокруг кадра — наш фон, а не сайт. Не вышло — canvas как есть.
+    if (hasPopover) {
+      quiet(() => { canvas.popover = 'manual'; canvas.showPopover(); });
+      if (quiet(() => canvas.matches(':popover-open')) !== true) canvas.removeAttribute('popover');
+    }
     preview = canvas;
     let lastTime = -1;
     let lastVideo = null;
@@ -214,14 +221,15 @@ pub const SCRIPT: &str = r#"(() => {
     v.removeAttribute(MARK);
     if (ours.has(v)) { ours.delete(v); v.removeAttribute('popover'); }
   }
-  // Видео — в остров, поверх всего на чёрном. Пока остров не тронулся ('pre') — его не
+  // Видео — в остров, поверх всего на цвете чёлки (only light — чтобы его не перекрасило
+  // принудительное затемнение сайтов). Пока остров не тронулся ('pre') — его не
   // видно; выезжает ('in') — проявляется и чуть подрастает от верха, как из чёлки; уезжает
   // ('out') — гаснет. Переходы, а не анимации: вернули мышь посреди угасания — видео
   // снова проявляется с той же яркости, без вспышки.
   function restyle() {
     if (!sheet) sheet = new CSSStyleSheet();
     const target = `:is(video,canvas)[${MARK}`;
-    sheet.replaceSync(`${target}]{position:fixed!important;${place};right:auto!important;bottom:auto!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:14px!important;object-fit:contain!important;background:#000!important;transform:none!important;transform-origin:50% 0!important;visibility:visible!important;clip-path:inset(0 round 14px)!important;filter:none!important;z-index:2147483647!important;overflow:hidden!important;animation:none!important}${target}="pre"]{opacity:0!important;scale:.94!important;transition:none!important}${target}="in"]{opacity:1!important;scale:1!important;transition:${fadeIn}!important}${target}="out"]{opacity:0!important;scale:.97!important;transition:${fadeOut}!important}video[${MARK}]::backdrop{background:#000!important}`);
+    sheet.replaceSync(`${target}]{position:fixed!important;${place};right:auto!important;bottom:auto!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:14px!important;object-fit:contain!important;background:${plate}!important;color-scheme:only light!important;transform:none!important;transform-origin:50% 0!important;visibility:visible!important;clip-path:inset(0 round 14px)!important;filter:none!important;z-index:2147483647!important;overflow:hidden!important;animation:none!important}${target}="pre"]{opacity:0!important;scale:.94!important;transition:none!important}${target}="in"]{opacity:1!important;scale:1!important;transition:${fadeIn}!important}${target}="out"]{opacity:0!important;scale:.97!important;transition:${fadeOut}!important}${target}]::backdrop{background:${plate}!important;opacity:1!important}`);
     quiet(() => { if (!D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; });
   }
   // Переход длиной `ms` по кривой `ease` (только цифры, точки и запятые).
@@ -397,16 +405,20 @@ pub fn mini_painted() -> String {
 }
 
 /// Вывести видео поверх страницы в прямоугольник `x, y, w, h` (логические px окна от
-/// верха вкладки; `scale` — масштаб экрана, свой масштаб страницы она учтёт сама).
+/// верха вкладки; `scale` — масштаб экрана, свой масштаб страницы она учтёт сама), вокруг
+/// него — фон цвета чёлки `color`.
 /// Ответ — `true`, если видео в верхнем слое. Повторный вызов только двигает его.
-pub fn mini_script(x: f64, y: f64, w: f64, h: f64, scale: f64) -> String {
+pub fn mini_script(x: f64, y: f64, w: f64, h: f64, scale: f64, color: Color) -> String {
     let (x, y, w, h) = (x.round(), y.round(), w.round(), h.round());
     let scale = if scale.is_finite() && scale > 0.0 {
         scale
     } else {
         1.0
     };
-    super::hidden::ask("media", &format!("'mini', {x}, {y}, {w}, {h}, {scale}"))
+    super::hidden::ask(
+        "media",
+        &format!("'mini', {x}, {y}, {w}, {h}, {scale}, '{color}'"),
+    )
 }
 
 const MAX_TEXT: usize = 300;
@@ -507,8 +519,8 @@ mod tests {
             Some(Action::Unpeek)
         );
         assert!(
-            mini_script(8.4, 30.0, 384.0, 216.6, 1.25)
-                .ends_with("a:['mini', 8, 30, 384, 217, 1.25]})")
+            mini_script(8.4, 30.0, 384.0, 216.6, 1.25, Color::default())
+                .ends_with("a:['mini', 8, 30, 384, 217, 1.25, '#000000']})")
         );
         assert!(serde_json::from_str::<Action>(r#""eval""#).is_err());
         assert!(
