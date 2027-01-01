@@ -164,8 +164,12 @@ try {
   await until(async () => /Готово|Не получилось/.test(await state()), 30000);
   screen('8-страница-в-файл.png');
   const downloads = path.join(process.env.USERPROFILE, 'Downloads');
-  const file = await until(() => fs.readdirSync(downloads).filter((n) => /\.html$/.test(n) && fs.statSync(path.join(downloads, n)).mtimeMs > began)[0], 10000);
+  const files = () => fs.readdirSync(downloads).filter((n) => /\.html$/.test(n) && fs.statSync(path.join(downloads, n)).mtimeMs > began);
+  const file = await until(() => files()[0], 10000);
   need(file && /Вода поглощает/.test(fs.readFileSync(path.join(downloads, file), 'utf8')), `страница сохранена в файл (${await state()}; ${file})`);
+  await wait(1000);
+  await save.evaluate(() => document.querySelector('#page').click());
+  need(await until(() => files().length === 2, 15000), `страница сохранена второй раз (${files().join('; ')})`);
   await close();
 
   // У «Стилей» окошко без своего заголовка: ищем по адресу.

@@ -8,3 +8,5 @@ output{width:46px;white-space:nowrap;text-align:right;color:var(--t2);font-varia
 #host{overflow-wrap:anywhere}
 a{color:var(--acc)}
 .sliders .row>span:first-child{white-space:nowrap}
+/* В невысоком окне Bastion окошко прокручивается: полоса забирала ширину и обрезала край. */
+html{overflow-x:hidden;scrollbar-width:none}

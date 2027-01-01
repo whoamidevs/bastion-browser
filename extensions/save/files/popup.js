@@ -32,7 +32,7 @@ async function watch() {
   watching = false;
   for (const button of buttons) button.disabled = false;
   $('#page').textContent = 'Сохранить страницу';
-  say(failed ? 'Не получилось. Обновите страницу и попробуйте снова.' : 'Готово, файл в «Загрузках»');
+  say(failed ? 'Не получилось. Обновите страницу и попробуйте снова.' : 'Готово, файл отправлен в «Загрузки»');
 }
 
 chrome.runtime.onMessage.addListener((message, sender) => {

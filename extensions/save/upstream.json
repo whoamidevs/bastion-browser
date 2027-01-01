@@ -39,7 +39,6 @@
     "optional_permissions": null,
     "permissions": [
       "contextMenus",
-      "downloads",
       "storage",
       "tabs",
       "activeTab",
