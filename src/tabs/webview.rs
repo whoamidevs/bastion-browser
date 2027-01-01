@@ -101,13 +101,10 @@ pub fn browser_args(force_dark: bool) -> String {
         disable.push("Reporting".to_owned());
     }
     let mut enable: Vec<String> = Vec::new();
-    // Страницы одного сайта — в одном процессе движка: вкладки одного сайта и интерфейсы
-    // всех окон (все — `bastion.localhost`) не держат по своему процессу. Каждое лишнее
-    // окно стоило ~20 МБ, каждая лишняя вкладка того же сайта — 10–20 МБ. Сайты друг от
-    // друга по-прежнему в разных процессах, а профили (вкладки, интерфейс, ИИ,
-    // инкогнито) процессов не делят никогда.
+    // `--process-per-site` не ставим: с ним все вкладки одного сайта живут в одном процессе
+    // движка, и пока одна занята тяжёлым скриптом, остальные стоят вместе с ней
+    // (.github/windows-gui/lag.mjs). Экономил он 10–20 МБ на вкладку того же сайта.
     let mut args: Vec<String> = vec![
-        "--process-per-site".to_owned(),
         // Учёт показов рекламы: в Edge его уже нет, а WebView2 помечал им запросы картинок,
         // скриптов и ссылок. Снимок до и после — .github/mask.
         "--disable-blink-features=AttributionReporting".to_owned(),
@@ -1267,12 +1264,8 @@ mod args_tests {
     }
 
     #[test]
-    fn one_process_per_site() {
-        assert!(
-            browser_args(false)
-                .split(' ')
-                .any(|arg| arg == "--process-per-site")
-        );
+    fn busy_tab_does_not_stop_its_site() {
+        assert!(!browser_args(false).contains("--process-per-site"));
     }
 }
 

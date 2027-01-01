@@ -1,0 +1,41 @@
+name: Тяжёлый сайт на Windows
+
+# Пока один сайт занят скриптом, сыплет запросами или ждёт ответа, остальные вкладки и
+# сам Bastion не должны вставать (lag.mjs). Рядом — то же на main, для сравнения.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - .github/windows-gui/lag.mjs
+      - .github/workflows/lag-windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  lag:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [main, branch]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ matrix.build == 'main' && 'main' || github.sha }}
+          path: app
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app
+      # Отладочная сборка: только у неё есть DevTools-порт для проверки.
+      - run: cargo build --locked
+        working-directory: app
+      - run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/node" playwright-core@1.56.1
+        shell: bash
+      - shell: bash
+        run: |
+          cp .github/windows-gui/lag.mjs "$RUNNER_TEMP/node/"
+          node "$RUNNER_TEMP/node/lag.mjs" app/target/debug/bastion.exe "$RUNNER_TEMP/out" measure
