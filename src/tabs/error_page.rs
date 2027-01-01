@@ -342,44 +342,28 @@ pub fn install(webview: &wry::WebView, report: Report) {
     if report.is_none() {
         return;
     }
-    // Переход, после которого движок показал свою страницу ошибки.
-    let broken = Rc::new(Cell::new(None));
+    // На экране страница ошибки движка, а не сайт.
+    let broken = Rc::new(Cell::new(false));
     let shown = broken.clone();
     let loading = ContentLoadingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut error = BOOL::default();
-        let mut id = 0u64;
-        // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
-        unsafe {
-            args.IsErrorPage(&mut error)?;
-            args.NavigationId(&mut id)?;
-        }
-        eprintln!(
-            "ОТЛАДКА содержимое: переход {id}, ошибка {}",
-            error.as_bool()
-        );
-        shown.set(error.as_bool().then_some(id));
+        // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
+        unsafe { args.IsErrorPage(&mut error)? };
+        shown.set(error.as_bool());
         Ok(())
     }));
     let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut done = BOOL::default();
         let mut status = Default::default();
-        let mut id = 0u64;
         // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
         unsafe {
             args.IsSuccess(&mut done)?;
             args.WebErrorStatus(&mut status)?;
-            args.NavigationId(&mut id)?;
         }
-        eprintln!(
-            "ОТЛАДКА конец: переход {id}, успех {}, код {}, страница ошибки {:?}",
-            done.as_bool(),
-            status.0,
-            broken.get()
-        );
         if !done.as_bool()
-            && let Some(kind) = classify_edge(status.0, broken.get() == Some(id))
+            && let Some(kind) = classify_edge(status.0, broken.get())
         {
             tell(&report, kind);
         }
@@ -399,7 +383,8 @@ pub fn install(webview: &wry::WebView, report: Report) {
 
 /// `COREWEBVIEW2_WEB_ERROR_STATUS`. Коды HTTP (404), отмена и вход — не сбой сети.
 /// «Соединение прервано» (9) движок говорит и тогда, когда переход стал скачиванием файла:
-/// сбой это, только если вместо сайта показана страница ошибки (`error_page`).
+/// сбой это, только если на экране страница ошибки (`error_page`). Её движок сам пробует
+/// открыть заново, и тот же сбой приходит уже с этим кодом, хотя в первый раз был 0.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
 fn classify_edge(status: i32, error_page: bool) -> Option<Kind> {
     Some(match status {
