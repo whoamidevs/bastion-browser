@@ -13,6 +13,8 @@
 //! новая версия не проработает 10 минут: если она не запускается, достаточно
 //! закрыть Bastion, удалить `bastion.exe` и переименовать `bastion.exe.old` в `bastion.exe`.
 //!
+//! Mac: то же с Bastion.app из образа диска — см. [`mac`].
+//!
 //! Linux: Bastion стоит пакетом, обновлять его — дело apt или pacman.
 //! Показываем готовую команду.
 //!
@@ -29,16 +31,20 @@ use std::{
     process::{Command, Stdio},
     sync::LazyLock,
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
-use anyhow::{Context, Result, anyhow, bail};
+#[cfg(not(target_os = "macos"))]
+use anyhow::bail;
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 use tao::event_loop::EventLoopProxy;
 
 use crate::events::UserEvent;
 
 pub mod beta;
+#[cfg(target_os = "macos")]
+mod mac;
 mod notes;
 #[cfg(windows)]
 mod winhttp;
@@ -50,7 +56,7 @@ const ASSET: &str = "Bastion-windows-x64.exe";
 /// Установщик: вместе с браузером он обновляет Tor, который лежит рядом.
 #[cfg_attr(not(windows), allow(dead_code))]
 const SETUP: &str = "Bastion-Setup-x64.exe";
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 const SUMS: &str = "SHA256SUMS.txt";
 /// Аргумент запуска новой версии сразу после обновления.
 pub const UPDATED_FLAG: &str = "--updated";
@@ -156,7 +162,7 @@ const ROLLBACK_LINUX_COMMAND: &str = "curl -fsSL https://raw.githubusercontent.c
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum How {
-    /// Сам: скачать, проверить и перезапуститься (Windows).
+    /// Сам: скачать, проверить и перезапуститься (Windows, Mac).
     InPlace,
     Apt,
     Pacman,
@@ -191,13 +197,21 @@ impl How {
         #[cfg(target_os = "linux")]
         let how = linux_how();
         #[cfg(target_os = "macos")]
-        let how = Self::Manual;
+        let how = if mac::bundle().is_some() {
+            Self::InPlace
+        } else {
+            Self::Manual
+        };
         how
     }
 
     /// Бета-версии есть только для Windows и Arch (пакет `bastion-browser-bin`).
     fn has_beta(self) -> bool {
-        matches!(self, Self::InPlace | Self::Pacman | Self::Aur)
+        match self {
+            Self::InPlace => !cfg!(target_os = "macos"),
+            Self::Pacman | Self::Aur => true,
+            _ => false,
+        }
     }
 
     /// `beta` — предлагаем бета-версию: на Arch её ставит install.sh --beta <ключ>.
@@ -286,8 +300,8 @@ pub enum Checked {
 pub enum UpdateEvent {
     /// Итог проверки и следила ли она за бета-версиями.
     Checked(Result<Version, String>, bool),
-    /// Сколько байт скачано (только Windows).
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// Сколько байт скачано (Windows, Mac).
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     Progress(u64),
     Downloaded(Result<Downloaded, String>),
     /// Список изменений для «Что нового».
@@ -297,8 +311,8 @@ pub enum UpdateEvent {
     Beta(Result<beta::Status, String>, bool),
 }
 
-/// Скачанный и проверенный exe новой версии (сам скачивает только Windows).
-#[cfg_attr(not(windows), allow(dead_code))]
+/// Скачанная и проверенная новая версия: exe на Windows, Bastion.app на Mac.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 #[derive(Debug)]
 pub struct Downloaded {
     part: PathBuf,
@@ -356,6 +370,9 @@ pub struct Updater {
     checked: Checked,
     check_error: String,
     next_check: Instant,
+    /// То же по часам: [`Instant`] на Mac и Linux стоит, пока компьютер спит, и ноутбук,
+    /// который открывают ненадолго, сутками предлагал бы устаревшую версию.
+    next_check_clock: SystemTime,
     /// Идущую проверку запросил пользователь — итог нужно показать.
     manual: bool,
     how: How,
@@ -382,6 +399,7 @@ impl Updater {
             checked: Checked::Never,
             check_error: String::new(),
             next_check: Instant::now(),
+            next_check_clock: SystemTime::now(),
             manual: false,
             how: How::detect(),
             beta: false,
@@ -461,9 +479,18 @@ impl Updater {
 
     /// Плановая проверка из служебного таймера.
     pub fn tick(&mut self, enabled: bool, events: &EventLoopProxy<UserEvent>) {
-        if enabled && self.phase == Phase::Idle && Instant::now() >= self.next_check {
+        if enabled && self.phase == Phase::Idle && self.check_due() {
             self.check(events, false);
         }
+    }
+
+    fn check_due(&self) -> bool {
+        Instant::now() >= self.next_check || SystemTime::now() >= self.next_check_clock
+    }
+
+    fn check_after(&mut self, wait: Duration) {
+        self.next_check = Instant::now() + wait;
+        self.next_check_clock = SystemTime::now() + wait;
     }
 
     pub fn check(&mut self, events: &EventLoopProxy<UserEvent>, manual: bool) -> bool {
@@ -497,7 +524,7 @@ impl Updater {
         if self.rollback {
             // Возвращаемся на выпуск: новее этой беты ничего не предлагаем. И не
             // спрашиваем GitHub на каждом тике (раз в 30 с), пока откат не кончится.
-            self.next_check = Instant::now() + RETRY;
+            self.check_after(RETRY);
             return std::mem::take(&mut self.manual);
         }
         if beta != self.beta {
@@ -507,7 +534,7 @@ impl Updater {
         }
         match latest {
             Ok(version) => {
-                self.next_check = Instant::now() + if self.beta { EVERY_BETA } else { EVERY };
+                self.check_after(if self.beta { EVERY_BETA } else { EVERY });
                 self.checked = Checked::Ok;
                 self.check_error.clear();
                 self.latest = (version > Version::current()).then_some(version);
@@ -521,7 +548,7 @@ impl Updater {
                     *n += 1;
                     *n <= SOON_TRIES
                 });
-                self.next_check = Instant::now() + if soon { RETRY_SOON } else { RETRY };
+                self.check_after(if soon { RETRY_SOON } else { RETRY });
                 self.checked = Checked::Failed;
                 self.check_error = error;
             }
@@ -541,8 +568,18 @@ impl Updater {
         self.received = 0;
         self.error.clear();
         let events = events.clone();
+        let beta = self.beta;
         thread::spawn(move || {
-            let result = download(version, &events).map_err(|e| format!("{e:#}"));
+            // С последней проверки мог выйти ещё один выпуск: ставим сразу его.
+            let newer = (!version.is_beta())
+                .then(fetch_stable)
+                .and_then(Result::ok)
+                .filter(|&v| v > version);
+            if let Some(newer) = newer {
+                let event = UpdateEvent::Checked(Ok(newer), beta);
+                let _ = events.send_event(UserEvent::Update(event));
+            }
+            let result = download(newer.unwrap_or(version), &events).map_err(|e| format!("{e:#}"));
             let _ = events.send_event(UserEvent::Update(UpdateEvent::Downloaded(result)));
         });
         true
@@ -610,7 +647,7 @@ impl Updater {
                 self.phase = Phase::Failed;
                 self.error = error;
                 if self.rollback {
-                    self.next_check = Instant::now() + RETRY;
+                    self.check_after(RETRY);
                 }
                 false
             }
@@ -954,8 +991,8 @@ fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Down
     })
 }
 
-/// Запасной путь загрузки exe — системный curl.exe (как до 0.7.3).
-#[cfg(windows)]
+/// Загрузка системным curl: на Mac — всегда, на Windows — запасной путь.
+#[cfg(any(windows, target_os = "macos"))]
 fn download_curl(url: &str, part: &Path, events: &EventLoopProxy<UserEvent>) -> Result<()> {
     let mut child = curl()
         .args(["--fail", "--location", "--retry", "2", "--max-time", "900"])
@@ -985,13 +1022,18 @@ fn download_curl(url: &str, part: &Path, events: &EventLoopProxy<UserEvent>) -> 
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn download(version: Version, events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
+    mac::download(version, events)
+}
+
+#[cfg(target_os = "linux")]
 fn download(_version: Version, _events: &EventLoopProxy<UserEvent>) -> Result<Downloaded> {
     bail!("на этой системе Bastion обновляется пакетным менеджером")
 }
 
 /// Строка `sha256  имя` из вывода `sha256sum`.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 fn checksum_for(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|line| {
         let (hash, file) = line.trim().split_once(char::is_whitespace)?;
@@ -1007,9 +1049,9 @@ fn verify(path: &Path, expected: &str) -> Result<()> {
     check(&mut file, expected)
 }
 
-/// Сумма файла совпадает с `SHA256SUMS.txt`, и это программа Windows.
-#[cfg(windows)]
-fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
+/// SHA256 файла и его первые два байта.
+#[cfg(any(windows, target_os = "macos"))]
+fn digest(file: &mut std::fs::File) -> Result<(String, [u8; 2])> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
 
@@ -1033,6 +1075,13 @@ fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
+    Ok((actual, head))
+}
+
+/// Сумма файла совпадает с `SHA256SUMS.txt`, и это программа Windows.
+#[cfg(windows)]
+fn check(file: &mut std::fs::File, expected: &str) -> Result<()> {
+    let (actual, head) = digest(file)?;
     if actual != expected {
         bail!("контрольная сумма не совпала, файл повреждён при скачивании");
     }
@@ -1162,7 +1211,12 @@ fn open_locked(path: &Path) -> std::io::Result<std::fs::File> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn install_and_launch(new: &Path, _sha256: &str, _setup: bool) -> Result<()> {
+    mac::install_and_launch(new)
+}
+
+#[cfg(target_os = "linux")]
 fn install_and_launch(_part: &Path, _sha256: &str, _setup: bool) -> Result<()> {
     bail!("на этой системе Bastion обновляется пакетным менеджером")
 }
@@ -1188,7 +1242,10 @@ pub fn finish() {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use mac::finish;
+
+#[cfg(target_os = "linux")]
 pub fn finish() {}
 
 /// WebView2 прежнего процесса — закрытого, обновлённого или вылетевшего — уходит
@@ -1243,12 +1300,14 @@ fn webview_locks(root: &Path) -> Vec<PathBuf> {
 
 /// Сколько новая версия должна проработать, прежде чем удалить прежний exe:
 /// если она не запускается или сразу падает, `bastion.exe.old` можно вернуть на место.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 const KEEP_OLD: Duration = Duration::from_secs(10 * 60);
 
 /// Остатки прошлых обновлений: недокачанные файлы сразу, а прежний exe —
 /// когда эта версия проработает [`KEEP_OLD`].
 pub fn cleanup() {
+    #[cfg(target_os = "macos")]
+    mac::cleanup();
     #[cfg(windows)]
     {
         let Ok(exe) = std::env::current_exe() else {
@@ -1334,7 +1393,8 @@ mod tests {
 
     #[test]
     fn beta_only_where_builds_exist() {
-        assert!(How::InPlace.has_beta() && How::Aur.has_beta() && How::Pacman.has_beta());
+        assert_eq!(How::InPlace.has_beta(), !cfg!(target_os = "macos"));
+        assert!(How::Aur.has_beta() && How::Pacman.has_beta());
         assert!(!How::Apt.has_beta() && !How::Manual.has_beta());
         // Ключа нет (заявку не одобрили) — команда без него, install.sh спросит.
         assert_eq!(How::Aur.command(true, false), BETA_LINUX_COMMAND);
@@ -1346,6 +1406,7 @@ mod tests {
         assert_eq!(How::InPlace.command(false, true), "");
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn switching_channel_drops_stale_answer() {
         let mut up = Updater::new();
@@ -1384,6 +1445,7 @@ mod tests {
 
     /// Windows: откат не удался (нет связи), а заявку тем временем одобрили — откат
     /// снят, и найденную бету предлагают, а не выбрасывают.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn approval_cancels_a_failed_rollback_on_windows() {
         let mut up = Updater::new();
@@ -1452,6 +1514,16 @@ mod tests {
         up.on_checked(Ok(Version::current()), false);
         up.on_checked(Err("нет связи с GitHub".into()), false);
         assert!(!soon(&up));
+    }
+
+    /// Ноутбук спал: `Instant` не сдвинулся, а по часам проверять пора.
+    #[test]
+    fn checks_after_sleep() {
+        let mut up = Updater::new();
+        up.on_checked(Ok(Version::current()), false);
+        assert!(!up.check_due());
+        up.next_check_clock = SystemTime::now();
+        assert!(up.check_due());
     }
 
     /// Пустое устройство для `curl --output` есть на самом деле (однажды путь
