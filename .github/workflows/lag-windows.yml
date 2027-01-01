@@ -38,4 +38,4 @@ jobs:
       - shell: bash
         run: |
           cp .github/windows-gui/lag.mjs "$RUNNER_TEMP/node/"
-          node "$RUNNER_TEMP/node/lag.mjs" app/target/debug/bastion.exe "$RUNNER_TEMP/out" measure
+          node "$RUNNER_TEMP/node/lag.mjs" app/target/debug/bastion.exe "$RUNNER_TEMP/out" ${{ matrix.build == 'main' && 'measure' || '' }}

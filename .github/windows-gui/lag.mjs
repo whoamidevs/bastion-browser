@@ -30,6 +30,8 @@ http.createServer((request, response) => {
 }).listen(8012);
 
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+/// Своя память Bastion и всех процессов движка, МБ.
+const memory = (pid) => +spawnSync('powershell', ['-NoProfile', '-Command', `$all = Get-CimInstance Win32_Process; $ids = @(${pid}); do { $n = $ids.Count; $ids = @($ids + ($all | Where-Object { $ids -contains $_.ParentProcessId }).ProcessId | Where-Object { $_ } | Select-Object -Unique) } while ($ids.Count -gt $n); [math]::Round((Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB)`], { encoding: 'utf8' }).stdout;
 const pages = (browser) => browser.contexts().flatMap((context) => context.pages());
 
 async function run(name, settings) {
@@ -99,6 +101,10 @@ async function run(name, settings) {
       if (scene === 'запросы') result[scene].sent = await heavy.page.evaluate('window.sent');
       result[scene].worst = Math.max(...list.map((x) => x.same));
     }
+    const before = memory(app.pid);
+    for (let i = 0; i < 4; i++) await open(`http://heavy.localhost:8012/more${i}`);
+    await wait(5000);
+    console.log(`::notice::${name} | ещё 4 вкладки того же сайта: ${before} → ${memory(app.pid)} МБ`);
   } finally {
     await browser.close().catch(() => {});
     spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f']);
