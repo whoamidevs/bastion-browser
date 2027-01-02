@@ -378,6 +378,8 @@ mod linked {
         // Первый запрос такой вкладки идёт мимо `WebResourceRequested`.
         #[cfg(windows)]
         crate::tabs::identity::disguise_first(&webview, url);
+        #[cfg(windows)]
+        crate::tabs::tracking::window::expect(id);
         #[cfg(target_os = "macos")]
         let native = crate::mac::raw(&webview);
         READY.with(|r| r.borrow_mut().push((id, webview, private, dialog)));
