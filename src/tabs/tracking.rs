@@ -337,7 +337,6 @@ pub fn install(
     };
     let handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
-        let asked = window::take(tab);
         if !enabled() {
             return Ok(());
         }
@@ -356,7 +355,7 @@ pub fn install(
         let Some(clean) = clean(&url) else {
             return Ok(());
         };
-        if !safe_to_rewrite(&args, asked)? || !guard::take(tab, &clean) {
+        if !safe_to_rewrite(&args)? || !guard::take(tab, &clean) {
             return Ok(());
         }
         if redirect {
@@ -537,35 +536,10 @@ pub fn install(
 ) {
 }
 
-/// Окна, которые сайт открыл по клику (`popups::open_linked`): их первый переход — всё ещё
-/// тот клик, хотя для вкладки в фоне (средняя кнопка) WebView2 говорит, что человек
-/// ни при чём.
-#[cfg(windows)]
-pub mod window {
-    use std::{cell::RefCell, collections::HashSet};
-
-    use crate::tabs::TabId;
-
-    thread_local! {
-        static ASKED: RefCell<HashSet<TabId>> = RefCell::new(HashSet::new());
-    }
-
-    /// Звать до первого перехода окна.
-    pub fn expect(tab: TabId) {
-        ASKED.with(|a| a.borrow_mut().insert(tab));
-    }
-
-    pub(super) fn take(tab: TabId) -> bool {
-        ASKED.with(|a| a.borrow_mut().remove(&tab))
-    }
-}
-
 /// Можно ли отменить переход и начать заново с другим адресом, ничего не сломав.
-/// `asked` — это первый переход окна, открытого по клику ([`window`]).
 #[cfg(windows)]
 fn safe_to_rewrite(
     args: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2NavigationStartingEventArgs,
-    asked: bool,
 ) -> windows_core::Result<bool> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         COREWEBVIEW2_NAVIGATION_KIND, COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT,
@@ -581,7 +555,7 @@ fn safe_to_rewrite(
     }
     // Скрипт без клика может перейти на адрес с меткой снова и снова, а ответ
     // сервера (перенаправление) уже учёл всё, что хотел: такие не трогаем.
-    if !(user.as_bool() || asked) || redirected.as_bool() {
+    if !user.as_bool() || redirected.as_bool() {
         return Ok(false);
     }
     // «Назад», «Вперёд» и F5 идут по записям истории: новый переход их бы испортил.

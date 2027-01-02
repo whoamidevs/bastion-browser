@@ -126,7 +126,6 @@ export default [
     await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
     await t.page.click('#mid', { button: 'middle' }); await t.wait(1500);
     out.middle = seen.filter((x) => x.includes('/mid')).length;
-    out.middleTags = seen.filter((x) => x.includes('/mid') && x.includes('utm_')).length;
     console.log(`  ${t.mode} средний щелчок: ${seen.filter((x) => x.includes('/mid')).join(' | ')}`);
     await back();
     await t.page.click('#gate');
