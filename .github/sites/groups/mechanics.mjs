@@ -17,13 +17,13 @@ const PAGES = {
     <a id="mail" href="mailto:a@example.com">mailto</a>
     <a id="tg" href="tg://resolve?domain=durov">tg</a>
     <a id="blank" target="_blank" href="/second">blank</a>
-    <button id="sized" onclick="window.w = open('/opener', 'w', 'width=500,height=400')">sized</button>
-    <button id="write" onclick="const w = open('about:blank'); w.document.write('<title>Записано</title><p id=ok>записано'); w.document.close()">write</button>
-    <button id="late" onclick="const w = open(''); setTimeout(() => { w.location = '/second' }, 1500)">late</button>
-    <button id="noop" onclick="window.r = String(open('/second?noop', '_blank', 'noopener'))">noop</button>
+    <button id="sized" onclick="window.w = window.open('/opener', 'w', 'width=500,height=400')">sized</button>
+    <button id="write" onclick="const w = window.open('about:blank'); w.document.write('<title>Записано</title><p id=ok>записано'); w.document.close()">write</button>
+    <button id="late" onclick="const w = window.open(''); setTimeout(() => { w.location = '/second' }, 1500)">late</button>
+    <button id="noop" onclick="window.r = String(window.open('/second?noop', '_blank', 'noopener'))">noop</button>
     <form id="form" target="_blank" method="post" action="/echo"><input name="q" value="привет"><button id="send">post</button></form>
-    <button id="blob" onclick="const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['текст'])); a.download = 'Отчёт за май №1.txt'; a.click()">blob</button>
-    <button id="blobtab" onclick="open(URL.createObjectURL(new Blob(['<title>Блоб</title><p>это blob'], { type: 'text/html' })))">blobtab</button>
+    <button id="blob" onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['текст'])); a.download = 'Отчёт за май №1.txt'; a.click()">blob</button>
+    <button id="blobtab" onclick="window.open(window.URL.createObjectURL(new Blob(['<title>Блоб</title><p>это blob'], { type: 'text/html' })))">blobtab</button>
     <a id="data" download="Данные.csv" href="data:text/csv;charset=utf-8,%D0%B0;1">data</a>
     <a id="cd" href="/file">content-disposition</a>
     <div style="height: 3000px"></div><p id="low">низ</p>`),
@@ -48,6 +48,7 @@ http.createServer((q, r) => {
 }).listen(8077);
 
 // ---------- помощники ----------
+const canon = (u) => { try { return new URL(u).href; } catch { return u; } };
 /// Что видно в панели Bastion.
 const bar = (t) => (t.edge ? undefined : t.shell.evaluate(() => {
   const on = document.querySelector('#tablist .tab.on');
@@ -57,12 +58,34 @@ const bar = (t) => (t.edge ? undefined : t.shell.evaluate(() => {
 const same = async (t, page = t.page) => {
   const href = await page.evaluate(() => location.href);
   if (t.edge) return { ok: true, href };
-  const ok = await t.until(async () => { const b = await bar(t); return b.url === href && !b.loading; }, 4000);
+  const ok = await t.until(async () => { const b = await bar(t); return canon(b.url) === canon(href) && !b.loading; }, 4000);
   return ok ? { ok: true, href } : { ok: false, href, bar: await bar(t) };
 };
 /// Подсказка «Сайт не работает» приходит после двух взглядов: 3,5 + 5,5 с.
 const calm = async (t, ms = 11000) => { if (t.edge) return { help: '' }; await t.wait(ms); const b = await bar(t); return { help: b.help, loading: b.loading }; };
-const opened = (t, act, test, ms = 9000) => { const before = t.pages(); return act().then(() => t.until(async () => { for (const p of t.pages()) if (!before.includes(p) && await p.evaluate(test).catch(() => false)) return p; return null; }, ms)); };
+/// Окна сайтов Playwright в Bastion не видит: спрашиваем их сами через DevTools.
+const PORT = { default: 9333, off: 9334, max: 9335, edge: 9336 };
+const list = async (t) => (await (await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/list`)).json()).filter((x) => x.type === 'page');
+const ask = (target, code) => new Promise((done) => {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  setTimeout(() => { done(null); ws.close(); }, 3000);
+  ws.onerror = () => done(null);
+  ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: code, returnByValue: true } }));
+  ws.onmessage = (m) => { const a = JSON.parse(m.data); if (a.id === 1) { done(a.result?.result?.value ?? null); ws.close(); } };
+});
+/// Нажать `#id`, дождаться нового окна, где верно `test`, спросить `look` и закрыть его.
+const popup = async (t, id, test, look = 'null') => {
+  const before = (await list(t)).map((x) => x.id);
+  const was = t.edge ? [] : (await t.tabs()).map((x) => x.id);
+  await t.page.click(id, { timeout: 8000 });
+  let found = null;
+  await t.until(async () => { for (const x of await list(t)) if (!before.includes(x.id) && await ask(x, test)) { found = x; return true; } return false; }, 9000);
+  const out = { ok: !!found };
+  if (found) { out.page = await ask(found, look); await t.wait(700); const b = await bar(t); if (b) Object.assign(out, { url: b.url, title: b.title, loading: b.loading }); }
+  if (t.edge) { for (const x of await list(t)) if (!before.includes(x.id)) await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/close/${x.id}`).catch(() => {}); } else for (const x of await t.tabs()) if (!was.includes(x.id)) await t.ipc({ cmd: 'close_tab', id: x.id });
+  await t.wait(900);
+  return out;
+};
 const DOWNLOADS = path.join(os.homedir(), 'Downloads');
 const files = () => { try { return fs.readdirSync(DOWNLOADS); } catch { return []; } };
 /// Набрать в адресной строке по-настоящему: фокус, текст, Enter.
@@ -90,8 +113,8 @@ export default [
   } },
   { name: 'nav-vue', url: 'https://vuejs.org/guide/introduction.html', wait: 3000, steps: async (t) => {
     const out = {};
-    await t.page.click('a[href="/guide/quick-start.html"]'); await t.wait(2500); out.spa = await same(t);
-    await t.page.click('.VPDocOutlineItem a, .outline-link, aside a[href^="#"]').catch(() => { out.miss = 1; }); await t.wait(800); out.anchor = await same(t);
+    await t.page.click('aside a[href="/guide/quick-start.html"], #VPSidebarNav a[href="/guide/quick-start.html"]', { timeout: 8000 }); await t.wait(2500); out.spa = await same(t);
+    await t.page.click('.VPContentDocOutline a, .outline-link, .VPDocOutlineItem a', { timeout: 5000 }).catch(() => { out.miss = 1; }); await t.wait(800); out.anchor = await same(t);
     return out;
   } },
   { name: 'nav-mdn', url: 'https://developer.mozilla.org/en-US/docs/Web/API/History/pushState', wait: 3000, steps: async (t) => {
@@ -104,8 +127,7 @@ export default [
     return same(t);
   } },
   { name: 'internet-windows', url: 'https://the-internet.herokuapp.com/windows', wait: 2000, steps: async (t) => {
-    const page = await opened(t, () => t.page.click('a[href="/windows/new"]'), () => /New Window/.test(document.body?.innerText));
-    return page ? { opened: true, panel: await same(t, page) } : { opened: false };
+    return popup(t, 'a[href="/windows/new"]', '/New Window/.test(document.body.innerText)');
   } },
   { name: 'internet-dialogs', url: 'https://the-internet.herokuapp.com/javascript_alerts', wait: 2000, steps: async (t) => {
     const seen = []; t.page.on('dialog', (d) => { seen.push(d.type()); d.accept(d.type() === 'prompt' ? 'да' : undefined).catch(() => {}); });
@@ -129,12 +151,14 @@ export default [
   quiet('own-text', `${HOST}/short.txt`),
   quiet('own-json', `${HOST}/small.json`),
   { name: 'pages-hn', url: 'https://news.ycombinator.com/news', wait: 1500, steps: async (t) => {
-    for (let i = 0; i < 5; i++) { await t.page.click('a.morelink'); await t.wait(2500); }
-    return { url: await t.page.evaluate(() => location.href), help: (await bar(t))?.help ?? '' };
+    const help = new Set();
+    for (let i = 0; i < 6; i++) { await t.page.click('a.morelink'); await t.until(async () => { const b = await bar(t); if (b?.help) help.add(b.help); return b?.help; }, 2200); }
+    return { url: await t.page.evaluate(() => location.href), help: [...help] };
   } },
   { name: 'pages-own', url: `${HOST}/list`, wait: 800, steps: async (t) => {
-    for (let i = 0; i < 6; i++) { await t.page.click('#next'); await t.wait(900); }
-    return { url: await t.page.evaluate(() => location.href), help: (await bar(t))?.help ?? '' };
+    const help = new Set();
+    for (let i = 0; i < 6; i++) { await t.page.click('#next'); await t.until(async () => { const b = await bar(t); if (b?.help) help.add(b.help); return b?.help; }, 900); }
+    return { url: await t.page.evaluate(() => location.href), help: [...help] };
   } },
   // А настоящее хождение по кругу подсказка замечает.
   { name: 'loop-own', url: `${HOST}/round`, wait: 9000, steps: async (t) => ({ help: !!(await bar(t))?.help }) },
@@ -159,13 +183,12 @@ export default [
   } },
   { name: 'own-windows', url: `${HOST}/`, wait: 1000, limit: 90000, steps: async (t) => {
     const out = {};
-    const go = async (id, test, more) => { const page = await opened(t, () => t.page.click(`#${id}`), test); out[id] = page ? { ok: true, ...(await more?.(page)) } : false; if (page && !t.edge) out[id].bar = await same(t, page); if (page) { await page.close().catch(() => {}); await t.wait(700); } };
-    await go('blank', () => !!document.querySelector('#second'), async (p) => ({ referrer: await p.evaluate(() => document.referrer), opener: await p.evaluate(() => !!opener) }));
-    await go('write', () => !!document.querySelector('#ok'), async (p) => ({ title: await p.title(), tab: (await bar(t))?.title }));
-    await go('late', () => !!document.querySelector('#second'));
-    await go('noop', () => location.search === '?noop', async (p) => ({ opener: await p.evaluate(() => !!opener) }));
-    await go('send', () => !!document.querySelector('#echo'), async (p) => ({ echo: decodeURIComponent(await p.innerText('#echo')) }));
-    await go('blobtab', () => document.title === 'Блоб');
+    out.blank = await popup(t, '#blank', '!!document.querySelector("#second")', '({ referrer: document.referrer, opener: !!opener })');
+    out.write = await popup(t, '#write', '!!document.querySelector("#ok")', '({ title: document.title, href: location.href })');
+    out.late = await popup(t, '#late', '!!document.querySelector("#second")');
+    out.noop = await popup(t, '#noop', 'location.search === "?noop"', '({ opener: !!opener })');
+    out.form = await popup(t, '#send', '!!document.querySelector("#echo")', 'decodeURIComponent(document.querySelector("#echo").innerText)');
+    out.blobtab = await popup(t, '#blobtab', 'document.title === "Блоб"');
     await t.page.click('#sized'); await t.wait(4000);
     out.sized = { title: await t.page.title(), closed: await t.page.evaluate(() => window.w?.closed), tabs: (await bar(t))?.tabs };
     return out;
@@ -191,11 +214,27 @@ export default [
   { name: 'typed', url: `${HOST}/second`, wait: 800, limit: 150000, steps: async (t) => {
     if (t.edge) return {};
     const out = {};
-    for (const text of ['президент.рф', 'xn--d1abbgf6aiiy.xn--p1ai', 'ru.wikipedia.org/wiki/Озеро', 'en.wikipedia.org/wiki/New York', 'node.js', 'd3.js', 'readme.txt', 'example.com.', 'my_site.example.com', 'http.badssl.com', 'neverssl.com', '1.1.1.1', 'httpbin.org/status/500', 'a.localhost:8077/second']) {
+    for (const text of ['кц.рф', 'xn--j1ay.xn--p1ai', 'ru.wikipedia.org/wiki/Озеро', 'en.wikipedia.org/wiki/New York', 'node.js', 'd3.js', 'readme.txt', 'example.com.', '? example.com', '1.1.1.1', 'httpbin.org/status/500', 'a.localhost:8077/second']) {
       await type(t, text); await t.wait(4500);
       const b = await bar(t); out[text] = `${b.url} [${b.view}] ${b.title}${b.loading ? ' ГРУЗИТСЯ' : ''}${b.help ? ` !${b.help}` : ''}`;
     }
     return out;
+  } },
+  // Набран адрес, а выбрана строка поиска: искать, а не открывать.
+  { name: 'search-row', url: `${HOST}/second`, wait: 800, steps: async (t) => {
+    if (t.edge) return {};
+    const i = t.shell.locator('#omniInput'); await i.focus(); await i.fill('example.com'); await t.wait(600);
+    const rows = await t.shell.$$eval('#sug .si', (l) => l.map((e) => e.innerText.replace(/\s+/g, ' ')));
+    await i.press('ArrowDown'); await i.press('Enter'); await t.wait(3500);
+    return { rows, url: (await bar(t)).url };
+  } },
+  // Страницы, открытые сайтом без загрузки, — тоже посещения.
+  { name: 'spa-history', url: `${HOST}/second`, wait: 1500, steps: async (t) => {
+    if (t.edge) return {};
+    await t.page.evaluate(() => { history.pushState({}, '', '/video?v=42'); document.title = 'Ролик 42'; }); await t.wait(700);
+    await t.page.evaluate(() => { for (let i = 0; i < 9; i++) history.replaceState({}, '', `/map/@${i}`); }); await t.wait(700);
+    await t.ipc({ cmd: 'open_history' }); await t.wait(1500);
+    return { rows: await t.shell.$$eval('#histList > * *', (l) => [...new Set(l.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))].filter((x) => /Ролик|@|video/.test(x)).slice(0, 6)) };
   } },
   { name: 'reopen', url: `${HOST}/second`, wait: 800, steps: async (t) => {
     if (t.edge) return {};
