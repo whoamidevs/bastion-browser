@@ -27,6 +27,16 @@ const PAGES = {
     <a id="data" download="Данные.csv" href="data:text/csv;charset=utf-8,%D0%B0;1">data</a>
     <a id="cd" href="/file">content-disposition</a>
     <div style="height: 3000px"></div><p id="low">низ</p>`),
+  '/more': html(`
+    <a id="link" href="/second">ссылка</a>
+    <a id="filetab" target="_blank" href="/file">файл в новой вкладке</a>
+    <a id="tel" href="tel:+74950000000">tel</a>
+    <a id="nosuch" href="bastion-test-nosuch:1">нет программы</a>
+    <a id="hang" href="/hang">висит</a>
+    <a id="loop302" href="/loop302">302</a>
+    <button id="jsopen" onclick="setTimeout(() => { window.r = window.open('/second?late') }, 200)">скоро</button>
+    <button id="two" onclick="window.a = window.open('/second?1'); window.b = window.open('/second?2')">два</button>
+    <button id="self" onclick="window.name = 'me'; window.open('/second?self', 'me')">self</button>`, 'Ещё'),
   '/second': html('<p id="second">вторая', 'Вторая'),
   '/pushed': html('<p>после обновления', 'Обновлена'),
   '/opener': html('<script>opener.document.title = "ответ получен"; setTimeout(() => close(), 1500)</script>', 'Окошко'),
@@ -37,6 +47,9 @@ const PAGES = {
 http.createServer((q, r) => {
   const name = q.url.split('?')[0];
   const send = (type, body, more = {}) => { r.writeHead(200, { 'content-type': type, ...more }); r.end(body); };
+  if (name === '/hang') return undefined;
+  if (name === '/loop302') { r.writeHead(302, { location: '/loop302' }); return r.end(); }
+  if (name === '/auth' && !q.headers.authorization) { r.writeHead(401, { 'www-authenticate': 'Basic realm="x"' }); return r.end('нужен вход'); }
   if (name === '/204') { r.writeHead(204); return r.end(); }
   if (name === '/echo') { let body = ''; q.on('data', (d) => { body += d; }); return q.on('end', () => send('text/html; charset=utf-8', html(`<pre id="echo">${q.method} ${body}</pre>`, 'Эхо'))); }
   if (name === '/file') return send('application/octet-stream', 'файл', { 'content-disposition': `attachment; filename="x.bin"; filename*=UTF-8''${encodeURIComponent('Счёт-фактура №7.bin')}` });
@@ -208,6 +221,8 @@ export default [
   } },
   { name: 'release-download', url: 'https://github.com/BurntSushi/ripgrep/releases/tag/14.1.1', wait: 3000, steps: async (t) => {
     const before = files();
+    // Список файлов GitHub подгружает, когда до него докрутили.
+    await t.page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await t.page.waitForSelector('a[href*="/archive/refs/tags/"][href$=".zip"]', { timeout: 15000 });
     await t.page.evaluate(() => document.querySelector('a[href*="/archive/refs/tags/"][href$=".zip"]').click()); await t.wait(6000);
     return { files: files().filter((f) => !before.includes(f)), panel: await same(t) };
   } },
@@ -235,6 +250,48 @@ export default [
     await t.page.evaluate(() => { for (let i = 0; i < 9; i++) history.replaceState({}, '', `/map/@${i}`); }); await t.wait(700);
     await t.ipc({ cmd: 'open_history' }); await t.wait(1500);
     return { rows: await t.shell.$$eval('#histList > *', (l) => [...new Set(l.map((e) => e.textContent.replace(/\s+/g, ' ').trim()))].slice(0, 5)) };
+  } },
+  { name: 'more-clicks', url: `${HOST}/more`, wait: 1000, limit: 90000, steps: async (t) => {
+    const out = {};
+    const tabsNow = async () => (t.edge ? (await list(t)).length : (await t.tabs()).length);
+    const shut = async () => { if (!t.edge) for (const x of (await t.tabs()).slice(2)) await t.ipc({ cmd: 'close_tab', id: x.id }); else for (const x of await list(t)) if (/second/.test(x.url)) await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/close/${x.id}`); await t.wait(700); };
+    for (const [name, how] of [['ctrl', { modifiers: ['Control'] }], ['middle', { button: 'middle' }], ['shiftctrl', { modifiers: ['Control', 'Shift'] }]]) {
+      const was = await tabsNow();
+      await t.page.click('#link', { ...how, timeout: 8000 }); await t.wait(1500);
+      out[name] = { more: await tabsNow() - was, here: (await bar(t))?.title };
+      if (!t.edge) await t.ipc({ cmd: 'activate_tab', id: t.id }); await shut();
+    }
+    for (const id of ['jsopen', 'two', 'filetab']) {
+      const was = await tabsNow(); const had = files();
+      await t.page.click(`#${id}`, { timeout: 8000 }); await t.wait(3000);
+      out[id] = { more: await tabsNow() - was, bar: (await bar(t))?.title, loading: (await bar(t))?.loading, files: files().filter((f) => !had.includes(f)) };
+      if (!t.edge) await t.ipc({ cmd: 'activate_tab', id: t.id }); await shut();
+    }
+    // Окно без щелчка — не открываем.
+    const was = await tabsNow(); await t.wait(5500);
+    await t.page.evaluate(() => { setTimeout(() => window.open('/second?ad'), 50); }); await t.wait(1500); out.ad = await tabsNow() - was; await shut();
+    return out;
+  } },
+  { name: 'more-nav', url: `${HOST}/more`, wait: 1000, limit: 120000, steps: async (t) => {
+    const out = {}; const now = async () => { const b = await bar(t); return b && { url: b.url, title: b.title, loading: b.loading, help: b.help, app: b.app, msg: await t.shell.evaluate(() => document.querySelector('#omniMsg.on')?.textContent || '') }; };
+    const click = (id) => t.page.click(`#${id}`, { timeout: 8000, noWaitAfter: true });
+    for (const id of ['tel', 'nosuch']) { await click(id); await t.wait(900); out[id] = await now(); await t.wait(800); await t.shell?.evaluate(() => document.querySelector('#xap [data-x=cancel]')?.click()); await t.wait(500); }
+    await click('hang'); await t.wait(1500); out.hang = await now();
+    await click('link'); await t.wait(2000); out.leftHang = await now();
+    await t.page.goBack({ waitUntil: 'commit' }).catch(() => {}); await t.wait(1000); out.back = await now();
+    await click('self'); await t.wait(1500); out.self = await now(); await t.page.goBack({ waitUntil: 'commit' }).catch(() => {}); await t.wait(1000);
+    await click('loop302'); await t.wait(3000); out.loop302 = await now();
+    if (!t.edge) { await t.ipc({ cmd: 'back' }); await t.wait(1500); out.backError = await now(); await t.ipc({ cmd: 'forward' }); await t.wait(1500); out.forward = await now(); }
+    return out;
+  } },
+  { name: 'more-auth', url: `${HOST}/auth`, wait: 3000, steps: async (t) => { t.screen('full'); return { bar: await bar(t) }; } },
+  { name: 'more-address', url: 'https://ru.wikipedia.org/wiki/Озеро', wait: 2500, steps: async (t) => {
+    if (t.edge) return {};
+    const out = { url: (await bar(t)).url };
+    const i = t.shell.locator('#omniInput'); await i.focus(); await t.wait(300);
+    out.copied = await t.shell.evaluate(() => { const e = new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }); const f = document.querySelector('#omniInput'); f.select(); f.dispatchEvent(e); return e.clipboardData.getData('text/plain'); });
+    await i.press('Enter'); await t.wait(2500); out.again = await same(t); t.screen('full');
+    return out;
   } },
   { name: 'reopen', url: `${HOST}/second`, wait: 800, steps: async (t) => {
     if (t.edge) return {};
