@@ -44,7 +44,8 @@ const files = {
     const text = (f) => { x.font = '72px ' + f; return x.measureText('mmmmmmmmmmlli').width; };
     const local = (n) => new FontFace('probe', 'local("' + n + '")').load().then(() => true, () => false);
     const inside = (code) => new Promise((done) => { const url = URL.createObjectURL(new Blob([code])); const w = new Worker(url); URL.revokeObjectURL(url); w.onmessage = (e) => { done(e.data); w.terminate(); }; });
-    const page = Array.from({ length: 5 }, () => history.pushState(0, '')) && history.length;
+    const had = history.length;
+    const page = Array.from({ length: 5 }, () => history.pushState(0, '')) && had < 3 && history.length - had;
     const ask = "(async () => { const c = new OffscreenCanvas(200, 60); const x = c.getContext('2d'); x.font = '20px serif'; x.fillText('Cwm', 5, 30); const d = x.getImageData(0, 0, 200, 60).data; let h = 0; for (const v of d) h = Math.imul(h, 31) + v | 0;" +
       "const g = new OffscreenCanvas(9, 9).getContext('webgl'); g && g.getExtension('WEBGL_debug_renderer_info');" +
       "postMessage([Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(1782000000000).getTimezoneOffset(), navigator.hardwareConcurrency, navigator.deviceMemory, navigator.languages.join(), navigator.globalPrivacyControl, navigator.connection && navigator.connection.rtt, g ? g.getParameter(37446) : '', String(Date).includes('[native code]'), h]); })()";
@@ -186,7 +187,7 @@ const want = ['actions|track.test|0', 'canvas|track.test|0', 'fonts|fonts.test|0
   await fourth.goto('https://hide.test/');
   const hidden = await fourth.evaluate(() => window.look());
   const expect = {
-    gpc: true, gpcText: 'function get globalPrivacyControl() { [native code] }', net: '50,10,4g', history: 2, disk: 10737418240, old: 10737418240, version: 'N.0.0.0true',
+    gpc: true, gpcText: 'function get globalPrivacyControl() { [native code] }', net: '50,10,4g', history: 5, disk: 10737418240, old: 10737418240, version: 'N.0.0.0true',
     local: false, worker: 'Asia/Tokyo|-540|12|16|de-DE,de|true|50|ANGLE (Intel, x)|true', same: true,
   };
   for (const [k, v] of Object.entries(expect)) if (hidden[k] !== v) errors.push(`${k}: ${hidden[k]}, а ждали ${v}`);
