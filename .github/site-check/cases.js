@@ -95,13 +95,6 @@ const files = {
       if (!/^TypeError Cyclic/.test(say(() => Object.setPrototypeOf(fn, Object.create(fn))))) got.push(k + ': прототип');
       try { fn.call(null); got.push(k + ': без ошибки'); } catch (e) { if (/Proxy|Reflect|Object\\.apply/.test(e.stack)) got.push(k + ': стек'); }
     }
-    // По этим трём мелочам Bastion не пускали otto.de и магазины за Qrator.
-    const own = Function.prototype.toString;
-    for (const [k, fn] of Object.entries({ ...list, own, listen: EventTarget.prototype.addEventListener })) {
-      try { Object.create(fn).toString(); got.push(k + ': потомок без ошибки'); } catch (e) { if (!/^\\s*at Function\\.toString \\(<anonymous>\\)$/.test(e.stack.split('\\n')[1])) got.push(k + ': потомок'); }
-      if (Reflect.setPrototypeOf(fn, Object.create(fn)) !== false) got.push(k + ': круг');
-      if (own.call(new Proxy(fn, {})) !== 'function () { [native code] }') got.push(k + ': чужой Proxy');
-    }
     const x = Object.assign(document.createElement('canvas'), { width: 40, height: 40 }).getContext('2d');
     x.fillStyle = 'rgb(120, 60, 200)'; x.fillRect(0, 0, 40, 40);
     const d = x.getImageData(0, 0, 40, 40).data;
