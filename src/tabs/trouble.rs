@@ -161,11 +161,16 @@ impl Look {
         if self.says == "down" || ((500..600).contains(&self.status) && short) {
             return Some(Trouble::Down);
         }
+        let empty = self.text < 25 && !self.media && !self.input;
+        // Отказ и ни слова о нём: проверка «вы не робот» не приняла браузер, и человек
+        // смотрит на белую страницу (otto.de, код 400).
+        if empty && self.status >= 400 && !matches!(self.status, 401 | 404 | 410) {
+            return Some(Trouble::Refused);
+        }
         // 404 и похожие: сайт сам сказал, что страницы нет.
         if self.status >= 400 {
             return None;
         }
-        let empty = self.text < 25 && !self.media && !self.input;
         let bones = self.bones >= 4 && self.text < 400;
         if empty || bones || self.says == "crashed" {
             return Some(Trouble::Blank);
@@ -345,6 +350,9 @@ mod tests {
             r#"{"status":200,"text":10,"input":true}"#,
             // Нет такой страницы.
             r#"{"status":404,"text":5}"#,
+            // Окошко «логин и пароль» закрыли, или сайт объяснил отказ словами.
+            r#"{"status":401,"text":0}"#,
+            r#"{"status":400,"text":200}"#,
             // Код ответа движок не сказал.
             r#"{"status":0,"text":300}"#,
             // Лента: пара заглушек среди текста.
@@ -370,6 +378,7 @@ mod tests {
                 Trouble::Blank,
             ),
             (r#"{"status":403,"text":150}"#, Trouble::Refused),
+            (r#"{"status":400,"text":0}"#, Trouble::Refused),
             (
                 r#"{"status":200,"text":300,"says":"refused"}"#,
                 Trouble::Refused,

@@ -61,29 +61,19 @@ const site = (name, url, go, more = {}) => ({
   },
 });
 
-/// Проверка «вы не робот», которую сайт проходит сам, без человека: пускает ли она Bastion,
-/// и что мешает, если нет, — списки или защита. По нескольку заходов без cookie.
-const gate = (host, url, ready) => async (t) => {
-  const tries = async () => {
-    let ok = 0;
-    for (let i = 0; i < 3; i++) {
-      await t.page.context().clearCookies({ domain: new RegExp(`${host.replace(/\./g, '\\.')}$`) }).catch(() => {});
-      await t.page.goto(url, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
-      if (await has(t.page, ready, 11000)) ok++;
-    }
-    return ok;
-  };
-  const out = { plain: await tries() };
-  if (t.mode !== 'default') return out;
-  await t.ipc({ cmd: 'adblock_allow', site: host });
-  await t.wait(1000);
-  out.noLists = await tries();
-  await t.ipc({ cmd: 'adblock_forget', site: host });
-  await t.ipc({ cmd: 'shield_allow', site: host });
-  await t.wait(1000);
-  out.noShield = await tries();
-  await t.ipc({ cmd: 'shield_forget', site: host });
-  return out;
+/// Сайт за проверкой «вы не робот» не принял защиту от слежки: Bastion сам говорит об этом,
+/// и по кнопке «Открыть без защиты от слежки» сайт открывается.
+const hint = (url, ready) => async (t) => {
+  await t.page.goto(url, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+  if (await has(t.page, ready, 9000)) return { opens: 'сам' };
+  if (t.edge) return { opens: 'нет' };
+  const told = !!(await t.until(() => t.shell.$('#hlp.on [data-step=no_spoof]'), 20000));
+  t.note('подсказка', await t.shell.$eval('#hlp', (e) => e.innerText).catch(String));
+  t.screen('hint');
+  if (!told) return { opens: 'нет', told };
+  await t.wait(700);
+  await t.shell.click('#hlp [data-step=no_spoof]', { timeout: 5000 }).catch((e) => t.note(String(e).slice(0, 200)));
+  return { opens: await has(t.page, ready, 20000) ? 'по кнопке' : 'нет', told };
 };
 
 export default [
@@ -108,6 +98,8 @@ export default [
     }
     return out;
   }),
+  site('hint-otto', 'https://www.otto.de/suche/sneaker/', hint('https://www.otto.de/suche/sneaker/', 'article'), { wait: 1000 }),
+  site('hint-dns', 'https://www.dns-shop.ru/search/?q=кабель', hint('https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { wait: 1000 }),
   // Вкладку закрыли, не ответив на вопрос: браузер жив (WebView2 от этого падал).
   site('probe-ask-close', 'https://example.com/', async (t) => {
     if (t.edge) return undefined;
@@ -133,9 +125,6 @@ export default [
     }
     return { closed };
   }),
-  site('probe-gate-otto', 'https://www.otto.de/', gate('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 130000, wait: 1000 }),
-  site('probe-gate-dns', 'https://www.dns-shop.ru/', gate('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 130000, wait: 1000 }),
-  site('probe-gate-etsy', 'https://www.etsy.com/', gate('etsy.com', 'https://www.etsy.com/search?q=mug', '[data-listing-id]'), { limit: 130000, wait: 1000 }),
   site('amazon', 'https://www.amazon.com/', async (t) => {
     await press(t.page, 'button:has-text("Continue shopping")', 1500);
     const out = await search(t, '#twotabsearchtextbox, #nav-bb-search', 'usb cable', '.s-suggestion, .autocomplete-results-container', '[data-component-type="s-search-result"]');
