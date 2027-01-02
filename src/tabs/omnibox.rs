@@ -251,6 +251,11 @@ pub fn resolve(input: &str) -> Option<Target> {
     if s == NEWTAB {
         return Some(Target::Url(NEWTAB.into()));
     }
+    // «? youtube.com» — искать, а не открывать, как в Chrome. Так же просит искать
+    // интерфейс, когда выбрали строку поиска, а набран адрес.
+    if let Some(query) = s.strip_prefix('?').map(str::trim).filter(|q| !q.is_empty()) {
+        return Some(Target::Search(query.to_string()));
+    }
     if let Ok(u) = Url::parse(s) {
         match u.scheme() {
             "http" | "https" | "file" => return Some(Target::Url(u.into())),
@@ -411,7 +416,11 @@ fn strip_port(host_port: &str) -> &str {
 
 fn is_local(s: &str) -> bool {
     let host = strip_port(host_part(s));
-    host.eq_ignore_ascii_case("localhost")
+    let host = host.to_ascii_lowercase();
+    // `app.localhost` — тоже этот компьютер, и шифрования там обычно нет.
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host == "[::1]"
         || host
             .parse::<Ipv4Addr>()
             .is_ok_and(|ip| ip.is_private() || ip.is_loopback())
@@ -426,16 +435,116 @@ fn looks_like_host(s: &str) -> bool {
     if host.eq_ignore_ascii_case("localhost") || host.parse::<Ipv4Addr>().is_ok() {
         return true;
     }
-    let labels: Vec<&str> = host.split('.').collect();
-    let Some(tld) = labels.last() else {
+    // «node.js», «readme.txt» — имя файла или библиотеки, а не сайт: такой зоны нет.
+    // С портом это всё же чей-то сервер.
+    if host.len() == host_port.len()
+        && host
+            .rsplit_once('.')
+            .is_some_and(|(_, end)| FILES.contains(&end.to_ascii_lowercase().as_str()))
+    {
+        return false;
+    }
+    // Точка в конце — полное имя, как его пишет DNS: `example.com.`.
+    let labels: Vec<&str> = host.strip_suffix('.').unwrap_or(host).split('.').collect();
+    let Some((tld, names)) = labels.split_last() else {
         return false;
     };
-    labels.len() >= 2
-        && labels
-            .iter()
-            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == '-'))
+    // `_` бывает в именах поддоменов (`my_site.example.com`), но не самого сайта.
+    let word = |l: &str, low: bool| {
+        !l.is_empty()
+            && l.chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || (low && c == '_'))
+    };
+    !names.is_empty()
+        && names.iter().rev().enumerate().all(|(i, l)| word(l, i > 0))
         && tld.chars().count() >= 2
-        && tld.chars().all(char::is_alphabetic)
+        && (tld.chars().all(char::is_alphabetic) || punycode(tld))
+}
+
+/// Расширения файлов, с которыми ищут, а не заходят на сайт. Доменных зон с такими именами
+/// нет (`.py`, `.rs`, `.sh`, `.md`, `.zip` и `.java` — есть, их здесь быть не должно).
+const FILES: &[&str] = &[
+    "js", "jsx", "ts", "tsx", "css", "html", "htm", "php", "json", "xml", "yml", "yaml", "toml",
+    "txt", "log", "ini", "cfg", "csv", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "exe",
+    "dll", "msi", "bat", "apk", "iso", "rar", "png", "jpg", "jpeg", "gif", "svg", "webp", "avi",
+    "mkv", "wav", "cpp", "hpp", "sql", "lua",
+];
+
+/// Имя с национальными буквами, как его пишет DNS: `xn--p1ai` — это `рф`.
+fn punycode(label: &str) -> bool {
+    label
+        .get(..4)
+        .is_some_and(|head| head.eq_ignore_ascii_case("xn--"))
+        && label.len() > 4
+}
+
+/// Адрес для человека: `президент.рф` вместо `xn--d1abbgf6aiiy.xn--p1ai` и
+/// `/wiki/Озеро` вместо `/wiki/%D0%9E…`. `None` — показывать как есть.
+///
+/// Имя сайта — только в русской зоне (`.рф`, `.рус`, `.бел`) и без смеси русских букв
+/// с латинскими в одном слове: выдать себя за чужой сайт похожими буквами там нельзя.
+/// `аррlе.com` из русских букв так и останется `xn--…`. Показанное ведёт ровно туда же.
+pub fn readable(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let mut out = letters(url);
+    if let Some(name) = parsed.host_str().and_then(readable_host) {
+        out = out.replacen(parsed.host_str()?, &name, 1);
+    }
+    (out != url && Url::parse(&out).is_ok_and(|same| same == parsed)).then_some(out)
+}
+
+/// Имя сайта русскими буквами, см. [`readable`].
+pub fn readable_host(host: &str) -> Option<String> {
+    if !host.rsplit('.').next().is_some_and(punycode) {
+        return None;
+    }
+    let (name, ok) = idna::domain_to_unicode(host);
+    let latin = |l: &str| l.is_ascii() && !punycode(l);
+    let russian = |l: &str| {
+        !l.is_empty()
+            && l.chars().all(
+                |c| matches!(c, 'а'..='я' | 'ё' | 'і' | 'ў' | 'ї' | 'є' | 'ґ' | '0'..='9' | '-'),
+            )
+    };
+    let zone = name.rsplit('.').next().is_some_and(russian);
+    (ok.is_ok() && zone && name.split('.').all(|l| latin(l) || russian(l))).then_some(name)
+}
+
+/// Буквы, записанные как `%D0%9E`, — буквами. Остальные знаки (пробел, `/`, `&`, кавычки,
+/// невидимые и пишущиеся справа налево) остаются `%XX`: они поменяли бы смысл адреса.
+fn letters(url: &str) -> String {
+    let bytes = url.as_bytes();
+    let hex = |i: usize| {
+        let digit = |i: usize| bytes.get(i).and_then(|&b| char::from(b).to_digit(16));
+        if bytes.get(i) != Some(&b'%') {
+            return None;
+        }
+        u8::try_from((digit(i + 1)? << 4) | digit(i + 2)?).ok()
+    };
+    let mut out = String::with_capacity(url.len());
+    let mut i = 0;
+    while i < url.len() {
+        // Одна буква — две или три тройки `%XX`.
+        let found = [2, 3].into_iter().find_map(|n| {
+            let raw: Option<Vec<u8>> = (0..n).map(|k| hex(i + 3 * k)).collect();
+            let text = String::from_utf8(raw?).ok()?;
+            let letter = text.chars().next().filter(|c| c.is_alphabetic())?;
+            let plain = matches!(letter, '\u{c0}'..='\u{24f}' | '\u{370}'..='\u{52f}'
+                | '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}' | '\u{ac00}'..='\u{d7a3}');
+            (plain && text.chars().count() == 1).then_some((letter, 3 * n))
+        });
+        if let Some((letter, len)) = found {
+            out.push(letter);
+            i += len;
+        } else if let Some(c) = url[i..].chars().next() {
+            out.push(c);
+            i += c.len_utf8();
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -517,10 +626,68 @@ mod tests {
             "version 1.2",
             "c++",
             "a.b1",
+            // Имена файлов и библиотек — не сайты.
+            "node.js",
+            "readme.txt",
+            "Index.HTML",
+            "etc.",
+            "snake_case.value",
         ] {
             assert_eq!(resolve(q), Some(Target::Search(q.to_string())), "{q}");
         }
         assert_eq!(resolve("   "), None);
+    }
+
+    #[test]
+    fn odd_but_real_hosts() {
+        for (typed, open) in [
+            ("xn--e1afmkfd.xn--p1ai/a", "https://xn--e1afmkfd.xn--p1ai/a"),
+            ("example.com.", "https://example.com./"),
+            ("my_site.example.com", "https://my_site.example.com/"),
+            ("node.js:3000", "https://node.js:3000/"),
+            ("nodejs.org/index.html", "https://nodejs.org/index.html"),
+            ("docs.rs", "https://docs.rs/"),
+            ("app.localhost:5173/a", "http://app.localhost:5173/a"),
+            ("[::1]:8080", "http://[::1]:8080/"),
+        ] {
+            assert_eq!(resolve(typed), url(open), "{typed}");
+        }
+    }
+
+    #[test]
+    fn question_mark_asks_to_search() {
+        let search = |q: &str| Some(Target::Search(q.into()));
+        assert_eq!(resolve("? youtube.com"), search("youtube.com"));
+        assert_eq!(resolve("?https://a.b/"), search("https://a.b/"));
+        assert_eq!(resolve("?"), search("?"));
+    }
+
+    #[test]
+    fn readable_addresses() {
+        for (raw, shown) in [
+            (
+                "https://xn--d1abbgf6aiiy.xn--p1ai/",
+                Some("https://президент.рф/"),
+            ),
+            (
+                "https://www.xn--d1abbgf6aiiy.xn--p1ai/a?b=%D0%B9",
+                Some("https://www.президент.рф/a?b=й"),
+            ),
+            (
+                "https://ru.wikipedia.org/wiki/%D0%9E%D0%B7%D0%B5%D1%80%D0%BE_(%D0%B0%2Fb)#%D0%AF",
+                Some("https://ru.wikipedia.org/wiki/Озеро_(а%2Fb)#Я"),
+            ),
+            // Русские буквы в чужой зоне — как есть: «аррlе.com».
+            ("https://xn--80ak6aa92e.com/", None),
+            ("https://example.com/a%20b%2F%22?q=%26", None),
+            // Не буквы: знак справа налево, оборванный и чужой байт.
+            ("https://example.com/%E2%80%AEcod%D0?%FF%FE", None),
+            ("https://example.com/", None),
+            ("bastion://newtab", None),
+            ("data:text/html,%D0%B9", None),
+        ] {
+            assert_eq!(readable(raw).as_deref(), shown, "{raw}");
+        }
     }
 
     fn engine(engine: Engine) -> Search<'static> {

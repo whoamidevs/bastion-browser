@@ -3828,6 +3828,7 @@ impl App {
                     id: t.id,
                     title: &t.title,
                     url: &t.url,
+                    shown: omnibox::readable(&t.url),
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
                     slept: t.is_sleeping().then_some(t.slept),
@@ -4169,6 +4170,7 @@ fn display_title(url: &str) -> String {
         .ok()
         .and_then(|u| {
             u.host_str()
+                .map(|h| omnibox::readable_host(h).unwrap_or_else(|| h.to_string()))
                 .map(|h| h.trim_start_matches("www.").to_string())
         })
         .unwrap_or_else(|| url.to_string())
