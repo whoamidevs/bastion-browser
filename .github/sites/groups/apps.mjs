@@ -178,5 +178,5 @@ export default [
   { name: 'poki', url: 'https://poki.com/en/g/subway-surfers', wait: 15000, steps: async ({ page }) => page.frames().length > 1 },
   { name: 'webglreport', url: 'https://webglreport.com/?v=2', steps: ({ page }) => page.evaluate(() => /This browser supports WebGL 2/.test(document.body.innerText)) },
   { name: 'regex101', url: 'https://regex101.com/', wait: 8000, steps: ({ page }) => count(page, '.cm-editor, .CodeMirror') },
-  { name: 'monkeytype\', url: 'https://monkeytype.com/', wait: 9000, steps: ({ page }) => count(page, '#words .word').then((n) => n > 5) },
+  { name: 'monkeytype', url: 'https://monkeytype.com/', wait: 9000, steps: ({ page }) => count(page, '#words .word').then((n) => n > 5) },
 ];
