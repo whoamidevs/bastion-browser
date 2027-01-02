@@ -76,7 +76,6 @@ const same = async (t, page = t.page) => {
 };
 /// Подсказка «Сайт не работает» приходит после двух взглядов: 3,5 + 5,5 с.
 const calm = async (t, ms = 11000) => { if (t.edge) return { help: '' }; await t.wait(ms); const b = await bar(t); return { help: b.help, loading: b.loading }; };
-const limited = (promise, ms = 4000) => Promise.race([promise.catch(() => null), new Promise((done) => setTimeout(done, ms))]);
 /// Окна сайтов Playwright в Bastion не видит: спрашиваем их сами через DevTools.
 const PORT = { default: 9333, off: 9334, max: 9335, edge: 9336 };
 const list = async (t) => (await (await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/list`)).json()).filter((x) => x.type === 'page');
@@ -276,12 +275,13 @@ export default [
   { name: 'more-nav', url: `${HOST}/more`, wait: 1000, limit: 120000, steps: async (t) => {
     const out = {}; const now = async () => { const b = await bar(t); return b && { url: b.url, title: b.title, loading: b.loading, help: b.help, app: b.app, msg: await t.shell.evaluate(() => document.querySelector('#omniMsg.on')?.textContent || '') }; };
     // Playwright ждёт конца перехода, а здесь он не кончается: щёлкаем сами.
-    const click = (id) => limited(t.page.evaluate((i) => document.getElementById(i).click(), id));
+    const me = (await list(t)).find((x) => x.url.startsWith(`${HOST}/more`));
+    const click = (id) => ask(me, `document.getElementById('${id}').click()`);
     for (const id of ['tel', 'nosuch']) { await click(id); await t.wait(900); out[id] = await now(); await t.wait(800); await t.shell?.evaluate(() => document.querySelector('#xap [data-x=cancel]')?.click()); await t.wait(500); }
     await click('hang'); await t.wait(1500); out.hang = await now();
     await click('link'); await t.wait(2000); out.leftHang = await now();
-    await limited(t.page.evaluate(() => history.back())); await t.wait(1200); out.back = await now();
-    await click('self'); await t.wait(1500); out.self = await now(); await limited(t.page.evaluate(() => history.back())); await t.wait(1200);
+    await ask(me, 'history.back()'); await t.wait(1200); out.back = await now();
+    await click('self'); await t.wait(1500); out.self = await now(); await ask(me, 'history.back()'); await t.wait(1200);
     await click('loop302'); await t.wait(3000); out.loop302 = await now();
     if (!t.edge) { await t.ipc({ cmd: 'back' }); await t.wait(1500); out.backError = await now(); await t.ipc({ cmd: 'forward' }); await t.wait(1500); out.forward = await now(); }
     return out;
