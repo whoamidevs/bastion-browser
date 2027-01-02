@@ -57,7 +57,7 @@ pub const SCRIPT: &str = r#"(() => {
     });
     Object.defineProperty(P, 'setActionHandler', { ...d, value: wrapped });
   });
-  // Последний заигравший элемент, в том числе не в документе (`new Audio()`).
+  // Последний заигравший элемент (у плееров в shadow DOM — последний найденный, см. `pick`).
   let last = null;
   quiet(() => W.addEventListener('play', (e) => quiet(() => {
     if (e.target instanceof HTMLMediaElement) last = new WeakRef(e.target);
@@ -65,13 +65,28 @@ pub const SCRIPT: &str = r#"(() => {
   const lastEl = () => (last ? last.deref() || null : null);
   const media = () => {
     const list = Array.from(D.querySelectorAll('video,audio'));
+    // Плеер в shadow DOM (VK Видео, archive.org) из документа не виден, и `play` оттуда
+    // не доходит. Обход всей страницы дороже, поэтому — только если на виду ничего не звучит.
+    if (!list.some((m) => playing(m) && !m.muted)) deep(D, list);
     const l = lastEl();
     if (l && !list.includes(l)) list.push(l);
     return list;
   };
   const playing = (m) => !m.paused && !m.ended;
+  function deep(root, list) {
+    for (const e of root.querySelectorAll('*')) {
+      if (!e.shadowRoot) continue;
+      list.push(...e.shadowRoot.querySelectorAll('video,audio'));
+      deep(e.shadowRoot, list);
+    }
+  }
   const area = (m) => (m.tagName === 'VIDEO' ? m.clientWidth * m.clientHeight : 0);
-  const pick = () => media().filter(playing).sort((a, b) => area(b) - area(a))[0] || lastEl();
+  const pick = () => {
+    const m = media().filter(playing).sort((a, b) => area(b) - area(a))[0];
+    // Встанет на паузу — островок о нём помнит, как и об обычном.
+    if (m && m.getRootNode() instanceof ShadowRoot) last = new WeakRef(m);
+    return m || lastEl();
+  };
   // Видео, которое стоит показывать в островке: настоящее и не крошечное (не превью и не реклама в углу).
   const big = (m) => !!m && m.tagName === 'VIDEO' && m.videoWidth > 0 && m.clientWidth >= 200
     && m.clientHeight >= 112;
@@ -150,6 +165,7 @@ pub const SCRIPT: &str = r#"(() => {
     if (!keep) {
       keep = new MutationObserver(() => quiet(relift));
       keep.observe(D.documentElement, { childList: true, subtree: true });
+      if (v.getRootNode() !== D) keep.observe(v.getRootNode(), { childList: true, subtree: true });
     }
     return v.matches(':popover-open');
   }
@@ -213,6 +229,7 @@ pub const SCRIPT: &str = r#"(() => {
       if (!n.hasAttribute('popover')) { ours.add(n); n.setAttribute('popover', 'manual'); }
       v = n;
       shownEl = new WeakRef(v);
+      restyle();
     }
     if (!v.matches(':popover-open')) quiet(() => v.showPopover());
   }
@@ -230,7 +247,10 @@ pub const SCRIPT: &str = r#"(() => {
     if (!sheet) sheet = new CSSStyleSheet();
     const target = `:is(video,canvas)[${MARK}`;
     sheet.replaceSync(`${target}]{position:fixed!important;${place};right:auto!important;bottom:auto!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:14px!important;object-fit:contain!important;background:${plate}!important;color-scheme:only light!important;transform:none!important;transform-origin:50% 0!important;visibility:visible!important;clip-path:inset(0 round 14px)!important;filter:none!important;z-index:2147483647!important;overflow:hidden!important;animation:none!important}${target}="pre"]{opacity:0!important;scale:.94!important;transition:none!important}${target}="in"]{opacity:1!important;scale:1!important;transition:${fadeIn}!important}${target}="out"]{opacity:0!important;scale:.97!important;transition:${fadeOut}!important}${target}]::backdrop{background:${plate}!important;opacity:1!important}`);
-    quiet(() => { if (!D.adoptedStyleSheets.includes(sheet)) D.adoptedStyleSheets = [...D.adoptedStyleSheets, sheet]; });
+    // Листы документа внутрь shadow DOM не действуют: плееру оттуда — и в его корень.
+    for (const root of [D, shownEl?.deref()?.getRootNode()]) {
+      quiet(() => { if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet]; });
+    }
   }
   // Переход длиной `ms` по кривой `ease` (только цифры, точки и запятые).
   const fade = (ms, ease) => {
@@ -245,7 +265,9 @@ pub const SCRIPT: &str = r#"(() => {
     const v = shownEl ? shownEl.deref() : null;
     shownEl = null;
     if (v?.hasAttribute(MARK)) drop(v);
-    quiet(() => { D.adoptedStyleSheets = D.adoptedStyleSheets.filter((s) => s !== sheet); });
+    for (const root of [D, v?.getRootNode()]) {
+      quiet(() => { root.adoptedStyleSheets = root.adoptedStyleSheets.filter((s) => s !== sheet); });
+    }
     return true;
   }
   function info() {
