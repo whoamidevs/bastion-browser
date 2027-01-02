@@ -6,9 +6,10 @@
 //! её, когда приходит запрос на новое окно. Подделать ответ сайт может, но толку
 //! в этом нет: хуже всего его вкладка откроется в фоне, а не впереди.
 //!
-//! Windows: о щелчке мимо обычного (средняя кнопка, с Ctrl или Shift) страница говорит и
-//! сама, раньше, чем движок попросит окно ([`aside`]). Такую вкладку WebView2 грузит, не
-//! показав нам первого запроса, и метки слежки из адреса ушли бы на сервер.
+//! Windows: о вкладке, которая с этой страницей не связана (`target=_blank`, средняя кнопка,
+//! Ctrl, Shift, `window.open` с `noopener` — его видит `shield.js`), страница говорит и сама,
+//! раньше, чем движок попросит окно ([`aside`]). Такую вкладку WebView2 грузит, не показав
+//! нам первого запроса, и метки слежки из адреса ушли бы на сервер.
 
 use std::{
     cell::RefCell,
@@ -39,11 +40,11 @@ pub const TRACKER: &str = r"(() => {
   for (const type of ['pointerdown', 'mousedown', 'keydown', 'touchend', 'pointerup', 'click', 'keyup']) addEventListener(type, mark, true);
   const note = (e) => {
     if (!e.isTrusted) return;
-    const aside = e.button === 1 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey));
-    const a = aside && e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
+    const a = e.button < 2 && e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
     const href = a && a.href;
-    if (href && tell) tell({ axln: 1, u: String(href) });
     const bg = e.button === 1 || e.ctrlKey || e.metaKey;
+    const apart = href && (bg || e.shiftKey || /^(?!_(self|top|parent)$)./i.test(a.target) && !/(^|\s)opener(\s|$)/i.test(a.rel));
+    if (apart && tell) tell({ axln: 1, u: String(href) });
     link = href && bg && !e.shiftKey ? { href, at: now() } : null;
   };
   addEventListener('auxclick', note, true);
@@ -65,11 +66,11 @@ const MAX_MESSAGE: usize = 16 << 10;
 const FRESH: Duration = Duration::from_secs(3);
 
 thread_local! {
-    /// Последний щелчок по ссылке мимо обычного: вкладка, адрес, когда.
+    /// Последняя просьба о вкладке без связи со страницей: вкладка страницы, адрес, когда.
     static ASIDE: RefCell<Option<(TabId, String, Instant)>> = const { RefCell::new(None) };
 }
 
-/// Сообщение страницы о таком щелчке. `true` — оно наше.
+/// Сообщение страницы о такой просьбе. `true` — оно наше.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn on_message(tab: TabId, json: &str) -> bool {
     #[derive(serde::Deserialize)]
@@ -90,8 +91,8 @@ pub fn on_message(tab: TabId, json: &str) -> bool {
     true
 }
 
-/// По ссылке `url` во вкладке `tab` только что щёлкнули средней кнопкой, с Ctrl или Shift.
-/// Связи с этой страницей у новой вкладки нет и в Chrome, так что открыть её можем и мы.
+/// Страница вкладки `tab` только что попросила открыть `url` отдельно от неё: связи между
+/// ними нет и в Chrome, так что открыть её можем и мы.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn aside(tab: TabId, url: &str) -> bool {
     ASIDE.with(|a| {

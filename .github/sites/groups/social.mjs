@@ -132,8 +132,13 @@ export default [
       out.aside += seen.slice(n).filter((x) => x.includes('/mid')).length; await back();
     }
     out.asideTags = seen.filter((x) => x.includes('/mid') && x.includes('utm_')).length;
-    await t.page.click('#blank'); await t.wait(1200); await back();
-    out.blank = seen.filter((x) => x.includes('/blank'));
+    const apart = { link: () => t.page.click('#blank'), script: () => t.page.evaluate(() => { window.open('/blank?utm_source=x', '_blank', 'noopener,noreferrer'); }) };
+    for (const [name, go] of Object.entries(apart)) {
+      const n = seen.length;
+      for (let i = 0; i < 3; i++) { await go(); await t.wait(1200); await back(); }
+      const mine = seen.slice(n).filter((x) => x.includes('/blank'));
+      out[name] = { all: mine.length, tags: mine.filter((x) => x.includes('utm_')).length };
+    }
     await t.page.click('#gate');
     out.gate = !!await t.until(async () => (await list(t)).some((x) => x.url === 'https://example.org/gate?b=1'), 8000);
     out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));

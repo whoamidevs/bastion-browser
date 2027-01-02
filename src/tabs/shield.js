@@ -1067,6 +1067,19 @@
     });
   }
 
+  // ---------- вкладка без связи со страницей ----------
+  // Windows: метки слежки в её адресе убирает Bastion, и знать о ней он должен заранее
+  // (см. src/tabs/links.rs).
+  if (wvPost && doc) {
+    const NURL = URL;
+    method(win, 'open', (native) => (self, a) => {
+      if (/\bno(opener|referrer)\b/i.test(typeof a[2] === 'string' ? a[2] : '') && typeof a[0] === 'string') {
+        try { wvPost({ axln: 1, u: new NURL(a[0], doc.baseURI).href }); } catch { /* не адрес: ответит сам движок */ }
+      }
+      return apply(native, self, a);
+    });
+  }
+
   // ---------- метки, по которым сайт узнаёт человека снова ----------
   // Скрипт может положить cookie на год. Метки счётчиков и рекламы живут до закрытия
   // Bastion. Прочие похожие на номер — тоже недолго, если так выбрано (Safari с 2019 года
