@@ -1,0 +1,136 @@
+// Соцсети, мессенджеры, почта и окна «Войти через…»: форма входа на месте, окно открылось,
+// не пустое, знает открывшую страницу и закрывается само. Входить никуда не входим.
+const press = async (page, selector, ms = 6000) => page.locator(selector).first().click({ timeout: ms }).then(() => true, () => false);
+const has = (page, selector, ms = 12000) => page.locator(selector).first().waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
+const agree = async (page) => {
+  for (const s of ['#onetrust-accept-btn-handler', 'button:has-text("Accept all")', 'button:has-text("Accept All")', 'button:has-text("Allow all cookies")', 'button:has-text("Принять")', 'button:has-text("Хорошо")']) {
+    if (await page.locator(s).first().isVisible().catch(() => false)) { await press(page, s, 2000); break; }
+  }
+};
+const brief = (page) => page.evaluate(() => `${location.href.slice(0, 120)} «${document.title.slice(0, 50)}» ${(document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 200)}`).catch(String);
+
+/// Всплывающих окон Bastion Playwright не видит: спрашиваем их DevTools напрямую.
+const PORT = { default: 9333, off: 9334, max: 9335, edge: 9336 };
+const list = async (t) => (await (await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/list`)).json()).filter((x) => x.type === 'page');
+const ask = (target, expression) => new Promise((done) => {
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  const end = (value) => { clearTimeout(timer); try { socket.close(); } catch { /* уже закрыт */ } done(value); };
+  const timer = setTimeout(() => end('нет ответа'), 5000);
+  socket.onerror = () => end('нет связи');
+  socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
+  socket.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) end(m.result?.exceptionDetails ? `ошибка ${m.result.exceptionDetails.exception?.description?.slice(0, 120)}` : m.result?.result?.value); };
+});
+/// Запоминает, что вернул странице `window.open`.
+const spy = (page) => page.evaluate(() => {
+  if (window.__wins) return;
+  window.__wins = [];
+  const open = window.open;
+  window.open = function (...a) { const w = open.apply(this, a); window.__wins.push(w); return w; };
+}).catch(() => {});
+/// Щёлкнуть (`go`) и дождаться окна. Итог — что окно не пусто, связь цела и закрылось само.
+const popup = async (t, go, { close = true } = {}) => {
+  await spy(t.page);
+  const before = new Set((await list(t)).map((x) => x.id));
+  const clicked = await go();
+  if (clicked === false) return { button: false };
+  const fresh = () => list(t).then((all) => all.find((x) => !before.has(x.id)));
+  const first = await t.until(fresh, 10000);
+  const got = { link: await t.page.evaluate(() => (window.__wins?.length ? !!window.__wins.at(-1) : 'не window.open')).catch(String) };
+  if (!first) return { ...got, window: false, here: new URL(t.page.url()).host };
+  const look = async () => { const x = (await list(t)).find((y) => y.id === first.id); return x && { ...x, text: await ask(x, '(document.body?.innerText||"").trim().length'), opener: await ask(x, '!!window.opener') }; };
+  const seen = await t.until(async () => { const x = await look(); return x && x.text > 20 ? x : null; }, 15000) || await look();
+  if (!seen) return { ...got, window: 'закрылось само' };
+  const url = seen.url.startsWith('http') ? new URL(seen.url) : { host: seen.url, pathname: '' };
+  t.note('окно', seen.url.slice(0, 300), '«' + seen.title + '»', 'букв', seen.text);
+  Object.assign(got, { window: url.host, filled: seen.text > 20, opener: seen.opener });
+  await t.shot('popup-page');
+  if (!close) return got;
+  await ask(seen, 'void setTimeout(() => window.close(), 50)');
+  got.closed = !!await t.until(async () => !(await list(t)).some((x) => x.id === first.id), 6000);
+  if (got.link === true) got.known = await t.page.evaluate(() => window.__wins.at(-1)?.closed).catch(String);
+  return got;
+};
+const site = (name, url, go, more = {}) => ({
+  name, url, limit: 75000, wait: 5000, ...more,
+  steps: async (t) => {
+    await agree(t.page);
+    const out = await go(t).catch((e) => ({ fail: String(e).slice(0, 200) }));
+    console.log(`  ${t.mode} ${name}: ${await brief(t.page)}`);
+    await t.shot('end');
+    return out;
+  },
+});
+const google = (t) => popup(t, async () => {
+  const frame = t.page.locator('iframe[src*="accounts.google.com/gsi/button"]').first();
+  if (await frame.isVisible().catch(() => false)) return frame.click({ timeout: 5000 }).then(() => true, () => false);
+  return press(t.page, 'button:has-text("Google"), [role=button]:has-text("Google"), a:has-text("Google"), [data-testid*="google" i], [class*="google" i]', 6000);
+});
+const named = (t, name) => popup(t, () => press(t.page, `button:has-text("${name}"), [role=button]:has-text("${name}"), a:has-text("${name}"), [aria-label*="${name}" i]`, 5000));
+
+export default [
+  // --- сама механика окон, на странице без своих скриптов
+  site('win-plain', 'https://example.com/', async (t) => {
+    const open = (url, features) => popup(t, () => t.page.evaluate(([u, f]) => { window.open(u, '_blank', f ?? ''); }, [url, features]));
+    return {
+      size: await open('https://example.org/', 'width=500,height=600'),
+      tab: await open('https://example.org/'),
+      tagged: await open('https://example.org/?utm_source=x'),
+      taggedSize: await open('https://example.org/?utm_source=x', 'width=500,height=600'),
+    };
+  }, { wait: 1500 }),
+  site('win-flow', 'https://example.com/', async (t) => ({
+    // Пустое окно сразу, адрес — потом; ответ через postMessage, вторая просьба в то же окно.
+    later: await popup(t, () => t.page.evaluate(() => { const w = window.open('', 'login', 'width=500,height=600'); setTimeout(() => { w.location.href = 'https://example.org/'; }, 700); })),
+    message: await t.page.evaluate(() => new Promise((done) => {
+      addEventListener('message', (e) => done(e.data), { once: true });
+      const w = window.open('', 'say', 'width=400,height=400');
+      w.document.write('<script>opener.postMessage("привет","*");close()<\/script>');
+      setTimeout(() => done('не дошло'), 5000);
+    })),
+    same: await t.page.evaluate(async () => { const a = window.open('about:blank', 'one', 'width=400,height=400'); await new Promise((r) => setTimeout(r, 800)); const b = window.open('https://example.org/', 'one', 'width=400,height=400'); const r = [!!a, a === b]; await new Promise((r) => setTimeout(r, 1500)); b?.close(); await new Promise((r) => setTimeout(r, 500)); return [...r, b?.closed]; }),
+    fedcm: await t.page.evaluate(async () => {
+      const out = { api: 'IdentityCredential' in window, login: 'login' in navigator };
+      const from = performance.now();
+      if (out.api) out.active = await Promise.race([navigator.credentials.get({ identity: { mode: 'active', providers: [{ configURL: 'https://accounts.google.com/gsi/fedcm.json', clientId: 'x' }] } }).then(() => 'ok', (e) => `${e.name}: ${e.message}`), new Promise((r) => setTimeout(() => r('ждёт'), 6000))]);
+      return { ...out, quick: performance.now() - from < 200 };
+    }),
+    passkey: await t.page.evaluate(async () => [typeof PublicKeyCredential, await PublicKeyCredential?.isConditionalMediationAvailable?.()]),
+    notify: await t.page.evaluate(async () => [typeof Notification, Notification.permission, (await navigator.permissions.query({ name: 'notifications' })).state]),
+  }), { wait: 1500 }),
+  // --- «Войти через…»
+  site('telegram-widget', 'https://core.telegram.org/widgets/login', async (t) => popup(t, async () => { const f = t.page.locator('iframe[src*="oauth.telegram.org"]').first(); await f.scrollIntoViewIfNeeded().catch(() => {}); return f.click({ timeout: 6000 }).then(() => true, () => false); })),
+  site('notion', 'https://www.notion.so/login', async (t) => ({ form: await has(t.page, 'input[type=email]'), google: await google(t), apple: await named(t, 'Apple'), microsoft: await named(t, 'Microsoft') })),
+  site('figma', 'https://www.figma.com/login', async (t) => ({ form: await has(t.page, 'input[type=email], input[name=email]'), google: await google(t) })),
+  site('stackblitz', 'https://stackblitz.com/sign_in', async (t) => ({ github: await named(t, 'GitHub'), google: await google(t) })),
+  site('codesandbox', 'https://codesandbox.io/signin', async (t) => ({ github: await named(t, 'GitHub'), google: await google(t) })),
+  site('pikabu', 'https://pikabu.ru/', async (t) => {
+    await press(t.page, '.header-right-menu__login-button, button:has-text("Войти"), a:has-text("Войти")', 5000);
+    const form = await has(t.page, 'input[type=password], .auth__social, [class*="auth"] [class*="social"]');
+    return { form, vk: await popup(t, () => press(t.page, '[data-type="vk"], [class*="social"] [class*="vk"]', 5000)), google: await popup(t, () => press(t.page, '[data-type="google"], [class*="social"] [class*="google"]', 5000)) };
+  }),
+  site('ok', 'https://ok.ru/', async (t) => ({ form: await has(t.page, 'input[name="st.email"], input[type=password]'), vk: await popup(t, () => press(t.page, '[data-l*="vk"], a[href*="vk"], [class*="vkontakte"], [class*="social-icon"][class*="vk"]', 5000)), google: await google(t) })),
+  site('x', 'https://x.com/i/flow/login', async (t) => ({ form: await has(t.page, 'input[autocomplete=username], input[name=text]'), google: await google(t), apple: await named(t, 'Apple') })),
+  site('pinterest', 'https://www.pinterest.com/login/', async (t) => ({ form: await has(t.page, 'input[type=password]'), google: await google(t), facebook: await named(t, 'Facebook') })),
+  site('duolingo', 'https://www.duolingo.com/log-in', async (t) => ({ form: await has(t.page, 'input[type=password]'), google: await google(t), facebook: await named(t, 'Facebook') })),
+  site('reddit', 'https://www.reddit.com/login/', async (t) => ({ form: await has(t.page, 'input[type=password], input[name=username]'), google: await google(t), apple: await named(t, 'Apple') })),
+  // --- соцсети и мессенджеры
+  site('vk', 'https://vk.com/', async (t) => ({ form: await has(t.page, 'input[name=login], #index_email'), qr: await has(t.page, 'canvas, svg[class*="qr" i], [class*="qr" i]', 3000), typed: await press(t.page, 'input[name=login], #index_email', 3000) })),
+  site('vk-group', 'https://vk.com/vk', async (t) => ({ posts: await has(t.page, '[class*="post" i], .wall_item') })),
+  site('telegram-web', 'https://web.telegram.org/k/', async (t) => ({ qr: await has(t.page, '.auth-image canvas, canvas', 20000), phone: await press(t.page, 'button:has-text("LOG IN BY PHONE"), button:has-text("phone" i)') && await has(t.page, '.input-field-phone, [inputmode=decimal]') })),
+  site('telegram-a', 'https://web.telegram.org/a/', async (t) => ({ qr: await has(t.page, '.qr-container, #auth-qr-form svg, #auth-qr-form canvas', 20000) })),
+  site('t-me', 'https://t.me/durov', async (t) => ({ button: await has(t.page, '.tgme_action_button_new'), feed: await press(t.page, 'a[href^="/s/"]') && await has(t.page, '.tgme_widget_message'), video: await t.page.evaluate(() => document.querySelectorAll('.tgme_widget_message').length > 3) })),
+  site('whatsapp', 'https://web.whatsapp.com/', async (t) => ({ qr: await has(t.page, 'canvas, [data-ref]', 25000), refused: /supported|поддерж/i.test(await t.page.evaluate(() => document.body.innerText.slice(0, 2000))) })),
+  site('discord', 'https://discord.com/login', async (t) => ({ form: await has(t.page, 'input[name=email]', 20000), qr: await has(t.page, '[class*="qrCode"] svg, [class*="qrCode"] img', 10000) })),
+  site('instagram', 'https://www.instagram.com/', async (t) => ({ form: await has(t.page, 'input[name=username], input[type=password]', 20000), facebook: await has(t.page, 'text=/Facebook/', 3000) })),
+  site('facebook', 'https://www.facebook.com/', async (t) => ({ form: await has(t.page, 'input[name=email]'), forgot: await press(t.page, 'a[href*="recover"], a:has-text("Forgot")') && await has(t.page, '#identify_email, input[type=text]') })),
+  site('threads', 'https://www.threads.com/', async (t) => ({ posts: await has(t.page, '[data-pressable-container], a[href*="/post/"]', 20000) })),
+  site('linkedin', 'https://www.linkedin.com/login', async (t) => ({ form: await has(t.page, 'input[type=password]'), google: await google(t) })),
+  site('bluesky', 'https://bsky.app/', async (t) => ({ feed: await has(t.page, '[data-testid^="feedItem"], [data-testid*="postThreadItem"]', 20000), login: await press(t.page, 'button:has-text("Sign in"), a:has-text("Sign in")') && await has(t.page, '[role=dialog] button, input') })),
+  site('mastodon', 'https://mastodon.social/explore', async (t) => ({ posts: await has(t.page, 'article .status, .status', 20000) })),
+  // --- почта
+  site('gmail', 'https://mail.google.com/', async (t) => ({ form: await has(t.page, 'input[type=email]') })),
+  site('yandex-mail', 'https://passport.yandex.ru/auth?origin=mail', async (t) => ({ form: await has(t.page, 'input[name=login], input[type=text], input[type=tel]') })),
+  site('mail-ru', 'https://account.mail.ru/login', async (t) => ({ form: await has(t.page, 'input[name=username]'), vk: await popup(t, () => press(t.page, '[data-test-id*="vk" i], button:has-text("VK")', 4000)), google: await popup(t, () => press(t.page, '[data-test-id*="google" i], [data-test-id*="other" i]', 4000)) })),
+  site('outlook', 'https://outlook.live.com/mail/0/?prompt=select_account', async (t) => ({ form: await has(t.page, 'input[type=email], input[name=loginfmt]', 20000) })),
+  site('proton', 'https://account.proton.me/mail', async (t) => ({ form: await has(t.page, '#username', 20000), typed: await press(t.page, '#password', 3000) })),
+];
