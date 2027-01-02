@@ -23,7 +23,7 @@ const PAGES = {
     <button id="noop" onclick="window.r = String(window.open('/second?noop', '_blank', 'noopener'))">noop</button>
     <form id="form" target="_blank" method="post" action="/echo"><input name="q" value="привет"><button id="send">post</button></form>
     <button id="blob" onclick="const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob(['текст'])); a.download = 'Отчёт за май №1.txt'; a.click()">blob</button>
-    <button id="blobtab" onclick="window.open(window.URL.createObjectURL(new Blob(['<title>Блоб</title><p>это blob'], { type: 'text/html' })))">blobtab</button>
+    <button id="blobtab" onclick="window.open(window.URL.createObjectURL(new Blob(['<meta charset=utf-8><title>Блоб</title><p>это blob'], { type: 'text/html' })))">blobtab</button>
     <a id="data" download="Данные.csv" href="data:text/csv;charset=utf-8,%D0%B0;1">data</a>
     <a id="cd" href="/file">content-disposition</a>
     <div style="height: 3000px"></div><p id="low">низ</p>`),
@@ -106,15 +106,15 @@ export default [
   } },
   { name: 'nav-github', url: 'https://github.com/BurntSushi/ripgrep', wait: 3000, steps: async (t) => {
     const out = {};
-    await t.page.click('#issues-tab'); await t.page.waitForURL(/issues/); await t.wait(2500); out.issues = await same(t);
+    await t.page.evaluate(() => [...document.querySelectorAll('a[href$="/ripgrep/issues"]')][0].click()); await t.page.waitForURL(/issues/); await t.wait(2500); out.issues = await same(t);
     await t.page.goBack({ waitUntil: 'commit' }); await t.wait(2000); out.back = await same(t);
     await t.page.evaluate(() => document.querySelector('#readme a[href^="#"], article a[href^="#"]')?.click()); await t.wait(800); out.anchor = await same(t);
     return out;
   } },
   { name: 'nav-vue', url: 'https://vuejs.org/guide/introduction.html', wait: 3000, steps: async (t) => {
     const out = {};
-    await t.page.click('aside a[href="/guide/quick-start.html"], #VPSidebarNav a[href="/guide/quick-start.html"]', { timeout: 8000 }); await t.wait(2500); out.spa = await same(t);
-    await t.page.click('.VPContentDocOutline a, .outline-link, .VPDocOutlineItem a', { timeout: 5000 }).catch(() => { out.miss = 1; }); await t.wait(800); out.anchor = await same(t);
+    await t.page.evaluate(() => document.querySelector('#VPSidebarNav a[href="/guide/quick-start.html"]').click()); await t.wait(2500); out.spa = await same(t);
+    await t.page.evaluate(() => document.querySelector('.vt-doc h2 a[href^="#"], .outline-link, main a[href^="#"]').click()).catch(() => { out.miss = 1; }); await t.wait(800); out.anchor = await same(t);
     return out;
   } },
   { name: 'nav-mdn', url: 'https://developer.mozilla.org/en-US/docs/Web/API/History/pushState', wait: 3000, steps: async (t) => {
@@ -208,7 +208,7 @@ export default [
   } },
   { name: 'release-download', url: 'https://github.com/BurntSushi/ripgrep/releases/tag/14.1.1', wait: 3000, steps: async (t) => {
     const before = files();
-    await t.page.click('a[href$=".sha256"]', { timeout: 15000 }); await t.wait(4000);
+    await t.page.evaluate(() => document.querySelector('a[href*="/archive/refs/tags/"][href$=".zip"]').click()); await t.wait(6000);
     return { files: files().filter((f) => !before.includes(f)), panel: await same(t) };
   } },
   { name: 'typed', url: `${HOST}/second`, wait: 800, limit: 150000, steps: async (t) => {
@@ -234,7 +234,7 @@ export default [
     await t.page.evaluate(() => { history.pushState({}, '', '/video?v=42'); document.title = 'Ролик 42'; }); await t.wait(700);
     await t.page.evaluate(() => { for (let i = 0; i < 9; i++) history.replaceState({}, '', `/map/@${i}`); }); await t.wait(700);
     await t.ipc({ cmd: 'open_history' }); await t.wait(1500);
-    return { rows: await t.shell.$$eval('#histList > * *', (l) => [...new Set(l.map((e) => e.innerText.replace(/\s+/g, ' ').trim()))].filter((x) => /Ролик|@|video/.test(x)).slice(0, 6)) };
+    return { rows: await t.shell.$$eval('#histList > *', (l) => [...new Set(l.map((e) => e.textContent.replace(/\s+/g, ' ').trim()))].slice(0, 5)) };
   } },
   { name: 'reopen', url: `${HOST}/second`, wait: 800, steps: async (t) => {
     if (t.edge) return {};
