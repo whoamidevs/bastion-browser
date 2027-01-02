@@ -1,22 +1,27 @@
 // Первый заход на Dailymotion, когда о человеке сайт ещё ничего не помнит: плеер должен
 // заиграть сразу, а не только после перезагрузки страницы. Заодно — какая защита мешает.
-const OFF = { все: {}, origin: { shield_origin: false }, prompts: { shield_prompts: false }, telemetry: { shield_telemetry: false } };
-const ON = { adblock: true, shield: true, sponsor: true, strip_tracking: true, shield_counters: true, shield_telemetry: true, shield_recorders: true, shield_gpc: true, shield_traits: true, shield_edge: true, shield_window: 'hide', shield_trail: 'trackers', shield_origin: true, shield_prompts: true };
-const first = async (t) => {
+// По одной: вся защита выключена, кроме названной.
+const NONE = { adblock: false, shield: true, sponsor: false, strip_tracking: false, shield_counters: false, shield_telemetry: false, shield_recorders: false, shield_gpc: false, shield_traits: false, shield_edge: false, shield_window: 'real', shield_trail: 'keep', shield_origin: false, shield_prompts: false };
+const ALONE = [
+  { ничего: {}, gpc: { shield_gpc: true }, edge: { shield_edge: true }, traits: { shield_traits: true }, window: { shield_window: 'hide' }, adblock: { adblock: true } },
+  { trail: { shield_trail: 'trackers' }, origin: { shield_origin: true }, prompts: { shield_prompts: true }, sponsor: { sponsor: true }, strip: { strip_tracking: true }, lists: { adblock: true, shield_counters: true, shield_telemetry: true, shield_recorders: true } },
+];
+const first = (half) => async (t) => {
   const { page, wait, until, mode, edge, ipc } = t;
   const cdp = await page.context().newCDPSession(page);
   const url = page.url();
   const row = { ok: true };
-  for (let i = 0; i < 7; i++) {
-    for (const [name, off] of Object.entries(mode === 'default' ? OFF : { все: {} })) {
-      if (mode === 'default') { await ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: false, sleep_minutes: 0, live_tabs: 0, onboarded: true, check_updates: false, ...ON, ...off } }); }
+  for (let i = 0; i < 5; i++) {
+    for (const [name, off] of Object.entries(mode === 'default' ? ALONE[half] : { все: {} })) {
+      if (mode === 'default') { await ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: false, sleep_minutes: 0, live_tabs: 0, onboarded: true, check_updates: false, ...NONE, ...off } }); }
       await page.goto('https://example.com/').catch(() => {});
-      await wait(name === 'все' ? 4000 : 1500);
+      await wait(name === 'adblock' || name === 'lists' ? 3000 : 1500);
       for (const c of await page.context().cookies('https://www.dailymotion.com/')) await page.context().clearCookies({ name: c.name, domain: c.domain });
       for (const origin of ['https://www.dailymotion.com', 'https://geo.dailymotion.com']) await cdp.send('Storage.clearDataForOrigin', { origin, storageTypes: 'all' });
       await cdp.send('Network.clearBrowserCache');
       let got = null;
-      const seen = async (r) => { if (/cdndirector.*\.m3u8/.test(r.url()) && got === null) { got = r.status(); if (got >= 400) { const a = await r.allHeaders().catch(() => ({})); got += ` код ${a['x-error-code']} повтор ${a['x-retry']} ${a['cf-cache-status']}`; } } };
+      const where = [];
+      const seen = async (r) => { if (/dailymotion\.com\/(videos\/\w+$|cdn\/manifest\/video)/.test(r.url())) { const s = await r.serverAddr().catch(() => null); where.push(`${new URL(r.url()).host.split('.')[0]}@${s?.ipAddress}`); } if (/cdndirector.*\.m3u8/.test(r.url()) && got === null) { got = r.status(); if (got >= 400) { const a = await r.allHeaders().catch(() => ({})); got += ` код ${a['x-error-code']} повтор ${a['x-retry']} ${a['cf-cache-status']}`; } } };
       // Порядок запросов плеера и то, с чем они ушли: подпись ролика сайт выдаёт под них.
       const asks = [];
       const began = Date.now();
@@ -28,11 +33,11 @@ const first = async (t) => {
       await wait(300);
       page.off('response', seen);
       page.off('request', asked);
-      if (i < 3) for (const a of asks) console.log(`    ${mode} ${JSON.stringify(a)}`);
-      console.log(`  ${mode} выключено «${name}»: ${got}`);
-      if (name === 'все' && got !== 200) row.ok = false;
+      if (!i) for (const a of asks) console.log(`    ${mode} ${JSON.stringify(a)}`);
+      console.log(`  ${mode} только «${name}»: ${got} ${where.join(' ')}`);
+      if (got !== 200) row.ok = false;
     }
   }
   return row;
 };
-export default [{ name: 'dailymotion-first', url: 'https://www.dailymotion.com/video/x8rgj7a', limit: 400000, steps: first }];
+export default [0, 1].map((half) => ({ name: `dailymotion-first${half}`, url: 'https://www.dailymotion.com/video/x8rgj7a', limit: 400000, steps: first(half) }));
