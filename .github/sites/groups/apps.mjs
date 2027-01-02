@@ -121,14 +121,17 @@ export default [
   api('file', async ({ page }) => { await page.evaluate(() => { document.body.innerHTML = '<input type=file multiple>'; }); const [c] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.click('input')]); await c.setFiles([{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') }]); return page.evaluate(async () => { const f = document.querySelector('input').files[0]; return `${f.name} ${await f.text()}`; }); }),
   api('mouse', async ({ page }) => { await page.evaluate(() => { document.body.innerHTML = '<div id=a draggable=true style="position:fixed;left:50px;top:50px;width:100px;height:100px;background:red">a</div><div id=b style="position:fixed;left:400px;top:50px;width:200px;height:200px;background:blue">b</div>'; window.seen = []; b.ondragover = (e) => e.preventDefault(); b.ondrop = (e) => { e.preventDefault(); seen.push(`drop ${e.dataTransfer.getData('text')}`); }; a.ondragstart = (e) => e.dataTransfer.setData('text', 'Q'); addEventListener('mousemove', (e) => { if (seen.length < 1) seen.push([e.screenX - screenX - e.clientX, e.movementX !== undefined].join()); }); }); await page.mouse.move(60, 60); await page.dragAndDrop('#a', '#b'); return page.evaluate(() => seen.slice(1)); }),
   // Горячие клавиши, которые в Edge сначала видит сайт.
-  api('keys', async ({ page, tabs, edge, wait, targets, screen }) => {
+  api('keys', async ({ page, tabs, edge, wait, targets, screen, shell, note }) => {
     await page.bringToFront();
-    await page.evaluate(() => { document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.got = []; addEventListener('keydown', (e) => { if (e.ctrlKey && e.key !== 'Control') { got.push(e.key); e.preventDefault(); } }, true); });
+    await page.evaluate(() => { document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.got = []; window.down = []; addEventListener('mousedown', (e) => down.push(`${e.clientX},${e.clientY}`), true); addEventListener('keydown', (e) => { if (e.ctrlKey && e.key !== 'Control') { got.push(e.key); e.preventDefault(); } }, true); });
     const before = edge ? 0 : (await tabs()).length;
+    if (!edge) await shell.evaluate(() => { window.heardKeys = []; addEventListener('keydown', (e) => heardKeys.push(e.key), true); addEventListener('mousedown', (e) => heardKeys.push(`мышь ${e.clientX},${e.clientY} ${e.target.id || e.target.className}`), true); });
     const out = keys(['^s', '^g', '^m', '^k', '^u']);
     await wait(1500);
     screen('keys');
     const source = (await targets()).filter((x) => x.url.startsWith('view-source')).length;
+    note('куда попало', await page.evaluate(() => [down, document.hasFocus(), document.activeElement?.tagName, innerWidth, innerHeight]), edge ? '' : await shell.evaluate(() => [heardKeys, document.hasFocus(), innerWidth, innerHeight]));
+    console.log('api-keys', edge ? 'edge' : 'bastion', JSON.stringify(await page.evaluate(() => [down, document.hasFocus(), document.activeElement?.tagName])), edge ? '' : JSON.stringify(await shell.evaluate(() => [heardKeys, document.hasFocus()])));
     return { got: await page.evaluate(() => got), front: out.stdout.trim(), fresh: edge ? 0 : (await tabs()).length - before, source, error: out.stderr?.slice(0, 200) };
   }),
 
