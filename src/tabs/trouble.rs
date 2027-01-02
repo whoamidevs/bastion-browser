@@ -305,7 +305,12 @@ impl Loads {
         self.recent.len() == LOOP
     }
 
-    /// Человек сам обновляет страницу: это не хождение по кругу.
+    /// Страница всё ещё ходит по кругу: открывается снова и снова без человека.
+    pub fn looping(&self) -> bool {
+        self.recent.len() >= LOOP
+    }
+
+    /// Человек сам обновляет страницу или щёлкает ссылки: это не хождение по кругу.
     pub fn by_hand(&mut self) {
         self.recent.clear();
     }
@@ -477,8 +482,11 @@ mod tests {
             assert!(!loads.started("https://a.example/?n=1", at(s)));
         }
         assert!(loads.started("https://a.example/?n=2", at(4)));
-        // Уже сказали — второй раз не говорим.
+        // Уже сказали — второй раз не говорим, но круг ещё не кончился.
         assert!(!loads.started("https://a.example/", at(5)));
+        assert!(loads.looping());
+        loads.by_hand();
+        assert!(!loads.looping());
         // Человек сам жмёт «Обновить».
         let mut hand = Loads::default();
         for s in 0..9 {

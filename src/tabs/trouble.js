@@ -7,7 +7,11 @@
   const [W, H] = [innerWidth, innerHeight];
   const nav = performance.getEntriesByType('navigation')[0];
   const out = { status: (nav && nav.responseStatus) || 0, text: 0, media: false, input: false, bones: 0, dead: 0, alive: 0, says: '' };
-  if (!body || !W || !H) return out;
+  // Сам файл, а не страница: SVG, текст, JSON, картинка, звук. «Пустым» он бывает и целый
+  // (api.ipify.org — одна строчка), а у SVG нет и `body`. Страницу без места на экране
+  // тоже не судим.
+  const file = !/html/i.test(d.contentType);
+  if (!body || !W || !H) { out.media = file || !W || !H; return out; }
   // Место на экране: рисуется, виден и не меньше w×h.
   const seen = (e, w, h) => {
     const r = e.getBoundingClientRect();
@@ -27,7 +31,7 @@
   out.text = Math.min(text.length, ENOUGH);
   const some = (css, w, h) => [...d.querySelectorAll(css)].slice(0, 400).some((e) => seen(e, w, h));
   out.input = some('input:not([type=hidden]),textarea,select', 20, 10);
-  out.media = some('video,canvas,iframe,object,embed', 200, 120) || [...d.images].slice(0, 400).some((i) => i.naturalWidth > 1 && seen(i, 80, 60));
+  out.media = file || some('video,canvas,iframe,object,embed', 200, 120) || [...d.images].slice(0, 400).some((i) => i.naturalWidth > 1 && seen(i, 80, 60));
   if (!out.media && text.length < 300) {
     // Страница из веб-компонентов или картинок-фонов: видна, хотя текста в ней не нашлось.
     for (const [x, y] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
