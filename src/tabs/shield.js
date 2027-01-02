@@ -1023,7 +1023,14 @@
   }
   method(NAV, 'getInstalledRelatedApps', (native) => (self, a) => { note('apps', hide); return then(apply(native, self, a), () => []); });
   // Сколько страниц открыто в этой вкладке до неё; «есть куда вернуться» сайту по-прежнему видно.
-  if (hide) getter(proto('History'), 'length', (v) => (v > 2 ? 2 : v));
+  // Открытое самой страницей считаем как есть: по разнице сайты возвращаются на несколько
+  // шагов сразу (`history.go(было - history.length)`), и без неё страница перезагружалась бы.
+  const H = hide && proto('History');
+  const length = H && descOf(H, 'length');
+  if (length && length.get) {
+    const had = apply(length.get, win.history, []);
+    getter(H, 'length', (v) => Math.max(Math.min(v, 2), v - had + Math.min(had, 2)));
+  }
 
   // ---------- откуда пришёл человек ----------
   // Чужому сайту — только адрес сайта, без страницы и того, что на ней искали.
@@ -1042,6 +1049,19 @@
       const ask = a[0] && a[0].identity;
       if (!ask || ask.mode === 'active' || ask.mode === 'button') return apply(native, self, a);
       return new Promise((_, no) => { later(() => no(new DOMException('Error retrieving a token.', 'NetworkError')), 300); });
+    });
+  }
+
+  // ---------- вкладка без связи со страницей ----------
+  // Windows: метки слежки в её адресе убирает Bastion, и знать о ней он должен заранее
+  // (см. src/tabs/links.rs).
+  if (wvPost && doc) {
+    const NURL = URL;
+    method(win, 'open', (native) => (self, a) => {
+      if (/\bno(opener|referrer)\b/i.test(typeof a[2] === 'string' ? a[2] : '') && typeof a[0] === 'string') {
+        try { wvPost({ axln: 1, u: new NURL(a[0], doc.baseURI).href }); } catch { /* не адрес: ответит сам движок */ }
+      }
+      return apply(native, self, a);
     });
   }
 
@@ -1112,8 +1132,19 @@
     const { createObjectURL, revokeObjectURL } = URL;
     const NURL = URL;
     const NBlob = Blob;
+    // Адрес из `blob:` → наш адрес того же кода. Живёт, пока сайт не отозвал свой: воркер
+    // по `location.href` заводит такие же (потоки WebAssembly), и не сразу, а когда надо.
+    const ours = new Map();
     method(URL, 'createObjectURL', (native) => (self, a) => { const url = apply(native, self, a); if (a[0] instanceof NBlob) blobs.set(url, a[0]); return url; });
-    method(URL, 'revokeObjectURL', (native) => (self, a) => { blobs.delete(String(a[0])); return apply(native, self, a); });
+    method(URL, 'revokeObjectURL', (native) => (self, a) => {
+      const r = apply(native, self, a);
+      const url = String(a[0]);
+      const own = ours.get(url);
+      blobs.delete(url);
+      ours.delete(url);
+      if (own) later(() => apply(revokeObjectURL, NURL, [own]), 30000);
+      return r;
+    });
     let first;
     const F = builder(NWorker, (t, a, to) => {
       // Адрес от Trusted Types заменить нечем: такой воркер запускаем как есть.
@@ -1124,8 +1155,9 @@
         machine: { gpu: 0, cores, memory, screen: size.join('x') }, gpus: [gpu], sites: [], skip: [], recorders: [], common: C.common,
         fonts: C.fonts, traits: hide, gpc: C.gpc, edge: C.edge,
       })});`;
-      const url = apply(createObjectURL, NURL, [new NBlob([first, blob], { type: blob.type })]);
-      later(() => apply(revokeObjectURL, NURL, [url]), 30000);
+      const from = String(a[0]);
+      const url = ours.get(from) || apply(createObjectURL, NURL, [new NBlob([first, blob], { type: blob.type })]);
+      ours.set(from, url);
       return construct(t, [url, ...a.slice(1)], to);
     });
     define(win, 'Worker', { ...descOf(win, 'Worker'), value: F });

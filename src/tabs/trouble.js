@@ -7,7 +7,11 @@
   const [W, H] = [innerWidth, innerHeight];
   const nav = performance.getEntriesByType('navigation')[0];
   const out = { status: (nav && nav.responseStatus) || 0, text: 0, media: false, input: false, bones: 0, dead: 0, alive: 0, says: '' };
-  if (!body || !W || !H) return out;
+  // Сам файл, а не страница: SVG, текст, JSON, картинка, звук. «Пустым» он бывает и целый
+  // (api.ipify.org — одна строчка), а у SVG нет и `body`. Страницу без места на экране
+  // тоже не судим.
+  const file = !/html/i.test(d.contentType);
+  if (!body || !W || !H) { out.media = file || !W || !H; return out; }
   // Место на экране: рисуется, виден и не меньше w×h.
   const seen = (e, w, h) => {
     const r = e.getBoundingClientRect();
@@ -27,7 +31,7 @@
   out.text = Math.min(text.length, ENOUGH);
   const some = (css, w, h) => [...d.querySelectorAll(css)].slice(0, 400).some((e) => seen(e, w, h));
   out.input = some('input:not([type=hidden]),textarea,select', 20, 10);
-  out.media = some('video,canvas,iframe,object,embed', 200, 120) || [...d.images].slice(0, 400).some((i) => i.naturalWidth > 1 && seen(i, 80, 60));
+  out.media = file || some('video,canvas,iframe,object,embed', 200, 120) || [...d.images].slice(0, 400).some((i) => i.naturalWidth > 1 && seen(i, 80, 60));
   if (!out.media && text.length < 300) {
     // Страница из веб-компонентов или картинок-фонов: видна, хотя текста в ней не нашлось.
     for (const [x, y] of [[0.5, 0.5], [0.25, 0.3], [0.75, 0.3], [0.25, 0.7], [0.75, 0.7]]) {
@@ -43,7 +47,7 @@
   }
 
   // ---------- что страница говорит ----------
-  const REFUSED = /access (to this page has been |is )?denied|you (have been|are|were) (been )?(temporarily )?blocked|(sorry|unfortunately),? you('ve| have) been blocked|unusual (traffic|activity)|pardon our interruption|(verify|confirm|make sure|prove|check)( that)? (you('re| are)|you’re) (a )?(human|not a (ro)?bot)|are you (a )?(robot|human)|human verification|request (was |has been )?blocked|automated (access|requests|queries)|доступ (к (сайту|странице|ресурсу) )?(временно )?(ограничен|запрещ[её]н|заблокирован)|(вы|что вы) не робот|необычн(ая|ую|ый) (активность|трафик)|подозрительн(ая|ую|ый) (активность|трафик)|checking your browser|zugriff verweigert|accès refusé|acceso denegado|accesso negato|acesso negado/i;
+  const REFUSED = /access (to this page has been |is )?denied|access to \S+ is forbidden|you (have been|are|were) (been )?(temporarily )?blocked|(sorry|unfortunately),? you('ve| have) been blocked|unusual (traffic|activity)|pardon our interruption|(verify|confirm|make sure|prove|check)( that)? (you('re| are)|you’re) (a )?(human|not a (ro)?bot)|are you (a )?(robot|human)|human verification|request (was |has been )?blocked|automated (access|requests|queries)|доступ (к (сайту|странице|ресурсу) )?(временно )?(ограничен|запрещ[её]н|заблокирован)|(вы|что вы) не робот|необычн(ая|ую|ый) (активность|трафик)|подозрительн(ая|ую|ый) (активность|трафик)|checking your browser|zugriff verweigert|accès refusé|acceso denegado|accesso negato|acesso negado/i;
   const CRASHED = /client-side exception has occurred|unexpected application error|something went wrong|chunkloaderror|что-то пошло не так|произошла ошибка|algo salió mal|algo deu errado|une erreur est survenue|etwas ist schiefgelaufen/i;
   const DOWN = /bad gateway|gateway time-?out|service (is )?(temporarily )?unavailable|internal server error|web server is down|error 5(0[0-4]|2\d)|ошибка 5(0[0-4]|2\d)|технические работы|under maintenance|scheduled maintenance/i;
   const ADS = /ad[\s-]?block|adguard|ublock|блокировщик|блокировк[аиу] рекламы|werbeblocker|bloque(ador|ur) d[e']\s?(anuncios|publicit)|広告ブロック/i;

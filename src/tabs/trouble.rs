@@ -161,11 +161,16 @@ impl Look {
         if self.says == "down" || ((500..600).contains(&self.status) && short) {
             return Some(Trouble::Down);
         }
+        let empty = self.text < 25 && !self.media && !self.input;
+        // Отказ и ни слова о нём: проверка «вы не робот» не приняла браузер, и человек
+        // смотрит на белую страницу (otto.de, код 400).
+        if empty && self.status >= 400 && !matches!(self.status, 401 | 404 | 410) {
+            return Some(Trouble::Refused);
+        }
         // 404 и похожие: сайт сам сказал, что страницы нет.
         if self.status >= 400 {
             return None;
         }
-        let empty = self.text < 25 && !self.media && !self.input;
         let bones = self.bones >= 4 && self.text < 400;
         if empty || bones || self.says == "crashed" {
             return Some(Trouble::Blank);
@@ -305,7 +310,12 @@ impl Loads {
         self.recent.len() == LOOP
     }
 
-    /// Человек сам обновляет страницу: это не хождение по кругу.
+    /// Страница всё ещё ходит по кругу: открывается снова и снова без человека.
+    pub fn looping(&self) -> bool {
+        self.recent.len() >= LOOP
+    }
+
+    /// Человек сам обновляет страницу или щёлкает ссылки: это не хождение по кругу.
     pub fn by_hand(&mut self) {
         self.recent.clear();
     }
@@ -340,6 +350,9 @@ mod tests {
             r#"{"status":200,"text":10,"input":true}"#,
             // Нет такой страницы.
             r#"{"status":404,"text":5}"#,
+            // Окошко «логин и пароль» закрыли, или сайт объяснил отказ словами.
+            r#"{"status":401,"text":0}"#,
+            r#"{"status":400,"text":200}"#,
             // Код ответа движок не сказал.
             r#"{"status":0,"text":300}"#,
             // Лента: пара заглушек среди текста.
@@ -365,6 +378,7 @@ mod tests {
                 Trouble::Blank,
             ),
             (r#"{"status":403,"text":150}"#, Trouble::Refused),
+            (r#"{"status":400,"text":0}"#, Trouble::Refused),
             (
                 r#"{"status":200,"text":300,"says":"refused"}"#,
                 Trouble::Refused,
@@ -477,8 +491,11 @@ mod tests {
             assert!(!loads.started("https://a.example/?n=1", at(s)));
         }
         assert!(loads.started("https://a.example/?n=2", at(4)));
-        // Уже сказали — второй раз не говорим.
+        // Уже сказали — второй раз не говорим, но круг ещё не кончился.
         assert!(!loads.started("https://a.example/", at(5)));
+        assert!(loads.looping());
+        loads.by_hand();
+        assert!(!loads.looping());
         // Человек сам жмёт «Обновить».
         let mut hand = Loads::default();
         for s in 0..9 {

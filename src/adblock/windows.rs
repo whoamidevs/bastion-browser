@@ -319,7 +319,7 @@ fn on_message(
     // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
     unsafe { args.WebMessageAsJson(&mut raw)? };
     let json = take_pwstr(raw);
-    if crate::tabs::shield::on_message(tab, &json) {
+    if crate::tabs::shield::on_message(tab, &json) || crate::tabs::links::on_message(tab, &json) {
         return Ok(None);
     }
     if json.len() > MAX_MESSAGE || !json.contains("\"axab\"") {

@@ -1614,6 +1614,8 @@ pub struct TabView<'a> {
     pub id: u64,
     pub title: &'a str,
     pub url: &'a str,
+    /// Адрес для человека, если он читается лучше настоящего (`omnibox::readable`).
+    pub shown: Option<String>,
     pub loading: bool,
     pub sleeping: bool,
     /// Почему спит; у бодрствующей — `None`.

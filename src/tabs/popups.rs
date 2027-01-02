@@ -24,8 +24,7 @@
 //! открытая нами по одному адресу, теряла тело формы: `<form target=_blank
 //! method=post>` уходил простым GET, и сайт не знал, что делать (obsproject.com
 //! показывал «Спасибо за загрузку», а файл не качался). Ещё так сохраняются Referer
-//! и `window.opener`. По адресу открываем, только если в нём метки слежки
-//! (`tracking`): запрос из движка ушёл бы с ними.
+//! и `window.opener`. Метки слежки в адресе такого окна убирает `tracking`.
 
 use wry::WebView;
 
@@ -236,12 +235,27 @@ fn wants_opener(features: &wry::NewWindowFeatures) -> bool {
     features.size.is_some() || features.position.is_some()
 }
 
-/// Окно откроет сам WebView2 (`open_linked`), с исходным запросом. Иначе — мы,
-/// по чистому адресу: в нём метки слежки, а убрать их из запроса движка нельзя.
-/// Окошку входа нужна связь с открывшей страницей, его открывает движок всегда.
+/// Открывшая страница ждёт ответа от этого окна: окошко или пустое окно, адрес которому
+/// она поставит сама. Обычная ссылка в новой вкладке — нет.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
-pub fn engine_opens(url: &str, features: &wry::NewWindowFeatures) -> bool {
-    wants_opener(features) || !(super::tracking::enabled() && super::tracking::clean(url).is_some())
+fn is_dialog(url: &str, features: &wry::NewWindowFeatures) -> bool {
+    wants_opener(features) || is_blank(url)
+}
+
+/// Окно, которое просит страница вкладки `tab`, откроет сам движок (`open_linked`),
+/// с исходным запросом. Иначе — мы, по чистому адресу, если в нём метки слежки.
+///
+/// Окошку входа нужна связь с открывшей страницей, его открывает движок всегда. На Windows
+/// — и все остальные: метки из первого запроса уберёт `tracking`, как и при переходе в самой
+/// вкладке. Открой мы такой адрес сами, `window.open` вернул бы странице `null` («окно
+/// заблокировано»), а форма потеряла бы тело. Только у вкладки, не связанной со страницей,
+/// первого запроса `tracking` не видит ([`super::links::aside`]), а терять там нечего.
+/// На Mac `tracking` правит лишь щелчки по ссылкам в самой вкладке.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub fn engine_opens(tab: super::TabId, url: &str, features: &wry::NewWindowFeatures) -> bool {
+    wants_opener(features)
+        || !(super::tracking::enabled() && super::tracking::clean(url).is_some())
+        || (cfg!(windows) && !super::links::aside(tab, url))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -274,8 +288,9 @@ mod linked {
         /// Окно браузера: вкладки — его дочерние окна.
         static PARENT: Cell<isize> = const { Cell::new(0) };
         /// Созданные webview, которые приложение ещё не забрало во вкладки
-        /// (и из окна ли инкогнито их открыли).
-        static READY: RefCell<Vec<(TabId, WebView, bool)>> = const { RefCell::new(Vec::new()) };
+        /// (из окна ли инкогнито их открыли и окошко ли это, [`super::is_dialog`]).
+        static READY: RefCell<Vec<(TabId, WebView, bool, bool)>> =
+            const { RefCell::new(Vec::new()) };
     }
 
     /// Id таких вкладок — далеко от обычных (`TabStore::add` считает с 1).
@@ -334,6 +349,7 @@ mod linked {
         // Окошко входа — всегда впереди. Обычной вкладке ответит страница:
         // средний клик и Ctrl+клик открывают её в фоне.
         let background = super::wants_opener(&features).then_some(false);
+        let dialog = super::is_dialog(url, &features);
         let opener = features.opener;
         let parent = NonZeroIsize::new(PARENT.with(Cell::get))?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -365,7 +381,7 @@ mod linked {
         crate::tabs::identity::disguise_first(&webview, url);
         #[cfg(target_os = "macos")]
         let native = crate::mac::raw(&webview);
-        READY.with(|r| r.borrow_mut().push((id, webview, private)));
+        READY.with(|r| r.borrow_mut().push((id, webview, private, dialog)));
         let _ = events.send_event(UserEvent::PopupTab {
             id,
             url: url.to_string(),
@@ -376,13 +392,14 @@ mod linked {
         Some(native)
     }
 
-    /// Webview для вкладки `id`, созданный [`open_linked`], и из окна ли инкогнито он.
-    pub fn take_linked(id: TabId) -> Option<(WebView, bool)> {
+    /// Webview для вкладки `id`, созданный [`open_linked`]: из окна ли инкогнито он и окошко
+    /// ли это, которое ждёт открывшая страница.
+    pub fn take_linked(id: TabId) -> Option<(WebView, bool, bool)> {
         READY.with(|r| {
             let mut ready = r.borrow_mut();
-            let i = ready.iter().position(|(t, _, _)| *t == id)?;
-            let (_, webview, private) = ready.remove(i);
-            Some((webview, private))
+            let i = ready.iter().position(|(t, ..)| *t == id)?;
+            let (_, webview, private, dialog) = ready.remove(i);
+            Some((webview, private, dialog))
         })
     }
 

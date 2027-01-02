@@ -66,7 +66,7 @@ use crate::{
     },
     system,
     tabs::{
-        GroupId, SETTINGS, SETTINGS_TITLE, TabId, TabStore, WinId,
+        GroupId, SETTINGS, SETTINGS_TITLE, Tab, TabId, TabStore, WinId,
         fullscreen::{self, Owner},
         identity::{Agent, Referer},
         omnibox::{self, NEWTAB},
@@ -432,9 +432,7 @@ impl App {
         {
             let events = events.clone();
             crate::tabs::permissions::take_saved(&extension_host, move |saved| {
-                if !saved.is_empty() {
-                    let _ = events.send_event(UserEvent::PermissionsSaved(saved));
-                }
+                let _ = events.send_event(UserEvent::PermissionsSaved(saved));
             });
         }
         let ai = AiPanel::new(paths.ai_webview_data(), settings.ai_google_header);
@@ -588,11 +586,12 @@ impl App {
             UserEvent::Cookies(answer) => self.on_cookies(answer),
             UserEvent::CookiesFrom(read) => self.on_cookies_from(read),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
+            UserEvent::TabAddress(id) => self.on_address(id),
             UserEvent::Discord(state) => self.on_discord(state),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
             #[cfg(any(windows, target_os = "macos"))]
-            UserEvent::TabNavigating(id) => self.on_navigating(id),
+            UserEvent::TabNavigating { id, by_hand } => self.on_navigating(id, by_hand),
             #[cfg(target_os = "macos")]
             UserEvent::TabStopped(id) => self.on_stopped(id),
             UserEvent::OpenTab { url, ai, from } => {
@@ -1847,6 +1846,8 @@ impl App {
         };
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.webview = Some(webview);
+            // Новая страница уже не то окошко, которого ждёт открывшая.
+            tab.dialog = false;
             tab.loading = true;
             tab.loaded = true;
             tab.waking = None;
@@ -2020,6 +2021,12 @@ impl App {
         let back = self.cur;
         self.enter(win);
         let was_active = self.tabs.is_active(id);
+        // Сайт спросил разрешение, а вкладку закрыли без ответа. Отказ и сразу конец
+        // страницы, которая ещё на экране, роняли WebView2 целиком: сначала прячем её.
+        let asked = self.permission_asked(id);
+        if asked && let Some(webview) = self.tabs.get(id).and_then(|t| t.webview.as_ref()) {
+            let _ = webview.set_visible(false);
+        }
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
         self.trouble_gone(id);
@@ -2039,7 +2046,7 @@ impl App {
             self.leave_settings();
         }
         self.park_if_busy(id);
-        let linger = self.can_linger(id);
+        let linger = !asked && self.can_linger(id);
         let mut closed = self.tabs.remove(id, remember);
         if linger {
             self.lingering = closed.as_mut().and_then(|t| t.webview.take());
@@ -2189,21 +2196,67 @@ impl App {
         let title: String = title.chars().take(300).collect();
         let prev = tab.url.clone();
         // Адрес мог смениться без перезагрузки (history.pushState).
-        if let Some(url) = tab.webview.as_ref().and_then(|w| w.url().ok())
-            && (omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url))
-            && url != "about:blank"
-        {
-            tab.url = crate::tabs::tools::keep_source(&tab.url, url);
-        }
+        Self::take_address(tab);
+        let mut visited = false;
         if !title.trim().is_empty() {
+            let renamed = tab.title != title;
             tab.title = title;
             if !tab.private {
-                self.history.retitle(&tab.url, &tab.title);
+                // Сайт открыл другую страницу без загрузки — это тоже посещение. Ждём
+                // нового заголовка: карта меняет адрес на каждый сдвиг, и в историю
+                // попали бы сотни одинаковых строк.
+                if tab.unlisted && renamed && !tab.loading {
+                    tab.unlisted = false;
+                    self.history.record(&tab.url, &tab.title);
+                    visited = true;
+                } else {
+                    self.history.retitle(&tab.url, &tab.title);
+                }
             }
         }
+        #[cfg(windows)]
+        if visited {
+            self.extension_history_visited(id);
+        }
+        #[cfg(not(windows))]
+        let _ = visited;
         self.session_dirty = true;
         self.mirror_search(id, &prev);
         self.push_state();
+    }
+
+    /// Адрес страницы — вкладке. `true` — он сменился.
+    fn take_address(tab: &mut Tab) -> bool {
+        let Some(url) = tab.webview.as_ref().and_then(|w| w.url().ok()) else {
+            return false;
+        };
+        if !(omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url))
+            || url == "about:blank"
+        {
+            return false;
+        }
+        let url = crate::tabs::tools::keep_source(&tab.url, url);
+        let new = url != tab.url;
+        // Не якорь, а другая страница сайта: ролик YouTube, раздел GitHub.
+        if url.split('#').next() != tab.url.split('#').next() {
+            tab.unlisted = true;
+        }
+        tab.url = url;
+        new
+    }
+
+    /// Страница сменила адрес, не загружаясь заново: заголовок при этом мог остаться
+    /// прежним, и узнать об этом больше не от кого.
+    fn on_address(&mut self, id: TabId) {
+        let Some(tab) = self.tabs.get_mut(id) else {
+            return;
+        };
+        let prev = tab.url.clone();
+        if Self::take_address(tab) {
+            self.session_dirty = true;
+            self.mirror_search(id, &prev);
+            self.push_state();
+        }
     }
 
     /// Переход во вкладке начался: полоска загрузки и крутилка на вкладке — сразу по
@@ -2219,7 +2272,10 @@ impl App {
 
     /// Переход во вкладке начался (см. ниже).
     #[cfg(any(windows, target_os = "macos"))]
-    fn on_navigating(&mut self, id: TabId) {
+    fn on_navigating(&mut self, id: TabId, by_hand: bool) {
+        if by_hand {
+            self.trouble_by_hand(id);
+        }
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
         };
@@ -2245,6 +2301,7 @@ impl App {
             return;
         };
         tab.loading = started;
+        tab.unlisted = false;
         if let Some(waking) = &mut tab.waking {
             waking.may_ask();
         }
@@ -2257,6 +2314,14 @@ impl App {
         let source = crate::tabs::tools::is_source(&tab.url);
         // Новая страница во вкладке начинает с полной громкости — даём ей громкость вкладки.
         Self::apply_volume(tab);
+        // Открыли тот же адрес ещё раз (Enter в адресной строке) или страницу с тем же
+        // заголовком: движок о нём не сообщает, и вкладка так и звалась бы именем сайта.
+        if !started
+            && tab.title == display_title(&tab.url)
+            && let Some(title) = tab.webview.as_ref().and_then(crate::tabs::tools::title)
+        {
+            tab.title = title.chars().take(300).collect();
+        }
         if !started {
             // Вкладка, открытая ради загрузки, страницу так и не показала — в историю её не
             // пишем. Инкогнито в историю не пишется вовсе.
@@ -3464,14 +3529,15 @@ impl App {
     }
 
     /// Загруженные фоновые вкладки, которые можно усыпить: без звука, без недописанного
-    /// текста, без идущих загрузок, без «не усыплять» (у вкладки или её сайта)
-    /// и без уже отправленного запроса.
+    /// текста, без идущих загрузок, без «не усыплять» (у вкладки или её сайта), без
+    /// открытого окошка входа и без уже отправленного запроса.
     fn sleep_candidates(&self) -> Vec<(Instant, TabId)> {
         let sites = &self.settings.no_sleep_sites;
         self.tabs
             .iter()
             // На экране — активные вкладки окон и вторые половины их пар.
             .filter(|t| !self.tabs.is_shown(t.id) && t.may_sleep(sites))
+            .filter(|t| !self.tabs.in_dialog(t.id))
             .filter(|t| !self.downloads.is_busy(t.id))
             .filter(|t| {
                 t.webview
@@ -3798,6 +3864,7 @@ impl App {
                     id: t.id,
                     title: &t.title,
                     url: &t.url,
+                    shown: omnibox::readable(&t.url),
                     loading: t.loading,
                     sleeping: t.is_sleeping(),
                     slept: t.is_sleeping().then_some(t.slept),
@@ -4139,6 +4206,7 @@ fn display_title(url: &str) -> String {
         .ok()
         .and_then(|u| {
             u.host_str()
+                .map(|h| omnibox::readable_host(h).unwrap_or_else(|| h.to_string()))
                 .map(|h| h.trim_start_matches("www.").to_string())
         })
         .unwrap_or_else(|| url.to_string())

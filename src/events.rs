@@ -60,7 +60,14 @@ pub enum UserEvent {
     },
     /// Во вкладке начался переход (Windows: `NavigationStarting`) — раньше, чем `TabLoad`.
     #[cfg(any(windows, target_os = "macos"))]
-    TabNavigating(TabId),
+    TabNavigating {
+        id: TabId,
+        /// По действию человека: он щёлкнул ссылку или отправил форму (говорит только WebView2).
+        by_hand: bool,
+    },
+    /// Адрес сменился без новой страницы: якорь, `history.pushState`, `#/раздел`
+    /// (см. `tools::watch_address`).
+    TabAddress(TabId),
     /// Переход кончился без новой страницы: ошибка, отмена, загрузка файла (macOS).
     #[cfg(target_os = "macos")]
     TabStopped(TabId),

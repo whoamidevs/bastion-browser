@@ -404,7 +404,7 @@ fn tab_builder<'a>(
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
                 // форма уходит с телом, окошко входа — со связью с этой страницей.
                 #[cfg(not(target_os = "linux"))]
-                if super::popups::engine_opens(&url, &features)
+                if super::popups::engine_opens(id, &url, &features)
                     && let Some(webview) =
                         super::popups::open_linked(&url, id, ai, private, features, look, &open_tx)
                 {
@@ -454,6 +454,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::fullscreen::install(webview, super::fullscreen::Owner::Tab(id), events.clone());
     downloads::install(webview, Some(id), events.clone());
     super::tools::watch_audio(webview, id, events.clone());
+    super::tools::watch_address(webview, id, events.clone());
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
     crate::reports::watch(webview, crate::reports::Source::Tab);

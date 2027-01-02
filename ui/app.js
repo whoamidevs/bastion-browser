@@ -246,12 +246,14 @@
   // Подсказки адресной строки, меню вкладок, панели и закладок, список загрузок, обновление и быстрый поиск
   // страницу не прячут: Rust прорезает в ней вырез ровно по окну (popup_holes),
   // и вокруг она живая — видео не замирает на снимке, а звук не идёт отдельно от
-  // картинки. Эти окна сами закрываются, когда фокус уходит в страницу. Остальные
-  // окна закрываются только щелчком по интерфейсу, и под ними по-прежнему снимок:
-  // щелчок по нему и закрывает окно.
+  // картинки. Эти окна сами закрываются, когда фокус уходит в страницу. Вопрос сайта
+  // (pmp) — так же, но ждёт ответа: магазины и новости спрашивают про место и уведомления
+  // прямо при загрузке, и страница не должна из-за этого стоять. Остальные окна
+  // закрываются только щелчком по интерфейсу, и под ними по-прежнему снимок: щелчок по
+  // нему и закрывает окно.
   // Открепленная боковая панель, выехавшая поверх страницы (side), — так же: страница
   // под ней живая, вырез идёт за панелью, пока она выезжает и уезжает.
-  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', upd: '#upp', qs: '#qs', bk: '#bkp', side: '#side', hlp: '#hlp' };
+  const LIVE = { sug: '#sug', tabm: '#tabm', bmm: '#bmm', actm: '#actm', dl: '#dlp', upd: '#upp', qs: '#qs', bk: '#bkp', side: '#side', hlp: '#hlp', pmp: '#pmp' };
   const holes = (() => {
     const open = new Set();
     let last = '';
@@ -1848,7 +1850,9 @@
 
   function setIc(name) { $('#omniIc').innerHTML = icon(name); }
   // Адрес, который строка показывает без правки: к нему возвращает Esc.
-  const shownUrl = () => { const t = activeTab(); return isPage(t) ? t.url : ''; };
+  const shownUrl = () => { const t = activeTab(); return isPage(t) ? addr(t) : ''; };
+  // Читаемый адрес, если он есть: «президент.рф», а не «xn--d1abbgf6aiiy.xn--p1ai».
+  const addr = (t) => t.shown || t.url;
 
   // Набранное, но не отправленное остаётся в строке, когда из неё уходят (клик по
   // странице, перетаскивание окна, другое окно), как в Chrome: у каждой вкладки своё.
@@ -1868,7 +1872,7 @@
     typed = false;
     const t = S.tabs.find((x) => x.id === fieldTab);
     const url = isPage(t) ? t.url : '';
-    if (t && inp.value.trim() && inp.value !== url) drafts.set(t.id, { text: inp.value, url });
+    if (t && inp.value.trim() && inp.value !== (url && addr(t))) drafts.set(t.id, { text: inp.value, url });
     else drafts.delete(fieldTab);
   }
   function dropDraft() {
@@ -1910,7 +1914,7 @@
       return;
     }
     omni.classList.remove('empty');
-    inp.value = draft ?? t.url;
+    inp.value = draft ?? addr(t);
     const u = parseUrl(t.url);
     // Адрес без хоста (исходный код страницы, view-source:) показываем целиком.
     if (!u || !u.host) { view.textContent = t.url; setIc('globe'); return; }
@@ -1919,10 +1923,11 @@
       setIc('search');
       return;
     }
-    const path = (u.pathname + u.search + u.hash).replace(/^\/$/, '');
+    // Части — из показываемого адреса: URL() вернул бы всё к «xn--» и «%D0…».
+    const [, host, path] = /^[a-z]+:\/\/(?:[^/?#]*@)?([^/?#]*)(.*)$/i.exec(addr(t)) || [0, u.host, ''];
     view.innerHTML = A.fullUrl
-      ? `<span class="h">${esc(u.host)}</span><span class="p">${esc(path)}</span>`
-      : `<span class="h">${esc(u.host.replace(/^www\./, ''))}</span>`;
+      ? `<span class="h">${esc(host)}</span><span class="p">${esc(path.replace(/^\/$/, ''))}</span>`
+      : `<span class="h">${esc(host.replace(/^www\./, ''))}</span>`;
     setIc(u.protocol === 'https:' ? 'lock' : 'globe');
   }
 
@@ -1969,10 +1974,19 @@
     e.preventDefault();
     if (!e.target.closest('button') && !e.target.closest('.omni-ic.pm-click')) inp.focus();
   });
+  // Скопировали адрес целиком — в буфер настоящий: «%D0…» и «xn--» поймёт любая программа.
+  inp.addEventListener('copy', (e) => {
+    const t = activeTab();
+    if (!isPage(t) || !t.shown || inp.value !== t.shown || inp.selectionEnd - inp.selectionStart !== inp.value.length) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', t.url);
+  });
   inp.addEventListener('input', () => { hideMsg(); if (mode === 'find') find(false); else { typed = true; updateSug(); } });
   inp.addEventListener('keydown', onOmniKey);
 
-  const looksLikeUrl = (q) => !/\s/.test(q) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q) || /^[^/?#]+\.[\p{L}]{2,}(:\d+)?([/?#]|$)/u.test(q)
+  // Имена файлов и библиотек («node.js») — поиск, как решит и Rust (`omnibox::FILES`).
+  const FILE_RE = /^[^/?#:]+\.(jsx?|tsx?|css|html?|php|json|xml|ya?ml|toml|txt|log|ini|cfg|csv|pdf|docx?|xlsx?|pptx?|exe|dll|msi|bat|apk|iso|rar|png|jpe?g|gif|svg|webp|avi|mkv|wav|[ch]pp|sql|lua)([/?#]|$)/i;
+  const looksLikeUrl = (q) => !/\s/.test(q) && !/^\?/.test(q) && !FILE_RE.test(q) && (/^[a-z][a-z0-9+.-]*:\/\//i.test(q) || /^localhost(:\d+)?(\/|$)/i.test(q) || /^[^/?#]+\.([\p{L}]{2,}|xn--[a-z0-9-]+)\.?(:\d+)?([/?#]|$)/iu.test(q)
     || /^\d{1,3}(\.\d{1,3}){3}(:\d+)?([/?#]|$)/.test(q) || /^\[[0-9a-f:.]+\](:\d+)?([/?#]|$)/i.test(q));
 
   let sugQ = '';
@@ -2155,7 +2169,9 @@
   function runItem(it, newTab) {
     if (!it) return;
     if (it.kind === 'ai') { askAi(it.input); return; }
-    send(newTab ? { cmd: 'new_tab', input: it.input } : { cmd: 'navigate', input: it.input });
+    // Выбрали поиск, а набран адрес: «?» впереди просит именно искать.
+    const input = it.kind === 'search' && looksLikeUrl(it.input) ? `? ${it.input}` : it.input;
+    send(newTab ? { cmd: 'new_tab', input } : { cmd: 'navigate', input });
     if (it.kind === 'search' && B.double_search) send({ cmd: 'ai', open: true, query: it.input });
     if (sugSrc === inp) dropDraft();
     hideSug();

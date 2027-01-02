@@ -126,8 +126,8 @@ function createPermissions(ax) {
     }
     placeBelowOmni(prompt, 380);
     // Новые виды в том же окошке — снова пауза, чтобы их успели прочитать. Считаем
-    // её с той минуты, когда окошко видно: пока под ним снимается страница, оно
-    // закрыто ею (до 1 с, если страница ещё грузится).
+    // её с той минуты, когда окошко видно: если под другим окном ещё снимается страница,
+    // оно закрыто ею (до 1 с, если страница ещё грузится).
     armedAt = Infinity;
     if (fresh) prompt.classList.add('arm');
     ax.whenVisible(() => {
@@ -246,7 +246,8 @@ function createPermissions(ax) {
   document.addEventListener('mousedown', (e) => {
     if (cardOpen() && !e.target.closest('#pmc') && !e.target.closest('#omniIc')) closeCard();
     // Переход на другую вкладку вопрос не отклоняет: Rust спрячет окошко и покажет снова,
-    // когда вернётесь. Клик по странице — «не сейчас» (если окошко уже успели увидеть).
+    // когда вернётесь. Клик по интерфейсу — «не сейчас» (если окошко уже успели увидеть),
+    // а страница под окошком живая: её клики ответом не считаются.
     if (answerable() && !e.target.closest('#pmp, #tabs, #side')) answer('dismiss');
   }, true);
   document.addEventListener('keydown', (e) => {

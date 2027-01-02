@@ -194,7 +194,11 @@ mod platform {
                 let mut raw = PWSTR::null();
                 // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
                 unsafe { args.Uri(&mut raw)? };
-                let uri = take_pwstr(raw);
+                // Запрос документа уходит без `#фрагмента`: сравнивать будем с ним.
+                let mut uri = take_pwstr(raw);
+                if let Some(at) = uri.find('#') {
+                    uri.truncate(at);
+                }
                 NAVIGATING.with(|n| n.borrow_mut().insert(key(&core), uri));
             }
             Ok(())

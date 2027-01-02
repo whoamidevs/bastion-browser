@@ -267,6 +267,7 @@ impl App {
             UserEvent::Cookies(answer) => return self.known(answer.win),
             UserEvent::CookiesFrom(read) => return self.known(read.win),
             UserEvent::TabTitle(id, _)
+            | UserEvent::TabAddress(id)
             | UserEvent::PageFocused(id)
             | UserEvent::TabZoom(id, _)
             | UserEvent::SleepChecked(id, _)
@@ -289,7 +290,7 @@ impl App {
                 ..
             } => Some(*id),
             #[cfg(any(windows, target_os = "macos"))]
-            UserEvent::TabNavigating(id) => Some(*id),
+            UserEvent::TabNavigating { id, .. } => Some(*id),
             #[cfg(target_os = "macos")]
             UserEvent::TabStopped(id) => Some(*id),
             UserEvent::OpenTab { from, .. } | UserEvent::PageTab { from, .. } => *from,

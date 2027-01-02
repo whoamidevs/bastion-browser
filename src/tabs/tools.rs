@@ -226,11 +226,17 @@ pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<Use
 
     let handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
-        let mut cancelled = BOOL::default();
-        // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
-        unsafe { args.Cancel(&mut cancelled)? };
+        let (mut cancelled, mut user) = (BOOL::default(), BOOL::default());
+        // SAFETY: args — живой COM-объект события, указатели на локальные переменные.
+        unsafe {
+            args.Cancel(&mut cancelled)?;
+            args.IsUserInitiated(&mut user)?;
+        }
         if !cancelled.as_bool() {
-            let _ = events.send_event(UserEvent::TabNavigating(id));
+            let _ = events.send_event(UserEvent::TabNavigating {
+                id,
+                by_hand: user.as_bool(),
+            });
         }
         Ok(())
     }));
@@ -254,7 +260,7 @@ pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<Use
     let hooks = crate::mac::hooks(webview);
     let started = events.clone();
     hooks.on(On::Started, move |_| {
-        let _ = started.send_event(UserEvent::TabNavigating(id));
+        let _ = started.send_event(UserEvent::TabNavigating { id, by_hand: false });
     });
     hooks.on(On::Dropped, move |view| {
         // SAFETY: чтение свойства живого webview в главном потоке.
@@ -266,6 +272,85 @@ pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<Use
 
 #[cfg(target_os = "linux")]
 pub fn watch_navigation(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
+
+// ---------- заголовок ----------
+
+/// Заголовок открытой страницы; `None` — его нет.
+#[cfg(windows)]
+pub fn title(webview: &WebView) -> Option<String> {
+    use windows_core::PWSTR;
+    use wry::WebViewExtWindows;
+    let mut raw = PWSTR::null();
+    // SAFETY: ядро webview живое, указатель на локальную переменную; строку освобождает
+    // `take_pwstr`.
+    unsafe { webview.webview().DocumentTitle(&mut raw) }.ok()?;
+    Some(webview2_com::take_pwstr(raw)).filter(|title| !title.trim().is_empty())
+}
+
+#[cfg(target_os = "linux")]
+pub fn title(webview: &WebView) -> Option<String> {
+    use webkit2gtk::WebViewExt;
+    use wry::WebViewExtUnix;
+    let title = webview.webview().title()?;
+    Some(title.to_string()).filter(|title| !title.trim().is_empty())
+}
+
+#[cfg(target_os = "macos")]
+pub fn title(webview: &WebView) -> Option<String> {
+    // SAFETY: чтение свойства живого webview в главном потоке.
+    let title = unsafe { crate::mac::raw(webview).title() }?;
+    Some(title.to_string()).filter(|title| !title.trim().is_empty())
+}
+
+// ---------- адрес без загрузки ----------
+
+/// Сообщает, что страница сменила адрес, не загружаясь заново (якорь, `pushState`).
+/// О новых страницах говорит загрузка (`TabLoad`).
+#[cfg(windows)]
+pub fn watch_address(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    use webview2_com::SourceChangedEventHandler;
+    use windows_core::BOOL;
+    use wry::WebViewExtWindows;
+
+    let handler = SourceChangedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut fresh = BOOL::default();
+        // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
+        unsafe { args.IsNewDocument(&mut fresh)? };
+        if !fresh.as_bool() {
+            let _ = events.send_event(UserEvent::TabAddress(id));
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: ядро webview живёт столько же, сколько сам webview.
+    if let Err(err) = unsafe { webview.webview().add_SourceChanged(&handler, &mut token) } {
+        eprintln!("смена адреса без загрузки не отслеживается: {err}");
+    }
+}
+
+/// WebKitGTK меняет `uri` и в начале загрузки, когда на экране ещё прежняя страница:
+/// такие смены пропускаем.
+#[cfg(target_os = "linux")]
+pub fn watch_address(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    use webkit2gtk::WebViewExt;
+    use wry::WebViewExtUnix;
+    webview.webview().connect_uri_notify(move |view| {
+        if !view.is_loading() {
+            let _ = events.send_event(UserEvent::TabAddress(id));
+        }
+    });
+}
+
+#[cfg(target_os = "macos")]
+pub fn watch_address(webview: &WebView, id: TabId, events: EventLoopProxy<UserEvent>) {
+    crate::mac::hooks(webview).on(crate::mac::hooks::On::Address, move |view| {
+        // SAFETY: чтение свойства живого webview в главном потоке.
+        if !unsafe { view.isLoading() } {
+            let _ = events.send_event(UserEvent::TabAddress(id));
+        }
+    });
+}
 
 #[cfg(test)]
 mod tests {

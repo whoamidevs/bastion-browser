@@ -916,7 +916,7 @@ impl App {
                     false
                 }
             };
-            let Some((webview, private)) = crate::tabs::popups::take_linked(id) else {
+            let Some((webview, private, dialog)) = crate::tabs::popups::take_linked(id) else {
                 return;
             };
             // Окно сайта создано в служебном окне — вкладкой оно встаёт в окно открывшей.
@@ -949,6 +949,7 @@ impl App {
             };
             tab.opener = Some(from);
             tab.from_page = true;
+            tab.dialog = dialog;
             tab.webview = Some(webview);
             tab.loading = true;
             tab.loaded = true;

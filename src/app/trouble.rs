@@ -144,12 +144,16 @@ impl App {
         let loads = self.trouble.loads.entry(id).or_default();
         let again = loads.started(url, now);
         let load = loads.load;
+        let looping = loads.looping();
         self.trouble.doubts.remove(&id);
         self.trouble.unseen.remove(&id);
         let host = host_of(url);
         let gone = self.trouble.cases.get(&id).is_some_and(|case| {
-            // Наша страница ошибки, повтор после шага и ходьба по сайту, пока ждём ответа.
-            let ours = case.trial.is_some() || now.duration_since(case.at) < OWN_PAGE;
+            // Наша страница ошибки, повтор после шага, ходьба по сайту, пока ждём ответа, и
+            // страница, которая ходит по кругу: иначе подсказка о нём гасла бы на следующем.
+            let ours = case.trial.is_some()
+                || now.duration_since(case.at) < OWN_PAGE
+                || (looping && case.trouble == Trouble::Loop);
             !ours || host.as_deref() != Some(case.host.as_str())
         });
         if gone {
