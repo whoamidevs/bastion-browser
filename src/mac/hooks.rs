@@ -84,6 +84,8 @@ pub enum On {
     Closed,
     /// Страница начала или перестала играть звук.
     Audio,
+    /// Сменился адрес — и без загрузки тоже (якорь, `pushState`).
+    Address,
     /// Элемент страницы развернулся на весь экран или свернулся.
     Screen,
     /// Человек щёлкнул в страницу: клавиатура теперь у неё.
@@ -113,6 +115,7 @@ pub struct State {
 /// За чем следим через KVO.
 const AUDIO: &str = "_isPlayingAudio";
 const SCREEN: &str = "fullscreenState";
+const ADDRESS: &str = "URL";
 
 define_class!(
     // SAFETY: NSObject ничего не требует от наследников; `Drop` не реализован.
@@ -143,6 +146,7 @@ define_class!(
             match key.to_string().as_str() {
                 AUDIO => self.fire(On::Audio, view),
                 SCREEN => self.fire(On::Screen, view),
+                ADDRESS => self.fire(On::Address, view),
                 _ => {}
             }
         }
@@ -515,8 +519,9 @@ impl Hooks {
         if self.ivars().observing.replace(on) == on {
             return;
         }
-        for key in [AUDIO, SCREEN] {
-            if private_bool(view, key).is_none() {
+        for key in [AUDIO, SCREEN, ADDRESS] {
+            // `URL` — открытое свойство, оно есть всегда.
+            if key != ADDRESS && private_bool(view, key).is_none() {
                 continue;
             }
             let key = NSString::from_str(key);

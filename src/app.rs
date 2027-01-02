@@ -66,7 +66,7 @@ use crate::{
     },
     system,
     tabs::{
-        GroupId, SETTINGS, SETTINGS_TITLE, TabId, TabStore, WinId,
+        GroupId, SETTINGS, SETTINGS_TITLE, Tab, TabId, TabStore, WinId,
         fullscreen::{self, Owner},
         identity::{Agent, Referer},
         omnibox::{self, NEWTAB},
@@ -586,11 +586,12 @@ impl App {
             UserEvent::Cookies(answer) => self.on_cookies(answer),
             UserEvent::CookiesFrom(read) => self.on_cookies_from(read),
             UserEvent::TabTitle(id, title) => self.on_title(id, title),
+            UserEvent::TabAddress(id) => self.on_address(id),
             UserEvent::Discord(state) => self.on_discord(state),
             UserEvent::PageFocused(id) => self.on_page_focused(id),
             UserEvent::TabLoad { id, started, url } => self.on_load(id, started, url),
             #[cfg(any(windows, target_os = "macos"))]
-            UserEvent::TabNavigating(id) => self.on_navigating(id),
+            UserEvent::TabNavigating { id, by_hand } => self.on_navigating(id, by_hand),
             #[cfg(target_os = "macos")]
             UserEvent::TabStopped(id) => self.on_stopped(id),
             UserEvent::OpenTab { url, ai, from } => {
@@ -2189,12 +2190,7 @@ impl App {
         let title: String = title.chars().take(300).collect();
         let prev = tab.url.clone();
         // Адрес мог смениться без перезагрузки (history.pushState).
-        if let Some(url) = tab.webview.as_ref().and_then(|w| w.url().ok())
-            && (omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url))
-            && url != "about:blank"
-        {
-            tab.url = crate::tabs::tools::keep_source(&tab.url, url);
-        }
+        Self::take_address(tab);
         if !title.trim().is_empty() {
             tab.title = title;
             if !tab.private {
@@ -2204,6 +2200,36 @@ impl App {
         self.session_dirty = true;
         self.mirror_search(id, &prev);
         self.push_state();
+    }
+
+    /// Адрес страницы — вкладке. `true` — он сменился.
+    fn take_address(tab: &mut Tab) -> bool {
+        let Some(url) = tab.webview.as_ref().and_then(|w| w.url().ok()) else {
+            return false;
+        };
+        if !(omnibox::is_navigable(&url) || crate::tabs::tools::is_source(&url))
+            || url == "about:blank"
+        {
+            return false;
+        }
+        let url = crate::tabs::tools::keep_source(&tab.url, url);
+        let new = url != tab.url;
+        tab.url = url;
+        new
+    }
+
+    /// Страница сменила адрес, не загружаясь заново: заголовок при этом мог остаться
+    /// прежним, и узнать об этом больше не от кого.
+    fn on_address(&mut self, id: TabId) {
+        let Some(tab) = self.tabs.get_mut(id) else {
+            return;
+        };
+        let prev = tab.url.clone();
+        if Self::take_address(tab) {
+            self.session_dirty = true;
+            self.mirror_search(id, &prev);
+            self.push_state();
+        }
     }
 
     /// Переход во вкладке начался: полоска загрузки и крутилка на вкладке — сразу по
@@ -2219,7 +2245,10 @@ impl App {
 
     /// Переход во вкладке начался (см. ниже).
     #[cfg(any(windows, target_os = "macos"))]
-    fn on_navigating(&mut self, id: TabId) {
+    fn on_navigating(&mut self, id: TabId, by_hand: bool) {
+        if by_hand {
+            self.trouble_by_hand(id);
+        }
         let Some(tab) = self.tabs.get_mut(id).filter(|t| t.webview.is_some()) else {
             return;
         };

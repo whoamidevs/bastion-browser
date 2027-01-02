@@ -454,6 +454,7 @@ fn finish_tab(webview: &WebView, events: &EventLoopProxy<UserEvent>, spec: TabSp
     super::fullscreen::install(webview, super::fullscreen::Owner::Tab(id), events.clone());
     downloads::install(webview, Some(id), events.clone());
     super::tools::watch_audio(webview, id, events.clone());
+    super::tools::watch_address(webview, id, events.clone());
     super::zoom::watch(webview, id, events.clone());
     super::split::watch(webview, id, events.clone());
     crate::reports::watch(webview, crate::reports::Source::Tab);
