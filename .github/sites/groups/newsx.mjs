@@ -1,5 +1,6 @@
 // Полотно страницы без своего фона, схлопнутые картинки и сайты, которые вели себя подозрительно.
 import http from 'node:http';
+import { search } from './news.mjs';
 
 const PORT = 8021;
 const DOT = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/%3E';
@@ -34,25 +35,19 @@ const corner = async (page) => {
   }, png);
 };
 
-/// Что пришло вместо страницы: документ, скрипты и стили.
-const whole = async ({ page, wait, note }) => {
-  const got = [];
-  page.on('response', async (r) => {
-    const q = r.request();
-    if (got.length > 24 || !['document', 'script', 'stylesheet'].includes(q.resourceType())) return;
-    const at = got.push('') - 1;
-    got[at] = `${r.status()} ${q.resourceType()} ${r.url().slice(0, 110)} ${r.headers()['content-type'] || ''}`;
-    if (q.resourceType() === 'document' && /lavanguardia/.test(r.url())) {
-      const sent = await q.allHeaders().catch(() => ({}));
-      const body = await r.text().catch((e) => String(e));
-      got[at] += ` ДЛИНА ${body.length} ОТПРАВЛЕНО ${JSON.stringify(Object.fromEntries(Object.entries(sent).filter(([k]) => !/cookie|^:/.test(k))))} ГОЛОВА ${body.slice(0, 300)} ОТВЕТ ${JSON.stringify(r.headers()).slice(0, 700)}`;
-    }
+/// Перевод страницы кнопкой Bastion и возврат оригинала.
+const translated = async ({ page, edge, ipc, until, note }) => {
+  const share = () => page.evaluate(() => {
+    const text = document.body.innerText;
+    return (text.match(/[а-яё]/gi) || []).length / Math.max(1, (text.match(/\p{L}/gu) || []).length);
   });
-  await page.reload({ waitUntil: 'commit' }).catch(() => {});
-  await wait(6000);
-  for (const line of got) console.log('   ', line.replace(/\s+/g, ' '));
-  const nodes = await page.evaluate(() => document.querySelectorAll('*').length);
-  return { целая: nodes > 1000 };
+  const before = await page.evaluate(() => document.body.innerText.length);
+  if (edge) return { переведено: true, вернулось: true };
+  await ipc({ cmd: 'translate' });
+  const done = await until(async () => (await share()) > 0.5, 20000);
+  console.log('   ', 'кириллицы', await share(), 'длина', before, await page.evaluate(() => document.body.innerText.length));
+  await ipc({ cmd: 'translate_original' });
+  return { переведено: !!done, вернулось: !!(await until(async () => (await share()) < 0.05, 6000)) };
 };
 
 /// Шаги чтения по одному, с временем каждого: на каком страница застывает.
@@ -95,11 +90,13 @@ export default [
   } },
   // Серый текст body и никакого фона: поля страницы белые, а не цвета темы Bastion.
   { name: 'hackernews', url: 'https://news.ycombinator.com/', wait: 2000, steps: async ({ page }) => ({ угол: await corner(page) }) },
-  { name: 'lavanguardia', url: 'https://www.lavanguardia.com/', wait: 4000, steps: whole },
-  { name: 'lavanguardia-gpc', url: 'https://www.lavanguardia.com/', wait: 1000, steps: async (t) => {
-    // Тот же сайт, но обычный Edge тоже просит не продавать данные.
-    await t.page.setExtraHTTPHeaders(t.edge ? { 'sec-gpc': '1' } : {});
-    return whole(t);
+  { name: 'ddg', url: 'https://duckduckgo.com/', wait: 3000, steps: search('#searchbox_input, textarea[name=q]', '[role=option], [class*=suggestion] li', 'article[data-testid=result], [data-testid=result]') },
+  { name: 'wiki', url: 'https://ru.wikipedia.org/wiki/Озеро', wait: 2000, steps: async ({ page, until }) => {
+    await page.click('input[name=search]'); await page.keyboard.type('Байка', { delay: 80 });
+    return { подсказки: !!(await until(() => page.locator('.cdx-menu-item, .suggestions-result').first().isVisible(), 6000)) };
   } },
+  // Перевод: строгая CSP (GitHub), React (BBC), немецкий.
+  ...Object.entries({ bbc: 'https://www.bbc.com/news', github: 'https://github.com/torvalds/linux/blob/master/README', stackoverflow: 'https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array', tagesschau: 'https://www.tagesschau.de/', guardian: 'https://www.theguardian.com/international' })
+    .map(([name, url]) => ({ name: `tr-${name}`, url, wait: 5000, steps: translated })),
   ...['https://www.lefigaro.fr/', 'https://www.lefigaro.fr/international'].map((url, i) => ({ name: `figaro${i + 1}`, url, wait: 5000, limit: 90000, steps: slowly })),
 ];
