@@ -25,12 +25,36 @@ const map = (page) => page.evaluate(() => {
   const tiles = [...document.images].filter((i) => i.naturalWidth === 256 || i.naturalWidth === 512).length;
   return { canvas: big > 0, tiles: tiles > 3 };
 });
+/// Что скрыл блокировщик вместе с текстом или кнопками: среди этого и ищем лишнее.
+const veiled = (page) => page.evaluate(() => {
+  const out = [];
+  for (const sheet of document.adoptedStyleSheets) for (const rule of sheet.cssRules) {
+    if (!/display:\s*none\s*!important/.test(rule.cssText)) continue;
+    for (const selector of (rule.selectorText || '').split(/,(?![^(]*\))/)) {
+      let found = [];
+      try { found = [...document.querySelectorAll(selector)]; } catch { /* кусок селектора */ }
+      const text = found.map((e) => (e.textContent || '').replace(/\s+/g, ' ').trim()).join(' | ');
+      if (text || found.some((e) => e.querySelector('a,button,input,img'))) out.push(`${selector.trim().slice(0, 80)} ×${found.length}: ${text.slice(0, 120)}`);
+    }
+  }
+  return out.slice(0, 15);
+}).catch(() => []);
+/// Живы ли шрифты и кадры: без них страница стоит на месте.
+const alive = (page) => page.evaluate(async () => {
+  const soon = (p) => Promise.race([p.then(() => true), new Promise((no) => setTimeout(() => no(false), 4000))]);
+  const frame = await soon(new Promise((done) => requestAnimationFrame(done)));
+  const fonts = await soon(document.fonts.ready);
+  return { frame, fonts, waiting: [...document.fonts].filter((f) => f.status === 'loading').map((f) => `${f.family} ${f.weight}`).slice(0, 6), shown: document.visibilityState };
+}).catch((e) => String(e).slice(0, 100));
 const site = (name, url, go, more = {}) => ({
   name, url, limit: 75000, ...more,
   steps: async (t) => {
     await agree(t.page);
     const out = await go(t).catch((e) => ({ fail: String(e).slice(0, 150) }));
     await about(t); await t.shot('end');
+    const live = await alive(t.page);
+    if (!live.frame || !live.fonts) { t.note('СТОИТ', live); console.log(`  ${t.mode} ${name} СТОИТ ${JSON.stringify(live)}`); }
+    for (const line of t.edge ? [] : await veiled(t.page)) console.log(`  ${t.mode} ${name} СКРЫТО ${line}`);
     // Итог виден и в журнале: снимки скачиваются не всегда.
     console.log(`  ${t.mode} ${name}: ${await t.page.evaluate(() => `${location.href.slice(0, 120)} «${document.title.slice(0, 50)}» ${(document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 160)}`).catch(String)}`);
     return out;
@@ -75,6 +99,19 @@ export default [
     out.cart = await has(t.page, 'button:has-text("Checkout"), a:has-text("Checkout"), [name=checkout]');
     return out;
   }),
+  site('shopify', 'https://www.gymshark.com/products/gymshark-arrival-t-shirt-black-aw21', async (t) => {
+    const out = { size: await press(t.page, 'button:text-is("m"), button:text-is("M"), label:text-is("m")') };
+    out.add = await press(t.page, 'button:has-text("Add to bag"), button:has-text("Add to cart")');
+    out.cart = await has(t.page, 'a:has-text("Checkout"), button:has-text("Checkout")');
+    return out;
+  }),
+  site('deathwish', 'https://www.deathwishcoffee.com/products/death-wish-coffee', async (t) => {
+    const out = { price: await has(t.page, ':text("$")'), add: await press(t.page, 'button:has-text("Add to cart"), button[name=add]') };
+    out.cart = await has(t.page, 'a:has-text("Checkout"), button:has-text("Checkout"), [name=checkout]');
+    out.checkout = out.cart && await press(t.page, 'button:has-text("Checkout"), [name=checkout], a:has-text("Checkout")') && await has(t.page, '#email, input[autocomplete*=email]', 20000);
+    return out;
+  }),
+  site('paypal-sdk', 'https://developer.paypal.com/demo/checkout/', async (t) => ({ button: await t.until(() => t.page.frames().some((f) => /paypal\.com\/smart\/buttons/.test(f.url())), 15000).then(Boolean) })),
   site('gymshark', 'https://www.gymshark.com/collections/t-shirts-tops/mens', async (t) => ({ cards: await has(t.page, 'article, [data-locator-id*="product"]'), filter: await press(t.page, 'button:has-text("Filter")') })),
   site('stripe', 'https://checkout.stripe.dev/preview', async (t) => ({ frame: await has(t.page, 'iframe'), frames: t.page.frames().length > 2 })),
   site('stripe-docs', 'https://docs.stripe.com/payments/quickstart', async (t) => ({ frame: await t.until(() => t.page.frames().some((f) => /js\.stripe\.com/.test(f.url())), 12000).then(Boolean) })),
@@ -110,6 +147,20 @@ export default [
     out.buy = await press(t.page, '.btn_addtocart a') && await has(t.page, ':text("View My Cart"), :text("Added to your cart")');
     return out;
   }),
+  site('target', 'https://www.target.com/s?searchTerm=usb+cable', async (t) => ({ cards: await has(t.page, '[data-test*="ProductCard"]'), price: await has(t.page, '[data-test="current-price"]') })),
+  site('homedepot', 'https://www.homedepot.com/s/drill', async (t) => ({ cards: await has(t.page, '[data-testid="product-pod"], .browse-search__pod') })),
+  site('mediamarkt', 'https://www.mediamarkt.de/de/search.html?query=usb', async (t) => ({ cards: await has(t.page, '[data-test="mms-product-card"]') })),
+  site('otto', 'https://www.otto.de/suche/sneaker/', async (t) => ({ cards: await has(t.page, 'article') })),
+  site('hm', 'https://www2.hm.com/en_gb/men/products/t-shirts-tank-tops.html', async (t) => ({ cards: await has(t.page, 'article, [data-elid="product-list-items"] li') })),
+  site('citilink', 'https://www.citilink.ru/search/?text=кабель', async (t) => ({ cards: await has(t.page, '[data-meta-name*="ProductCard"], [data-meta-product-id]') })),
+  site('dns', 'https://www.dns-shop.ru/search/?q=кабель', async (t) => ({ cards: await has(t.page, '.catalog-product') })),
+  site('lamoda', 'https://www.lamoda.ru/c/17/shoes-muzhskie-botinki/', async (t) => ({ cards: await has(t.page, '.x-product-card__card, [class*=product-card]') })),
+  site('sber', 'https://www.sberbank.ru/ru/person', async (t) => ({ text: await has(t.page, 'a:has-text("Войти"), a:has-text("СберБанк Онлайн")') })),
+  site('skyscanner', 'https://www.skyscanner.net/', async (t) => ({ form: await has(t.page, '#originInput-input, input') })),
+  site('kayak', 'https://www.kayak.com/', async (t) => ({ form: await has(t.page, 'input[aria-label*="destination" i], input[placeholder*="To"]') })),
+  site('tripadvisor', 'https://www.tripadvisor.com/', async (t) => ({ form: await has(t.page, 'input[name=q], input[type=search]') })),
+  site('tutu', 'https://www.tutu.ru/', async (t) => ({ form: await has(t.page, 'input') })),
+  site('rzd', 'https://www.rzd.ru/', async (t) => ({ form: await has(t.page, 'input') })),
   site('epic', 'https://store.epicgames.com/en-US/', async (t) => ({ cards: await has(t.page, 'a[href*="/p/"]') })),
   site('ymarket', 'https://market.yandex.ru/search?text=usb%20кабель', async (t) => ({ cards: await has(t.page, '[data-auto="snippet-title"], article') })),
   site('wildberries', 'https://www.wildberries.ru/catalog/0/search.aspx?search=кабель', async (t) => ({ cards: await has(t.page, '.product-card') }), { wait: 10000 }),
