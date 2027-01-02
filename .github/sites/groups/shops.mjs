@@ -107,10 +107,8 @@ const shieldOf = ({ only = '^$', text = true, cloak = false, build = false, conf
   }));
 };
 const PARTS = {
-  nothing: { text: false }, text: {}, cloak: { cloak: true }, build: { build: true, config: { edge: true } }, listen: { only: '^addEventListener$' }, listenBare: { only: '^addEventListener$', text: false },
-  time: { only: '^(resolvedOptions|getTimezoneOffset)$' }, canvas: { only: '^(getContext|toDataURL|toBlob|getImageData|measureText|fillText|strokeText|getParameter|convertToBlob|requestAdapter)$' },
-  nav: { only: '^(languages|hardwareConcurrency|deviceMemory|brands|toJSON|getHighEntropyValues|getBattery|effectiveType|rtt|downlink|webkit.*Storage|getInstalledRelatedApps|estimate|getVoices|enumerateDevices)$' },
-  screen: { only: '^(width|height|avail.*|colorDepth|pixelDepth|outer.*)$' }, sound: { only: '^(startRendering|renderedBuffer|observe)$' }, all: { only: '.', cloak: true, build: true },
+  text: {},
+  all: { only: '.', cloak: true, build: true },
 };
 const guilty = (host, url, ready) => async (t) => {
   if (!t.edge) return undefined;
@@ -132,8 +130,8 @@ const guilty = (host, url, ready) => async (t) => {
 };
 
 export default [
-  site('guilty-otto', 'https://www.otto.de/', guilty('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 330000, wait: 1000 }),
-  site('guilty-dns', 'https://www.dns-shop.ru/', guilty('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 330000, wait: 1000 }),
+  site('probe-gate-parts-otto', 'https://www.otto.de/', guilty('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 330000, wait: 1000 }),
+  site('probe-gate-parts-dns', 'https://www.dns-shop.ru/', guilty('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 330000, wait: 1000 }),
   // Сайт спросил про место, а человек ещё не ответил: страница под вопросом живая.
   site('probe-ask', 'https://example.com/', async (t) => {
     await t.page.evaluate(() => {
