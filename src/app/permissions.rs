@@ -348,6 +348,11 @@ impl App {
         self.show_permission_ask();
     }
 
+    /// Сайт во вкладке ждёт ответа.
+    pub(super) fn permission_asked(&self, tab: TabId) -> bool {
+        self.permissions.asks.iter().any(|a| a.tab == tab)
+    }
+
     /// Вкладка ушла со страницы или закрылась: её запросы больше не к месту,
     /// «только сейчас» кончилось.
     pub(super) fn permissions_tab_gone(&mut self, tab: TabId) {

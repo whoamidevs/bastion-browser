@@ -2021,6 +2021,12 @@ impl App {
         let back = self.cur;
         self.enter(win);
         let was_active = self.tabs.is_active(id);
+        // Сайт спросил разрешение, а вкладку закрыли без ответа. Отказ и сразу конец
+        // страницы, которая ещё на экране, роняли WebView2 целиком: сначала прячем её.
+        let asked = self.permission_asked(id);
+        if asked && let Some(webview) = self.tabs.get(id).and_then(|t| t.webview.as_ref()) {
+            let _ = webview.set_visible(false);
+        }
         self.permissions_tab_gone(id);
         self.passwords_tab_gone(id);
         self.trouble_gone(id);
@@ -2040,7 +2046,7 @@ impl App {
             self.leave_settings();
         }
         self.park_if_busy(id);
-        let linger = self.can_linger(id);
+        let linger = !asked && self.can_linger(id);
         let mut closed = self.tabs.remove(id, remember);
         if linger {
             self.lingering = closed.as_mut().and_then(|t| t.webview.take());
