@@ -9,7 +9,11 @@ const allow = async (t, edgeNames) => {
   return () => clearInterval(timer);
 };
 /// Настоящие клавиши Windows (SendKeys): только они доходят до горячих клавиш Bastion.
-const keys = (text) => spawnSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; Add-Type 'using System; using System.Runtime.InteropServices; public static class K { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); }'; [void][K]::SetCursorPos(900, 620); [K]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [K]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 500; ${text.map((k) => `[System.Windows.Forms.SendKeys]::SendWait('${k}'); Start-Sleep -Milliseconds 700`).join('; ')}`], { encoding: 'utf8' });
+const keys = (list) => spawnSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; Add-Type 'using System; using System.Runtime.InteropServices; public static class K { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }';
+  $h = (Get-Process bastion, msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle;
+  [void][K]::ShowWindow($h, 6); [void][K]::ShowWindow($h, 3); [K]::keybd_event(0x12,0,0,[UIntPtr]::Zero); [K]::keybd_event(0x12,0,2,[UIntPtr]::Zero); [void][K]::SetForegroundWindow($h); Start-Sleep 1;
+  [void][K]::SetCursorPos(900, 620); [K]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [K]::mouse_event(4,0,0,0,[UIntPtr]::Zero); Start-Sleep 1;
+  Write-Output ([K]::GetForegroundWindow() -eq $h); ${list.map((k) => `[System.Windows.Forms.SendKeys]::SendWait('${k}'); Start-Sleep -Milliseconds 700`).join('; ')}`], { encoding: 'utf8' });
 const count = (page, css) => page.locator(css).count();
 /// Родное ли: имя, длина, текст, ключи, свойство.
 const shape = () => {
@@ -96,8 +100,14 @@ export default [
       return { asked, now: Notification.permission, query: (await navigator.permissions.query({ name: 'notifications' })).state, shown: await shown() };
     });
     done();
+    // Назавтра: страница уже не спрашивает, а смотрит, что ей разрешено.
     await t.page.reload();
-    return { ...r, later: await t.page.evaluate(() => Notification.permission) };
+    const later = await t.page.evaluate(() => new Promise((d) => { const n = new Notification('b'); n.onshow = () => d(`${Notification.permission}, показано`); n.onerror = () => d(`${Notification.permission}, ошибка`); setTimeout(() => d(`${Notification.permission}, молчит`), 4000); }));
+    // Забрали разрешение в настройках.
+    if (t.edge) await t.page.context().clearPermissions(); else await t.ipc({ cmd: 'site_permission', site: 'https://example.com', kind: 'notifications', decision: null });
+    await t.wait(1000);
+    await t.page.reload();
+    return { ...r, later, taken: await t.page.evaluate(() => Notification.permission) };
   }),
   api('clipboard', async (t) => {
     const done = await allow(t, ['clipboard-read', 'clipboard-write']);
@@ -111,14 +121,15 @@ export default [
   api('file', async ({ page }) => { await page.evaluate(() => { document.body.innerHTML = '<input type=file multiple>'; }); const [c] = await Promise.all([page.waitForEvent('filechooser', { timeout: 8000 }), page.click('input')]); await c.setFiles([{ name: 'a.txt', mimeType: 'text/plain', buffer: Buffer.from('abc') }]); return page.evaluate(async () => { const f = document.querySelector('input').files[0]; return `${f.name} ${await f.text()}`; }); }),
   api('mouse', async ({ page }) => { await page.evaluate(() => { document.body.innerHTML = '<div id=a draggable=true style="position:fixed;left:50px;top:50px;width:100px;height:100px;background:red">a</div><div id=b style="position:fixed;left:400px;top:50px;width:200px;height:200px;background:blue">b</div>'; window.seen = []; b.ondragover = (e) => e.preventDefault(); b.ondrop = (e) => { e.preventDefault(); seen.push(`drop ${e.dataTransfer.getData('text')}`); }; a.ondragstart = (e) => e.dataTransfer.setData('text', 'Q'); addEventListener('mousemove', (e) => { if (seen.length < 1) seen.push([e.screenX - screenX - e.clientX, e.movementX !== undefined].join()); }); }); await page.mouse.move(60, 60); await page.dragAndDrop('#a', '#b'); return page.evaluate(() => seen.slice(1)); }),
   // Горячие клавиши, которые в Edge сначала видит сайт.
-  api('keys', async ({ page, tabs, edge, wait, targets }) => {
+  api('keys', async ({ page, tabs, edge, wait, targets, screen }) => {
     await page.bringToFront();
-    await page.evaluate(() => { document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.got = []; addEventListener('keydown', (e) => { if (e.ctrlKey && e.key !== 'Control') { got.push(e.code); e.preventDefault(); } }, true); document.querySelector('textarea').focus(); });
+    await page.evaluate(() => { document.body.innerHTML = '<textarea style="position:fixed;inset:0;width:100%;height:100%"></textarea>'; window.got = []; addEventListener('keydown', (e) => { if (e.ctrlKey && e.key !== 'Control') { got.push(e.key); e.preventDefault(); } }, true); });
     const before = edge ? 0 : (await tabs()).length;
-    const out = keys(['^u', '^k', '^d', '^p', '^f', '^h', '^m', '^b', '^s', '^{+}'.replace('^{+}', '^g')]);
+    const out = keys(['^s', '^g', '^m', '^k', '^u']);
     await wait(1500);
-    const all = await targets();
-    return { got: await page.evaluate(() => got), focus: await page.evaluate(() => document.hasFocus()), fresh: edge ? 0 : (await tabs()).length - before, error: out.stderr?.slice(0, 200), pages: all.filter((x) => /view-source|history/.test(x.url)).map((x) => x.url.slice(0, 60)) };
+    screen('keys');
+    const source = (await targets()).filter((x) => x.url.startsWith('view-source')).length;
+    return { got: await page.evaluate(() => got), front: out.stdout.trim(), fresh: edge ? 0 : (await tabs()).length - before, source, error: out.stderr?.slice(0, 200) };
   }),
 
   { name: 'github', url: 'https://github.com/microsoft/vscode', steps: async ({ page, until }) => { await page.click('#ref-picker-repos-header-ref-selector, [data-testid="anchor-button"]', { timeout: 8000 }).catch(() => {}); const branches = !!(await until(() => page.locator('[role=dialog], [role=listbox]').first().isVisible(), 5000)); await page.keyboard.press('Escape'); await page.keyboard.press('t'); const files = !!(await until(() => page.url().includes('/tree/') || page.locator('input[aria-label*="file" i]').first().isVisible(), 8000)); return { branches, files }; } },
@@ -133,7 +144,6 @@ export default [
   { name: 'codesandbox', url: 'https://codesandbox.io/embed/new?codemirror=1', wait: 15000, steps: async ({ page }) => page.frames().length > 1 },
   { name: 'stackblitz', url: 'https://stackblitz.com/edit/vitejs-vite-starter?embed=1&file=index.html', wait: 20000, steps: async ({ page }) => page.frames().map((f) => new URL(f.url(), 'http://x').hostname.replace(/^[^.]*--|^[a-z0-9-]{20,}\./, '')).slice(0, 5) },
   { name: 'vscode', url: 'https://vscode.dev/', wait: 15000, steps: async ({ page, until }) => { await page.keyboard.press('F1'); const palette = !!(await until(() => page.locator('.quick-input-widget').first().isVisible(), 6000)); return { palette, workbench: await count(page, '.monaco-workbench') }; } },
-  { name: 'google-docs', url: 'https://docs.google.com/document/d/1mnzsvXSIBr2kVEMMs2NlTXGZYt8dIpH5Hf9fXpOsPvM/preview', wait: 8000 },
   { name: 'notion', url: 'https://www.notion.com/templates', wait: 8000 },
   { name: 'miro', url: 'https://miro.com/templates/', wait: 8000 },
   { name: 'chatgpt', url: 'https://chatgpt.com/', wait: 10000, steps: ({ page }) => count(page, '#prompt-textarea') },
@@ -152,5 +162,21 @@ export default [
   { name: 'chess', url: 'https://www.chess.com/play/computer', wait: 9000, steps: ({ page }) => count(page, 'wc-chess-board .piece, .board .piece') },
   { name: 'lichess', url: 'https://lichess.org/analysis', steps: async ({ page, until }) => { const sw = await page.evaluate(() => navigator.serviceWorker.getRegistrations().then((r) => r.length)); await page.click('.ceval .switch, .ceval label', { timeout: 6000 }).catch(() => {}); return { pieces: await count(page, 'cg-board piece'), sw, engine: !!(await until(() => page.evaluate(() => /[-+]?\d\.\d/.test(document.querySelector('.ceval pearl')?.innerText || '')), 15000)) }; } },
   { name: '2048', url: 'https://play2048.co/', steps: ({ page }) => count(page, 'canvas, .tile').then((n) => n > 0) },
-  { name: 'monkeytype', url: 'https://monkeytype.com/', wait: 9000, steps: ({ page }) => count(page, '#words .word').then((n) => n > 5) },
+  { name: 'webrtc', url: 'https://webrtc.github.io/samples/src/content/datachannel/basic/', steps: async ({ page, until }) => { await page.click('#startButton'); await until(() => page.locator('#sendButton').isEnabled(), 6000); await page.fill('#dataChannelSend', 'ping'); await page.click('#sendButton'); await until(() => page.inputValue('#dataChannelReceive'), 4000); return page.inputValue('#dataChannelReceive'); } },
+  { name: 'pdfjs', url: 'https://mozilla.github.io/pdf.js/web/viewer.html', wait: 8000, steps: ({ page }) => count(page, '.textLayer span').then((n) => n > 50) },
+  { name: 'squoosh', url: 'https://squoosh.app/', wait: 5000, steps: async ({ page, until }) => { const data = await page.evaluate(() => new Promise((d) => { const c = document.createElement('canvas'); c.width = c.height = 300; c.getContext('2d').fillRect(0, 0, 150, 150); c.toBlob((b) => { const r = new FileReader(); r.onload = () => d(r.result.split(',')[1]); r.readAsDataURL(b); }); })); await page.setInputFiles('input[type=file]', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') }); return !!(await until(() => page.evaluate(() => /\d+(\.\d+)?\s*(k?B)/.test(document.body.innerText) && document.querySelectorAll('canvas').length >= 2), 20000)); } },
+  { name: 'monaco', url: 'https://microsoft.github.io/monaco-editor/playground.html', wait: 9000, steps: ({ page }) => count(page, '.monaco-editor').then((n) => n > 1) },
+  { name: 'typescript', url: 'https://www.typescriptlang.org/play?#code/MYewdgzgLgBAbgQwE4QFwwEYFMZA', wait: 9000, steps: async ({ page, until }) => !!(await until(() => page.evaluate(() => window.ts && window.sandbox?.getRunnableJS && window.sandbox.getRunnableJS().then((x) => x.length > 0)), 12000)) },
+  { name: 'pyodide', url: 'https://pyodide.org/en/stable/console.html', wait: 15000, limit: 70000, steps: async ({ page, until }) => { await page.keyboard.type('6*7'); await page.keyboard.press('Enter'); return !!(await until(() => page.evaluate(() => /\n\s*42/.test(document.body.innerText)), 40000)); } },
+  { name: 'godbolt', url: 'https://godbolt.org/', wait: 9000, steps: async ({ page, until }) => !!(await until(() => page.evaluate(() => /imul|mov/.test(document.body.innerText)), 12000)) },
+  { name: 'jupyterlite', url: 'https://jupyter.org/try-jupyter/lab/', wait: 15000, steps: ({ page }) => count(page, '.jp-LauncherCard').then((n) => n > 1) },
+  { name: 'sketchfab', url: 'https://sketchfab.com/3d-models?features=downloadable', wait: 8000 },
+  { name: 'deepseek', url: 'https://chat.deepseek.com/', wait: 9000 },
+  { name: 'copilot', url: 'https://copilot.microsoft.com/', wait: 9000, steps: ({ page }) => count(page, 'textarea, [contenteditable=true]') },
+  { name: 'grok', url: 'https://grok.com/', wait: 9000, steps: ({ page }) => count(page, 'textarea, [contenteditable=true]') },
+  { name: 'huggingface', url: 'https://huggingface.co/spaces', wait: 7000 },
+  { name: 'poki', url: 'https://poki.com/en/g/subway-surfers', wait: 15000, steps: async ({ page }) => page.frames().length > 1 },
+  { name: 'webglreport', url: 'https://webglreport.com/?v=2', steps: ({ page }) => page.evaluate(() => /This browser supports WebGL 2/.test(document.body.innerText)) },
+  { name: 'regex101', url: 'https://regex101.com/', wait: 8000, steps: ({ page }) => count(page, '.cm-editor, .CodeMirror') },
+  { name: 'monkeytype\', url: 'https://monkeytype.com/', wait: 9000, steps: ({ page }) => count(page, '#words .word').then((n) => n > 5) },
 ];
