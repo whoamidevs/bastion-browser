@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+
 // Магазины, банки, карты, путешествия: цены, фильтры, корзина, карты, выбор адреса.
 // Каждый шаг отвечает «получилось ли», а не точным текстом: цены и выдача у сайтов свои.
 const press = async (page, selector, ms = 6000) => page.locator(selector).first().click({ timeout: ms }).then(() => true, () => false);
@@ -86,29 +89,51 @@ const gate = (host, url, ready) => async (t) => {
   return out;
 };
 
-/// Какая из защит мешает такой проверке: всё выключено, кроме одной.
-const PARTS = { traits: { shield_traits: true }, edge: { shield_edge: true }, window: { shield_window: 'hide' }, gpc: { shield_gpc: true }, origin: { shield_origin: true }, prompts: { shield_prompts: true }, trail: { shield_trail: 'trackers' } };
-const NONE = { shield: true, shield_traits: false, shield_edge: false, shield_window: 'real', shield_gpc: false, shield_origin: false, shield_prompts: false, shield_trail: 'keep' };
+/// Что именно в щите мешает такой проверке: тот же shield.js по частям, но в обычном Edge.
+const shieldOf = ({ only = '^$', text = true, cloak = false, build = false, config = {} }) => {
+  const code = fs.readFileSync(path.join(process.env.GITHUB_WORKSPACE || '.', 'src/tabs/shield.js'), 'utf8');
+  const swap = (from, to) => { if (!code.includes(from)) throw new Error(`в щите нет ${from}`); parts = parts.replace(from, to); };
+  let parts = code;
+  const skip = `if (!/${only}/.test(String(name))) return;`;
+  swap('const method = (obj, name, make) => {', `const method = (obj, name, make) => { ${skip}`);
+  swap('const getter = (obj, name, read) => {', `const getter = (obj, name, read) => { ${skip}`);
+  if (!cloak) swap('const cloak = (obj, key) => {', 'const cloak = (obj, key) => { return;');
+  if (!build) swap('const builder = (Native, build, call) => {', 'const builder = (Native, build, call) => { return Native;');
+  if (!text) swap("define(Function.prototype, 'toString', {", "(() => {})(Function.prototype, 'toString', {");
+  return parts.replace('__CONFIG__', () => JSON.stringify({
+    seed: 7, channel: '', tz: '', zones: [], lang: '', canvas: 'default', audio: 'default', device: 'default', machine: { gpu: 0, cores: 8, memory: 8, screen: '1920x1080' }, gpus: [['a', 'b']],
+    rtc: false, ip: false, stay: false, deaf: false, replay: false, voices: false, gpc: false, traits: false, fonts: false, common: [], edge: false, window: false, trail: 0, origin: false, prompts: false,
+    relay: 'r7', sites: [], skip: [], recorders: [], ...config,
+  }));
+};
+const PARTS = {
+  nothing: { text: false }, text: {}, cloak: { cloak: true }, build: { build: true, config: { edge: true } }, listen: { only: '^addEventListener$' }, listenBare: { only: '^addEventListener$', text: false },
+  time: { only: '^(resolvedOptions|getTimezoneOffset)$' }, canvas: { only: '^(getContext|toDataURL|toBlob|getImageData|measureText|fillText|strokeText|getParameter|convertToBlob|requestAdapter)$' },
+  nav: { only: '^(languages|hardwareConcurrency|deviceMemory|brands|toJSON|getHighEntropyValues|getBattery|effectiveType|rtt|downlink|webkit.*Storage|getInstalledRelatedApps|estimate|getVoices|enumerateDevices)$' },
+  screen: { only: '^(width|height|avail.*|colorDepth|pixelDepth|outer.*)$' }, sound: { only: '^(startRendering|renderedBuffer|observe)$' }, all: { only: '.', cloak: true, build: true },
+};
 const guilty = (host, url, ready) => async (t) => {
-  if (t.edge) return undefined;
+  if (!t.edge) return undefined;
+  const cdp = await t.page.context().newCDPSession(t.page);
+  await cdp.send('Page.enable');
   const out = {};
-  for (const [name, part] of [['none', {}], ...Object.entries(PARTS)]) {
-    await t.ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: false, sleep_minutes: 0, live_tabs: 0, onboarded: true, check_updates: false, ...NONE, ...part } });
-    await t.wait(1200);
+  for (const [name, part] of [['plain', null], ...Object.entries(PARTS)]) {
+    const added = part && await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: shieldOf(part) });
     out[name] = 0;
     for (let i = 0; i < 2; i++) {
-      await t.page.context().clearCookies({ domain: new RegExp(`${host.replace(/\./g, '\\.')}$`) }).catch(() => {});
+      await t.page.context().clearCookies({ domain: new RegExp(`${host.replace(/\\./g, '\\\\.')}$`) }).catch(() => {});
       await t.page.goto(url, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
-      if (await has(t.page, ready, 11000)) out[name]++;
+      if (await has(t.page, ready, 9000)) out[name]++;
     }
-    console.log(`  ${t.mode} ${host} только ${name}: ${out[name]} из 2`);
+    if (added) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: added.identifier });
+    console.log(`  ${t.mode} ${host} щит/${name}: ${out[name]} из 2`);
   }
   return out;
 };
 
 export default [
-  site('guilty-otto', 'https://www.otto.de/', guilty('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 280000, wait: 1000 }),
-  site('guilty-dns', 'https://www.dns-shop.ru/', guilty('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 280000, wait: 1000 }),
+  site('guilty-otto', 'https://www.otto.de/', guilty('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 330000, wait: 1000 }),
+  site('guilty-dns', 'https://www.dns-shop.ru/', guilty('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 330000, wait: 1000 }),
   // Сайт спросил про место, а человек ещё не ответил: страница под вопросом живая.
   site('probe-ask', 'https://example.com/', async (t) => {
     await t.page.evaluate(() => {
