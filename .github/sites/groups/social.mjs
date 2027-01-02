@@ -1,5 +1,7 @@
 // Соцсети, мессенджеры, почта и окна «Войти через…»: форма входа на месте, окно открылось,
 // не пустое, знает открывшую страницу и закрывается само. Входить никуда не входим.
+import http from 'node:http';
+
 const press = async (page, selector, ms = 6000) => page.locator(selector).first().click({ timeout: ms }).then(() => true, () => false);
 const has = (page, selector, ms = 12000) => page.locator(selector).first().waitFor({ state: 'visible', timeout: ms }).then(() => true, () => false);
 const agree = async (page) => {
@@ -67,6 +69,19 @@ const google = (t) => popup(t, async () => {
 });
 const named = (t, name) => popup(t, () => press(t.page, `button:has-text("${name}"), [role=button]:has-text("${name}"), a:has-text("${name}"), [aria-label*="${name}" i]`, 5000));
 
+/// Свой сервер: что на самом деле ушло в сеть.
+const seen = [];
+http.createServer((q, r) => {
+  let body = '';
+  q.on('data', (d) => { body += d; });
+  q.on('end', () => {
+    if (q.url !== '/favicon.ico') seen.push(`${q.method} ${q.url} ${body}`.trim());
+    r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    r.end(`<!doctype html><html lang=ru><title>t</title><p>Страница для проверки окон, которые открывает сайт.<form method=post target=_blank action="/form?utm_source=x"><input name=a value=1><button>ok</button></form><script>addEventListener('message', (e) => { window.__got = e.data; });</script>`);
+  });
+}).listen(8021);
+const LOCAL = 'http://localhost:8021/';
+
 export default [
   // --- сама механика окон, на странице без своих скриптов
   site('win-plain', 'https://example.com/', async (t) => {
@@ -97,8 +112,19 @@ export default [
     passkey: await t.page.evaluate(async () => [typeof PublicKeyCredential, await PublicKeyCredential?.isConditionalMediationAvailable?.()]),
     notify: await t.page.evaluate(async () => [typeof Notification, Notification.permission, (await navigator.permissions.query({ name: 'notifications' })).state]),
   }), { wait: 1500 }),
+  site('win-tags', LOCAL, async (t) => {
+    // Окно с меткой слежки в адресе: странице — окно, серверу — адрес без метки.
+    const open = (n, features) => t.page.evaluate(([i, f]) => { const w = window.open(`/${i}?utm_source=x&a=1`, '_blank', f); window.__tagged = w; return !!w; }, [n, features]);
+    const out = { sized: 0, plain: 0 };
+    for (let i = 0; i < 8; i++) { out.sized += await open(`sized${i}`, 'width=400,height=400'); await t.wait(900); await t.page.evaluate(() => window.__tagged?.close()); }
+    for (let i = 0; i < 8; i++) { out.plain += await open(`plain${i}`, ''); await t.wait(900); await t.page.evaluate(() => window.__tagged?.close()); }
+    await press(t.page, 'button'); await t.wait(1500);
+    for (const kind of ['sized', 'plain']) out[`${kind}Sent`] = { all: seen.filter((x) => x.includes(kind)).length, tags: seen.filter((x) => x.includes(kind) && x.includes('utm_')).length };
+    out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));
+    return out;
+  }, { wait: 1000 }),
   // --- «Войти через…»
-  site('telegram-widget', 'https://core.telegram.org/widgets/login', async (t) => popup(t, async () => { const f = t.page.locator('iframe[src*="oauth.telegram.org"]').first(); await f.scrollIntoViewIfNeeded().catch(() => {}); return f.click({ timeout: 6000 }).then(() => true, () => false); })),
+  site('telegram-widget', 'https://core.telegram.org/widgets/login', async (t) => { t.note(await t.page.evaluate(() => [...document.querySelectorAll('button,iframe,.tg-auth-button')].map((b) => b.outerHTML.slice(0, 160)))); return popup(t, () => press(t.page, '.tg-auth-button, button:has-text("Telegram"), iframe[src*="oauth.telegram.org"]')); }),
   site('notion', 'https://www.notion.so/login', async (t) => ({ form: await has(t.page, 'input[type=email]'), google: await google(t), apple: await named(t, 'Apple'), microsoft: await named(t, 'Microsoft') })),
   site('figma', 'https://www.figma.com/login', async (t) => ({ form: await has(t.page, 'input[type=email], input[name=email]'), google: await google(t) })),
   site('stackblitz', 'https://stackblitz.com/sign_in', async (t) => ({ github: await named(t, 'GitHub'), google: await google(t) })),
@@ -118,7 +144,7 @@ export default [
   site('vk-group', 'https://vk.com/vk', async (t) => ({ posts: await has(t.page, '[class*="post" i], .wall_item') })),
   site('telegram-web', 'https://web.telegram.org/k/', async (t) => ({ qr: await has(t.page, '.auth-image canvas, canvas', 20000), phone: await press(t.page, 'button:has-text("LOG IN BY PHONE"), button:has-text("phone" i)') && await has(t.page, '.input-field-phone, [inputmode=decimal]') })),
   site('telegram-a', 'https://web.telegram.org/a/', async (t) => ({ qr: await has(t.page, '.qr-container, #auth-qr-form svg, #auth-qr-form canvas', 20000) })),
-  site('t-me', 'https://t.me/durov', async (t) => ({ button: await has(t.page, '.tgme_action_button_new'), feed: await press(t.page, 'a[href^="/s/"]') && await has(t.page, '.tgme_widget_message'), video: await t.page.evaluate(() => document.querySelectorAll('.tgme_widget_message').length > 3) })),
+  site('t-me', 'https://t.me/durov', async (t) => ({ why: await t.page.locator('.tgme_action_button_new').first().waitFor({ timeout: 4000 }).then(() => 'видна', (e) => { t.note(String(e)); return String(e).slice(0, 300); }), raw: await t.page.evaluate(() => document.querySelector('.tgme_action_button_new')?.getBoundingClientRect().width > 1), button: await has(t.page, '.tgme_action_button_new'), feed: await press(t.page, 'a[href^="/s/"]') && await has(t.page, '.tgme_widget_message'), video: await t.page.evaluate(() => document.querySelectorAll('.tgme_widget_message').length > 3) })),
   site('whatsapp', 'https://web.whatsapp.com/', async (t) => ({ qr: await has(t.page, 'canvas, [data-ref]', 25000), refused: /supported|поддерж/i.test(await t.page.evaluate(() => document.body.innerText.slice(0, 2000))) })),
   site('discord', 'https://discord.com/login', async (t) => ({ form: await has(t.page, 'input[name=email]', 20000), qr: await has(t.page, '[class*="qrCode"] svg, [class*="qrCode"] img', 10000) })),
   site('instagram', 'https://www.instagram.com/', async (t) => ({ form: await has(t.page, 'input[name=username], input[type=password]', 20000), facebook: await has(t.page, 'text=/Facebook/', 3000) })),
@@ -133,4 +159,17 @@ export default [
   site('mail-ru', 'https://account.mail.ru/login', async (t) => ({ form: await has(t.page, 'input[name=username]'), vk: await popup(t, () => press(t.page, '[data-test-id*="vk" i], button:has-text("VK")', 4000)), google: await popup(t, () => press(t.page, '[data-test-id*="google" i], [data-test-id*="other" i]', 4000)) })),
   site('outlook', 'https://outlook.live.com/mail/0/?prompt=select_account', async (t) => ({ form: await has(t.page, 'input[type=email], input[name=loginfmt]', 20000) })),
   site('proton', 'https://account.proton.me/mail', async (t) => ({ form: await has(t.page, '#username', 20000), typed: await press(t.page, '#password', 3000) })),
+  // --- последней: меняет настройки. Лимит — одна живая вкладка в фоне: пока открыто окошко
+  // входа, ни оно, ни ждущая его страница не засыпают, хоть человек и ушёл за кодом в почту.
+  site('win-sleep', LOCAL, async (t) => {
+    await t.page.evaluate(() => { window.__mark = 1; window.__login = window.open('/login', 'login', 'width=500,height=600'); });
+    await t.wait(1500);
+    if (t.edge) return { known: await t.page.evaluate(() => window.__login.closed === false) , alive: true };
+    await t.ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: true, proxy: '', sleep_minutes: 0, live_tabs: 1 } });
+    await t.ipc({ cmd: 'new_tab', input: `${LOCAL}mail` });
+    await t.wait(36000);
+    const alive = (await list(t)).filter((x) => x.url.startsWith(LOCAL)).map((x) => new URL(x.url).pathname);
+    t.note(alive);
+    return { known: await t.page.evaluate(() => window.__mark === 1 && window.__login.closed === false).catch(() => false), alive: alive.includes('/login') && alive.includes('/') };
+  }, { wait: 1000 }),
 ];
