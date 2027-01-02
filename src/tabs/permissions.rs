@@ -203,9 +203,56 @@ pub fn resolve(id: u64, allow: bool) {
     }
 }
 
+/// Решение, которое движок должен знать и сам. Уведомления: страница перед показом смотрит
+/// `Notification.permission`, а оно берётся из профиля движка. Без этого сайт, которому
+/// разрешили вчера, сегодня видел бы «не спрашивали» и молчал. Остальное сайты просят
+/// заново каждый раз, и отвечаем мы.
+pub fn mirrored(perm: Perm) -> bool {
+    perm == Perm::Notifications
+}
+
+/// Записывает решение в профиль движка (для [`mirrored`]); `None` — снова спрашивать.
+#[cfg(windows)]
+pub fn mirror(
+    webview: &WebView,
+    site: &str,
+    perm: Perm,
+    decision: Option<crate::storage::permissions::Decision>,
+) {
+    use crate::storage::permissions::Decision;
+    use webview2_com::{Microsoft::Web::WebView2::Win32::*, SetPermissionStateCompletedHandler};
+    use windows_core::{HSTRING, Interface};
+    use wry::WebViewExtWindows;
+
+    let Some(kind) = native::kind_of(perm).filter(|_| mirrored(perm)) else {
+        return;
+    };
+    let state = match decision {
+        Some(Decision::Allow) => COREWEBVIEW2_PERMISSION_STATE_ALLOW,
+        Some(Decision::Block) => COREWEBVIEW2_PERMISSION_STATE_DENY,
+        _ => COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+    };
+    let done = SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(())));
+    // SAFETY: ядро webview живо, пока жив webview; строка живёт до конца вызова.
+    let result = unsafe {
+        webview
+            .webview()
+            .cast::<ICoreWebView2_13>()
+            .and_then(|core| core.Profile())
+            .and_then(|profile| profile.cast::<ICoreWebView2Profile4>())
+            .and_then(|profile| {
+                profile.SetPermissionState(kind, &HSTRING::from(site), state, &done)
+            })
+    };
+    if let Err(err) = result {
+        eprintln!("разрешение не записано в профиль движка: {err}");
+    }
+}
+
 /// Что WebView2 запомнил сам, пока Bastion не отвечал на запросы (его собственное
 /// окно «Разрешить / Блокировать»): переносим к себе и стираем у него, иначе
-/// такие сайты получали бы доступ без нас. `done` получает список решений.
+/// такие сайты получали бы доступ без нас. Записанное нами ([`mirrored`]) не стираем.
+/// `done` получает список решений.
 #[cfg(windows)]
 pub fn take_saved(webview: &WebView, done: impl FnOnce(Vec<Saved>) + 'static) {
     use native::*;
@@ -257,17 +304,19 @@ pub fn take_saved(webview: &WebView, done: impl FnOnce(Vec<Saved>) + 'static) {
                 let (Some(perm), Some(decision)) = (perm_of(kind), decision_of(state)) else {
                     continue;
                 };
-                // Стираем у WebView2: дальше он будет спрашивать нас.
-                let reset = SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(())));
-                // SAFETY: профиль жив (держим ссылку), строка живёт до конца вызова.
-                let _ = unsafe {
-                    keep.SetPermissionState(
-                        kind,
-                        &HSTRING::from(origin.as_str()),
-                        COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
-                        &reset,
-                    )
-                };
+                if !mirrored(perm) {
+                    // Стираем у WebView2: дальше он будет спрашивать нас.
+                    let reset = SetPermissionStateCompletedHandler::create(Box::new(|_| Ok(())));
+                    // SAFETY: профиль жив (держим ссылку), строка живёт до конца вызова.
+                    let _ = unsafe {
+                        keep.SetPermissionState(
+                            kind,
+                            &HSTRING::from(origin.as_str()),
+                            COREWEBVIEW2_PERMISSION_STATE_DEFAULT,
+                            &reset,
+                        )
+                    };
+                }
                 if let Some(site) = origin_of(&origin) {
                     saved.push(Saved {
                         site,

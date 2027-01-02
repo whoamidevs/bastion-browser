@@ -432,9 +432,7 @@ impl App {
         {
             let events = events.clone();
             crate::tabs::permissions::take_saved(&extension_host, move |saved| {
-                if !saved.is_empty() {
-                    let _ = events.send_event(UserEvent::PermissionsSaved(saved));
-                }
+                let _ = events.send_event(UserEvent::PermissionsSaved(saved));
             });
         }
         let ai = AiPanel::new(paths.ai_webview_data(), settings.ai_google_header);

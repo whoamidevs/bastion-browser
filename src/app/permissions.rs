@@ -310,6 +310,7 @@ impl App {
                             self.permissions.private.set(site, kind, Some(decision));
                         } else {
                             changed |= self.permission_store().set(site, kind, Some(decision));
+                            self.mirror_permission(site, kind);
                         }
                     }
                 }
@@ -394,6 +395,7 @@ impl App {
         decision: Option<Decision>,
     ) {
         if self.permission_store().set(site, kind, decision) {
+            self.mirror_permission(site, kind);
             // Запрет снимает и «только сейчас».
             if decision != Some(Decision::Allow) {
                 self.permissions
@@ -409,6 +411,7 @@ impl App {
             .once
             .retain(|(_, s, _)| s.as_deref() != Some(site));
         if self.permission_store().forget(site) {
+            self.mirror_permission(site, Perm::Notifications);
             self.save_permissions();
         }
     }
@@ -426,9 +429,29 @@ impl App {
         }
     }
 
+    /// Решение Bastion о сайте — и в профиль движка, если страница спрашивает о нём там.
+    fn mirror_permission(&mut self, site: &str, kind: Perm) {
+        #[cfg(windows)]
+        if engine::mirrored(kind) {
+            let decision = self.permission_store().own(site, kind);
+            match self.forget_host() {
+                Ok(view) => engine::mirror(view, site, kind, decision),
+                Err(err) => eprintln!("разрешение не записано в профиль движка: {err:#}"),
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = (site, kind);
+    }
+
     /// Что WebView2 помнил сам: переносим, но своё решение Bastion не перезаписываем.
+    /// Чему движок лишь вторит, переносить нечего: там, где он разошёлся с нами, прав Bastion.
     pub(super) fn on_permissions_saved(&mut self, saved: Vec<Saved>) {
         let mut changed = false;
+        let (echo, saved): (Vec<_>, Vec<_>) =
+            saved.into_iter().partition(|s| engine::mirrored(s.perm));
+        for (site, kind) in unlike(self.permission_store(), &echo) {
+            self.mirror_permission(&site, kind);
+        }
         for item in saved {
             let store = self.permission_store();
             if store.own(&item.site, item.perm).is_none() {
@@ -470,6 +493,23 @@ impl App {
     }
 }
 
+/// Где профиль движка (`echo`) разошёлся с памятью Bastion: эти решения записать в него снова.
+fn unlike(store: &Permissions, echo: &[Saved]) -> Vec<(String, Perm)> {
+    let stale = echo
+        .iter()
+        .filter(|e| store.own(&e.site, e.perm) != Some(e.decision))
+        .map(|e| (e.site.clone(), e.perm));
+    let missing = store.sites().iter().flat_map(|s| {
+        s.perms
+            .keys()
+            .filter(move |&&perm| {
+                engine::mirrored(perm) && !echo.iter().any(|e| e.site == s.site && e.perm == perm)
+            })
+            .map(move |&perm| (s.site.clone(), perm))
+    });
+    stale.chain(missing).collect()
+}
+
 /// `meet.google.com` или `127.0.0.1:8765` для окошка.
 fn display_host(origin: &str) -> String {
     Url::parse(origin)
@@ -493,5 +533,48 @@ mod tests {
         assert_eq!(display_host("https://meet.google.com"), "meet.google.com");
         assert_eq!(display_host("http://127.0.0.1:8765"), "127.0.0.1:8765");
         assert_eq!(display_host("garbage"), "");
+    }
+
+    #[test]
+    fn engine_profile_follows_bastion() {
+        let mut store = Permissions::default();
+        for (site, perm, decision) in [
+            ("https://same.example", Perm::Notifications, Decision::Allow),
+            ("https://lost.example", Perm::Notifications, Decision::Block),
+            (
+                "https://turned.example",
+                Perm::Notifications,
+                Decision::Block,
+            ),
+            ("https://call.example", Perm::Camera, Decision::Allow),
+        ] {
+            assert!(store.set(site, perm, Some(decision)));
+        }
+        let echo = |site: &str| Saved {
+            site: site.into(),
+            perm: Perm::Notifications,
+            decision: Decision::Allow,
+        };
+        let mut sites: Vec<String> = unlike(
+            &store,
+            &[
+                echo("https://same.example"),
+                echo("https://turned.example"),
+                // Забыт в настройках, а движок помнит: разрешение не должно вернуться.
+                echo("https://forgotten.example"),
+            ],
+        )
+        .into_iter()
+        .map(|(site, _)| site)
+        .collect();
+        sites.sort();
+        assert_eq!(
+            sites,
+            [
+                "https://forgotten.example",
+                "https://lost.example",
+                "https://turned.example"
+            ]
+        );
     }
 }

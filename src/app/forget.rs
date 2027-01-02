@@ -156,7 +156,7 @@ impl App {
     }
 
     /// Webview обычных вкладок: через него видны их cookie и хранилища.
-    fn forget_host(&mut self) -> anyhow::Result<&WebView> {
+    pub(super) fn forget_host(&mut self) -> anyhow::Result<&WebView> {
         let live = self
             .tabs
             .iter()
