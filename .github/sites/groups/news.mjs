@@ -2,7 +2,7 @@
 // правилами и не пропало ли содержимое, поиск.
 
 /// Что наши правила скрыли из содержимого (в Edge листа нет — пусто) и видно ли текст на полотне.
-const state = () => {
+export const state = () => {
   const ours = [];
   for (const sheet of document.adoptedStyleSheets) for (const rule of sheet.cssRules) {
     if (!/display:\s*none\s*!important/.test(rule.cssText) || !rule.selectorText || sheet.cssRules.length > 4000) continue;
@@ -13,6 +13,7 @@ const state = () => {
     }
   }
   const of = (e) => getComputedStyle(e);
+  if (!document.body) return { ours: [], canvas: 'нет body', fixed: [] };
   const canvas = of(document.documentElement).backgroundColor + ' ' + of(document.body).backgroundColor + ' ' + of(document.body).color + ' ' + of(document.documentElement).colorScheme;
   const fixed = [...document.querySelectorAll('body *')].filter((e) => {
     const s = of(e); if (s.position !== 'fixed' || s.display === 'none' || s.visibility === 'hidden' || +s.opacity < 0.05) return false;
@@ -30,17 +31,21 @@ const read = async ({ page, wait, until, note }) => {
   await wait(600);
   const y = await page.evaluate(() => Math.round(scrollY || Math.max(0, ...[...document.querySelectorAll('body, body > *, body > * > *, main')].map((e) => e.scrollTop))));
   const link = await page.evaluate(() => {
+    let covered = null;
     for (const a of document.links) {
       const r = a.getBoundingClientRect();
-      if (r.width < 60 || r.height < 12 || r.top < 120 || r.bottom > innerHeight - 120) continue;
+      if (r.width < 60 || r.height < 12 || r.top < 80 || r.bottom > innerHeight - 40 || r.left < 0) continue;
       const u = new URL(a.href, location.href);
       if (u.hostname !== location.hostname || u.pathname.length < 12 || u.pathname === location.pathname || a.target === '_blank') continue;
       const x = r.left + Math.min(r.width / 2, 200); const y2 = r.top + r.height / 2;
       const hit = document.elementFromPoint(x, y2);
       const ok = hit && (a.contains(hit) || hit.contains(a) || hit.closest('a') === a);
-      return { x, y: y2, href: a.href, over: ok ? '' : hit && `${hit.localName}#${hit.id}.${String(hit.className).slice(0, 60)}` };
+      // Накрытую ссылку берём, только если другой нет: карточки бывают накрыты и сами собой.
+      if (!ok && !covered) covered = { x, y: y2, href: a.href, over: hit ? `${hit.localName}#${hit.id}.${String(hit.className).slice(0, 60)}` : 'ничего' };
+      if (!ok) continue;
+      return { x, y: y2, href: a.href, over: '' };
     }
-    return null;
+    return covered;
   });
   let went = null;
   if (link) {
@@ -57,10 +62,10 @@ const read = async ({ page, wait, until, note }) => {
   const row = { прокрутка: y > 600, ссылка: link ? went : 'нет', закрыта: link?.over || '', своё: seen.ours?.length ? seen.ours : undefined, слои: seen.fixed, полотно: seen.canvas };
   return row;
 };
-const list = (names) => Object.entries(names).map(([name, url]) => ({ name, url, wait: 5000, steps: read }));
+export const list = (names) => Object.entries(names).map(([name, url]) => ({ name, url, wait: 5000, steps: read }));
 
 /// Поиск через поле сайта: подсказки и выдача.
-const search = (field, hint, results) => async (t) => {
+export const search = (field, hint, results) => async (t) => {
   const { page, until, wait, note } = t;
   const box = page.locator(field).first();
   await box.click({ timeout: 8000 });
