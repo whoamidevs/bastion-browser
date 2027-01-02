@@ -1,6 +1,5 @@
 // Полотно страницы без своего фона, схлопнутые картинки и сайты, которые вели себя подозрительно.
 import http from 'node:http';
-import { list } from './news.mjs';
 
 const PORT = 8021;
 const DOT = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/%3E';
@@ -27,34 +26,54 @@ http.createServer((request, response) => {
 const corner = async (page) => {
   const png = (await page.screenshot({ type: 'png', timeout: 12000 })).toString('base64');
   return page.evaluate(async (data) => {
-    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    // Без fetch: строгая CSP сайта его не пустит.
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
     const pen = new OffscreenCanvas(1, 1).getContext('2d');
     pen.drawImage(bitmap, 30 - bitmap.width, 30 - bitmap.height);
     return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
   }, png);
 };
 
-/// Жива ли страница: кадры, прокрутка, снимок, что показывает весь экран.
-const frozen = async (t) => {
-  const { page, wait, note, screen, tabs, edge, targets } = t;
-  const short = (promise, ms) => Promise.race([promise.catch((e) => `сбой ${String(e).slice(0, 60)}`), wait(ms).then(() => 'зависло')]);
-  const beat = () => short(page.evaluate(() => new Promise((done) => {
-    let n = 0; const from = performance.now();
-    const tick = () => { n++; if (performance.now() - from < 1000) requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-    setTimeout(() => done(`${n} ${document.visibilityState} ${document.hasFocus()}`), 1200);
-  })), 5000);
-  const row = { кадры: await beat() };
-  note('вкладки', edge ? '' : await tabs(), (await targets()).map((x) => `${x.type} ${x.url.slice(0, 90)}`));
+/// Что пришло вместо страницы: документ, скрипты и стили.
+const whole = async ({ page, wait, note }) => {
+  const got = [];
+  page.on('response', async (r) => {
+    const q = r.request();
+    if (got.length > 24 || !['document', 'script', 'stylesheet'].includes(q.resourceType())) return;
+    const at = got.push('') - 1;
+    got[at] = `${r.status()} ${q.resourceType()} ${r.url().slice(0, 110)} ${r.headers()['content-type'] || ''}`;
+    if (q.resourceType() === 'document' && /lavanguardia/.test(r.url())) {
+      const sent = await q.allHeaders().catch(() => ({}));
+      const body = await r.text().catch((e) => String(e));
+      got[at] += ` ДЛИНА ${body.length} ОТПРАВЛЕНО ${JSON.stringify(Object.fromEntries(Object.entries(sent).filter(([k]) => !/cookie|^:/.test(k))))} ГОЛОВА ${body.slice(0, 300)} ОТВЕТ ${JSON.stringify(r.headers()).slice(0, 700)}`;
+    }
+  });
+  await page.reload({ waitUntil: 'commit' }).catch(() => {});
+  await wait(6000);
+  for (const line of got) console.log('   ', line.replace(/\s+/g, ' '));
+  const nodes = await page.evaluate(() => document.querySelectorAll('*').length);
+  return { целая: nodes > 1000 };
+};
+
+/// Шаги чтения по одному, с временем каждого: на каком страница застывает.
+const slowly = async ({ page, wait, note, screen }) => {
+  const row = {};
+  const step = async (name, run) => {
+    const from = Date.now();
+    const end = await Promise.race([Promise.resolve(run()).then(() => '', (e) => ` ${String(e).slice(0, 60)}`), wait(12000).then(() => ' ЗАВИСЛО')]);
+    const ms = Date.now() - from;
+    console.log('   ', name, ms, end);
+    if (ms > 5000) row[name] = end.trim() || 'долго';
+  };
+  await step('кадр', () => page.evaluate(() => new Promise((done) => requestAnimationFrame(done))));
+  await step('мышь', () => page.mouse.move(800, 600));
+  for (const i of [1, 2, 3, 4]) { await step(`колесо ${i}`, () => page.mouse.wheel(0, 500)); await wait(250); }
+  await step('снимок', () => page.screenshot({ timeout: 11000 }));
+  await step('щелчок', () => page.mouse.click(600, 300));
+  await wait(2000);
+  await step('кадр после', () => page.evaluate(() => new Promise((done) => requestAnimationFrame(done))));
+  await step('снимок после', () => page.screenshot({ timeout: 11000 }));
   screen('screen');
-  await short(page.mouse.move(800, 600), 4000);
-  row.колесо = (await short(page.mouse.wheel(0, 800), 5000)) ?? 'прошло';
-  await wait(800);
-  row.прокрутка = await short(page.evaluate(() => scrollY > 300), 4000);
-  row.снимок = (await short(page.screenshot({ timeout: 6000 }), 7000)) instanceof Buffer;
-  row.фреймы = await short(page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => `${f.src.slice(0, 60)}|${f.style.cssText.slice(0, 80)}`).slice(0, 4)), 4000);
-  row['кадры потом'] = await beat();
-  console.log('  ', JSON.stringify(row));
   return row;
 };
 
@@ -76,6 +95,11 @@ export default [
   } },
   // Серый текст body и никакого фона: поля страницы белые, а не цвета темы Bastion.
   { name: 'hackernews', url: 'https://news.ycombinator.com/', wait: 2000, steps: async ({ page }) => ({ угол: await corner(page) }) },
-  ...list({ lavanguardia: 'https://www.lavanguardia.com/' }),
-  ...['https://www.lefigaro.fr/', 'https://www.lefigaro.fr/international'].map((url, i) => ({ name: `figaro${i + 1}`, url, wait: 5000, steps: frozen })),
+  { name: 'lavanguardia', url: 'https://www.lavanguardia.com/', wait: 4000, steps: whole },
+  { name: 'lavanguardia-gpc', url: 'https://www.lavanguardia.com/', wait: 1000, steps: async (t) => {
+    // Тот же сайт, но обычный Edge тоже просит не продавать данные.
+    await t.page.setExtraHTTPHeaders(t.edge ? { 'sec-gpc': '1' } : {});
+    return whole(t);
+  } },
+  ...['https://www.lefigaro.fr/', 'https://www.lefigaro.fr/international'].map((url, i) => ({ name: `figaro${i + 1}`, url, wait: 5000, limit: 90000, steps: slowly })),
 ];
