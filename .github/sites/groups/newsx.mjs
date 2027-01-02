@@ -1,6 +1,6 @@
 // Полотно страницы без своего фона, схлопнутые картинки и сайты, которые вели себя подозрительно.
 import http from 'node:http';
-import { list, search } from './news.mjs';
+import { list } from './news.mjs';
 
 const PORT = 8021;
 const DOT = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/%3E';
@@ -34,19 +34,29 @@ const corner = async (page) => {
   }, png);
 };
 
-const errors = (steps) => async (t) => {
-  const bad = [];
-  const from = Date.now();
-  t.page.on('requestfailed', (q) => { if (/bing|rbc|rbk|figaro/.test(new URL(q.url()).hostname)) bad.push(`${Date.now() - from} ${q.failure()?.errorText} ${q.url().slice(0, 160)}`); });
-  t.page.on('response', (r) => { if (r.status() >= 400) bad.push(`${Date.now() - from} ${r.status()} ${r.url().slice(0, 160)}`); });
-  await t.page.reload({ waitUntil: 'commit' }).catch(() => {});
-  await t.wait(6000);
-  const look = await t.look().catch((e) => String(e).slice(0, 80));
-  const row = await steps(t).catch((e) => String(e).slice(0, 200));
-  return { ...(typeof row === 'string' ? { сбой: row } : row), узлов: look.nodes, высота: look.height, картинок: look.images, bad: bad.slice(0, 25) };
+/// Жива ли страница: кадры, прокрутка, снимок, что показывает весь экран.
+const frozen = async (t) => {
+  const { page, wait, note, screen, tabs, edge, targets } = t;
+  const short = (promise, ms) => Promise.race([promise.catch((e) => `сбой ${String(e).slice(0, 60)}`), wait(ms).then(() => 'зависло')]);
+  const beat = () => short(page.evaluate(() => new Promise((done) => {
+    let n = 0; const from = performance.now();
+    const tick = () => { n++; if (performance.now() - from < 1000) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+    setTimeout(() => done(`${n} ${document.visibilityState} ${document.hasFocus()}`), 1200);
+  })), 5000);
+  const row = { кадры: await beat() };
+  note('вкладки', edge ? '' : await tabs(), (await targets()).map((x) => `${x.type} ${x.url.slice(0, 90)}`));
+  screen('screen');
+  await short(page.mouse.move(800, 600), 4000);
+  row.колесо = (await short(page.mouse.wheel(0, 800), 5000)) ?? 'прошло';
+  await wait(800);
+  row.прокрутка = await short(page.evaluate(() => scrollY > 300), 4000);
+  row.снимок = (await short(page.screenshot({ timeout: 6000 }), 7000)) instanceof Buffer;
+  row.фреймы = await short(page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => `${f.src.slice(0, 60)}|${f.style.cssText.slice(0, 80)}`).slice(0, 4)), 4000);
+  row['кадры потом'] = await beat();
+  console.log('  ', JSON.stringify(row));
+  return row;
 };
-const bing = errors(search('#sb_form_q', '#sa_ul li', '#b_results > li.b_algo'));
-const again = (url, name) => list({ [name]: url }).map((site) => ({ ...site, steps: errors(site.steps) }));
 
 export default [
   { name: 'canvas', url: `http://localhost:${PORT}/plain`, wait: 500, limit: 90000, steps: async ({ page, wait }) => {
@@ -64,10 +74,8 @@ export default [
     await wait(800);
     return { 'после замены адреса видны': await shown() };
   } },
-  { name: 'bing1', url: 'https://www.bing.com/', wait: 3000, steps: bing },
-  { name: 'bing2', url: 'https://www.bing.com/?cc=de', wait: 3000, steps: bing },
-  ...again('https://www.lefigaro.fr/', 'figaro1'), ...again('https://www.lefigaro.fr/international', 'figaro2'),
-  ...again('https://www.rbc.ru/', 'rbc1'), ...again('https://www.rbc.ru/politics/', 'rbc2'),
-  ...again('https://www.bbc.com/news', 'bbc1'), ...again('https://www.elmundo.es/deportes.html', 'elmundo1'),
-  ...again('https://dzen.ru/news', 'dzen1'), ...again('https://pikabu.ru/best', 'pikabu1'),
+  // Серый текст body и никакого фона: поля страницы белые, а не цвета темы Bastion.
+  { name: 'hackernews', url: 'https://news.ycombinator.com/', wait: 2000, steps: async ({ page }) => ({ угол: await corner(page) }) },
+  ...list({ lavanguardia: 'https://www.lavanguardia.com/' }),
+  ...['https://www.lefigaro.fr/', 'https://www.lefigaro.fr/international'].map((url, i) => ({ name: `figaro${i + 1}`, url, wait: 5000, steps: frozen })),
 ];
