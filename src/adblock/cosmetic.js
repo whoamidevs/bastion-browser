@@ -29,6 +29,12 @@
     attached = true;
     try { adopted.set.call(doc, [...adopted.get.call(doc), sheet]); } catch { attached = false; }
   };
+  // Сайт заменил adoptedStyleSheets целиком (`= [свой]`) — наш лист вернуть.
+  const keep = () => {
+    if (!attached || adopted.get.call(doc).includes(sheet)) return;
+    attached = false;
+    attach();
+  };
 
   // ---------- скрытие по селекторам ----------
   const hidden = new Set();
@@ -113,11 +119,28 @@
   };
   // Заблокированные картинки и фреймы: на их месте не остаётся пустой рамки.
   const gone = new Set();
+  const isGone = (el) => gone.has(el.src) || gone.has(el.currentSrc);
+  // Схлопнутые: сайт может дать тому же элементу другой адрес (запасная картинка,
+  // ленивая загрузка, плеер в рамке рекламы) — тогда он снова виден.
+  const collapsed = new WeakMap();
+  const swapped = new Obs((records) => {
+    for (const el of new Set(records.map((r) => r.target))) {
+      // currentSrc меняется чуть позже самого атрибута.
+      setTimeout(() => {
+        if (isGone(el) || !collapsed.has(el)) return collapse(el);
+        const [value, priority] = collapsed.get(el);
+        collapsed.delete(el);
+        if (value) el.style.setProperty('display', value, priority);
+        else el.style.removeProperty('display');
+      });
+    }
+  });
   const collapse = (el) => {
     const tag = el.tagName;
-    if ((tag === 'IMG' || tag === 'IFRAME') && (gone.has(el.src) || gone.has(el.currentSrc))) {
-      el.style.setProperty('display', 'none', 'important');
-    }
+    if ((tag !== 'IMG' && tag !== 'IFRAME') || !isGone(el) || collapsed.has(el)) return;
+    collapsed.set(el, [el.style.getPropertyValue('display'), el.style.getPropertyPriority('display')]);
+    el.style.setProperty('display', 'none', 'important');
+    swapped.observe(el, { attributes: true, attributeFilter: ['src', 'srcset'] });
   };
   const scan = (node) => {
     if (node.nodeType !== 1) return;
@@ -226,6 +249,7 @@
       if (r.type === 'attributes') note(r.target);
       else for (const n of r.addedNodes) scan(n);
     }
+    keep();
     schedule();
     runSoon();
   });
