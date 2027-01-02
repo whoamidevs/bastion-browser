@@ -404,7 +404,7 @@ fn tab_builder<'a>(
                 // Вкладку под окно создаёт WebView2 и сам шлёт исходный запрос:
                 // форма уходит с телом, окошко входа — со связью с этой страницей.
                 #[cfg(not(target_os = "linux"))]
-                if super::popups::engine_opens(&url, &features)
+                if super::popups::engine_opens(id, &url, &features)
                     && let Some(webview) =
                         super::popups::open_linked(&url, id, ai, private, features, look, &open_tx)
                 {

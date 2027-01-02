@@ -123,11 +123,17 @@ export default [
     await back(); await press(t.page, 'button'); await t.wait(1500); await back();
     for (const kind of ['sized', 'plain']) out[`${kind}Sent`] = { all: seen.filter((x) => x.includes(kind)).length, tags: seen.filter((x) => x.includes(kind) && x.includes('utm_')).length };
     // Средний щелчок по ссылке с меткой и ссылка через посредника (в сам VK запрос не идёт).
-    await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
-    await t.page.click('#mid', { button: 'middle' }); await t.wait(1500);
-    out.middle = seen.filter((x) => x.includes('/mid')).length;
-    console.log(`  ${t.mode} средний щелчок: ${seen.filter((x) => x.includes('/mid')).join(' | ')}`);
-    await back();
+    await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=blank target=_blank href="/blank?utm_source=x">blank</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
+    out.aside = 0;
+    for (const how of [{ button: 'middle' }, { modifiers: ['Control'] }, { modifiers: ['Shift'] }, { button: 'middle' }, { modifiers: ['Control'] }]) {
+      if (t.edge && how.modifiers?.[0] === 'Shift') continue; // отдельное окно
+      const n = seen.length;
+      await t.page.click('#mid', how); await t.wait(1200);
+      out.aside += seen.slice(n).filter((x) => x.includes('/mid')).length; await back();
+    }
+    out.asideTags = seen.filter((x) => x.includes('/mid') && x.includes('utm_')).length;
+    await t.page.click('#blank'); await t.wait(1200); await back();
+    out.blank = seen.filter((x) => x.includes('/blank'));
     await t.page.click('#gate');
     out.gate = !!await t.until(async () => (await list(t)).some((x) => x.url === 'https://example.org/gate?b=1'), 8000);
     out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));

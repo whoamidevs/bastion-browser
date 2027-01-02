@@ -5,6 +5,17 @@
 //! последний такой клик по ссылке (только настоящий, `isTrusted`), а браузер спрашивает
 //! её, когда приходит запрос на новое окно. Подделать ответ сайт может, но толку
 //! в этом нет: хуже всего его вкладка откроется в фоне, а не впереди.
+//!
+//! Windows: о щелчке мимо обычного (средняя кнопка, с Ctrl или Shift) страница говорит и
+//! сама, раньше, чем движок попросит окно ([`aside`]). Такую вкладку WebView2 грузит, не
+//! показав нам первого запроса, и метки слежки из адреса ушли бы на сервер.
+
+use std::{
+    cell::RefCell,
+    time::{Duration, Instant},
+};
+
+use super::TabId;
 
 /// Скрипт в каждой странице вкладки: запоминает настоящие (`isTrusted`) клики и нажатия.
 ///
@@ -18,6 +29,9 @@
 /// подменённые часы страницы ничего не изменят.
 pub const TRACKER: &str = r"(() => {
   const now = performance.now.bind(performance);
+  // Только Windows; в пустых фреймах одно обращение к `chrome.webview` стоит миллисекунды.
+  const wv = /^https?:$/.test(location.protocol) && window.chrome && window.chrome.webview;
+  const tell = wv && typeof wv.postMessage === 'function' ? wv.postMessage.bind(wv) : null;
   let input = -1e12;
   let link = null;
   const mark = (e) => { if (e.isTrusted) input = now(); };
@@ -25,9 +39,12 @@ pub const TRACKER: &str = r"(() => {
   for (const type of ['pointerdown', 'mousedown', 'keydown', 'touchend', 'pointerup', 'click', 'keyup']) addEventListener(type, mark, true);
   const note = (e) => {
     if (!e.isTrusted) return;
-    const bg = (e.button === 1 || (e.button === 0 && (e.ctrlKey || e.metaKey))) && !e.shiftKey;
-    const a = bg && e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
-    link = a && a.href ? { href: a.href, at: now() } : null;
+    const aside = e.button === 1 || (e.button === 0 && (e.ctrlKey || e.metaKey || e.shiftKey));
+    const a = aside && e.composedPath().find((n) => n instanceof HTMLAnchorElement || n instanceof HTMLAreaElement);
+    const href = a && a.href;
+    if (href && tell) tell({ axln: 1, u: String(href) });
+    const bg = e.button === 1 || e.ctrlKey || e.metaKey;
+    link = href && bg && !e.shiftKey ? { href, at: now() } : null;
   };
   addEventListener('auxclick', note, true);
   addEventListener('click', note, true);
@@ -41,6 +58,48 @@ pub const TRACKER: &str = r"(() => {
     else if (d.n === 'inputAgo') d.r = now() - input;
   }, true);
 })();";
+
+/// Сообщения страницы длиннее — не наши.
+const MAX_MESSAGE: usize = 16 << 10;
+/// Окно движок просит сразу после щелчка.
+const FRESH: Duration = Duration::from_secs(3);
+
+thread_local! {
+    /// Последний щелчок по ссылке мимо обычного: вкладка, адрес, когда.
+    static ASIDE: RefCell<Option<(TabId, String, Instant)>> = const { RefCell::new(None) };
+}
+
+/// Сообщение страницы о таком щелчке. `true` — оно наше.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn on_message(tab: TabId, json: &str) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Click {
+        axln: u8,
+        u: String,
+    }
+    if json.len() > MAX_MESSAGE || !json.contains("\"axln\"") {
+        return false;
+    }
+    let Some(click) = serde_json::from_str::<Click>(json)
+        .ok()
+        .filter(|click| click.axln == 1)
+    else {
+        return false;
+    };
+    ASIDE.with(|a| *a.borrow_mut() = Some((tab, click.u, Instant::now())));
+    true
+}
+
+/// По ссылке `url` во вкладке `tab` только что щёлкнули средней кнопкой, с Ctrl или Shift.
+/// Связи с этой страницей у новой вкладки нет и в Chrome, так что открыть её можем и мы.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn aside(tab: TabId, url: &str) -> bool {
+    ASIDE.with(|a| {
+        a.borrow()
+            .as_ref()
+            .is_some_and(|(t, u, at)| *t == tab && u == url && at.elapsed() < FRESH)
+    })
+}
 
 /// Вопрос странице: открыть ли `url` в фоне. Ответ разбирает [`answer`].
 pub fn probe(url: &str) -> String {
@@ -64,6 +123,18 @@ mod tests {
         assert!(TRACKER.contains("=== 'inputAgo'"));
         assert!(probe("https://e.example/").contains("n:'background'"));
         assert!(crate::tabs::external::input_probe().contains("n:'inputAgo'"));
+    }
+
+    #[test]
+    fn hears_clicks_aside() {
+        assert!(TRACKER.contains("axln: 1"));
+        assert!(!on_message(7, r#"{"axsh":1,"k":[]}"#));
+        assert!(!on_message(7, r#"{"axln":2,"u":"https://e.example/"}"#));
+        assert!(!aside(7, "https://e.example/"));
+        assert!(on_message(7, r#"{"axln":1,"u":"https://e.example/"}"#));
+        assert!(aside(7, "https://e.example/"));
+        assert!(!aside(8, "https://e.example/"));
+        assert!(!aside(7, "https://e.example/other"));
     }
 
     #[test]

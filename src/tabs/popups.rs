@@ -242,19 +242,20 @@ fn is_dialog(url: &str, features: &wry::NewWindowFeatures) -> bool {
     wants_opener(features) || is_blank(url)
 }
 
-/// Окно откроет сам движок (`open_linked`), с исходным запросом. На Windows — всегда: метки
-/// слежки из первого запроса уберёт `tracking`, как и при переходе в самой вкладке. Открой мы
-/// такой адрес сами, `window.open` вернул бы странице `null` («окно заблокировано»), а форма
-/// потеряла бы тело.
+/// Окно, которое просит страница вкладки `tab`, откроет сам движок (`open_linked`),
+/// с исходным запросом. Иначе — мы, по чистому адресу, если в нём метки слежки.
 ///
-/// На Mac `tracking` правит только щелчки по ссылкам, поэтому окно с метками в адресе
-/// открываем мы, по чистому. Окошку входа нужна связь с открывшей страницей, его открывает
-/// движок и там.
+/// Окошку входа нужна связь с открывшей страницей, его открывает движок всегда. На Windows
+/// — и все остальные: метки из первого запроса уберёт `tracking`, как и при переходе в самой
+/// вкладке. Открой мы такой адрес сами, `window.open` вернул бы странице `null` («окно
+/// заблокировано»), а форма потеряла бы тело. Только после средней кнопки, Ctrl и Shift
+/// первый запрос вкладки `tracking` не видит ([`super::links::aside`]), а терять там нечего.
+/// На Mac `tracking` правит лишь щелчки по ссылкам в самой вкладке.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
-pub fn engine_opens(url: &str, features: &wry::NewWindowFeatures) -> bool {
-    cfg!(windows)
-        || wants_opener(features)
+pub fn engine_opens(tab: super::TabId, url: &str, features: &wry::NewWindowFeatures) -> bool {
+    wants_opener(features)
         || !(super::tracking::enabled() && super::tracking::clean(url).is_some())
+        || (cfg!(windows) && !super::links::aside(tab, url))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
