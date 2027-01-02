@@ -37,7 +37,9 @@ need "новая версия предложена" asked releases/latest
 quit
 
 echo "$(printf '0%.0s' $(seq 64))  Bastion-9.9.9-macOS.dmg" > "$work/files/SHA256SUMS.txt"
-run damaged update:install "$app"; until_ 60 asked '\.dmg'; sleep 5; shot
+run damaged update:install "$app"; until_ 60 asked '\.dmg'; sleep 5
+# Сервер записал запрос, а образ ещё докачивается и сверяется: медленной машине пяти секунд мало.
+until_ 30 [ ! -e "$stage" ]; shot
 need "образ скачан" asked '\.dmg'
 need "испорченный файл не поставлен" [ "$(version)" = "$was" ]
 need "после ошибки рядом с программой ничего не осталось" [ ! -e "$stage" ]
