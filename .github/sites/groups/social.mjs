@@ -125,13 +125,25 @@ export default [
     // Средний щелчок по ссылке с меткой и ссылка через посредника (в сам VK запрос не идёт).
     await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
     await t.page.click('#mid', { button: 'middle' }); await t.wait(1500);
-    out.middle = seen.filter((x) => x.includes('/mid')).map((x) => x.replace('?utm_source=x', ''));
+    out.middle = seen.filter((x) => x.includes('/mid')).length;
+    console.log(`  ${t.mode} средний щелчок: ${seen.filter((x) => x.includes('/mid')).join(' | ')}`);
     await back();
     await t.page.click('#gate');
     out.gate = !!await t.until(async () => (await list(t)).some((x) => x.url === 'https://example.org/gate?b=1'), 8000);
     out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));
     return out;
   }, { wait: 1000 }),
+  // Вход через окошко самого браузера (FedCM): человек в Google не вошёл, и по щелчку должна
+  // открыться страница входа, а не тишина.
+  site('win-fedcm', 'https://example.com/', async (t) => {
+    const before = new Set((await list(t)).map((x) => x.id));
+    await t.page.evaluate(() => { window.__fed = 'ждёт'; navigator.credentials.get({ identity: { mode: 'active', providers: [{ configURL: 'https://accounts.google.com/gsi/fedcm.json', clientId: '1' }] } }).then(() => { window.__fed = 'ok'; }, (e) => { window.__fed = `${e.name}: ${e.message}`; }); });
+    await t.wait(5000);
+    t.screen('fedcm');
+    const fresh = (await t.targets()).map((x) => `${x.type} ${x.url.slice(0, 120)}`);
+    console.log(`  ${t.mode} fedcm: ${await t.page.evaluate(() => window.__fed)} | ${fresh.join(' ; ')}`);
+    return { opened: (await list(t)).filter((x) => !before.has(x.id)).length, answer: await t.page.evaluate(() => window.__fed) };
+  }, { wait: 1500 }),
   // --- «Войти через…»
   site('telegram-widget', 'https://core.telegram.org/widgets/login', async (t) => { t.note(await t.page.evaluate(() => [...document.querySelectorAll('button,iframe,.tg-auth-button')].map((b) => b.outerHTML.slice(0, 160)))); return popup(t, () => press(t.page, '.tg-auth-button, button:has-text("Telegram"), iframe[src*="oauth.telegram.org"]')); }),
   site('notion', 'https://www.notion.so/login', async (t) => ({ form: await has(t.page, 'input[type=email]'), google: await google(t), apple: await named(t, 'Apple'), microsoft: await named(t, 'Microsoft') })),
