@@ -86,7 +86,29 @@ const gate = (host, url, ready) => async (t) => {
   return out;
 };
 
+/// Какая из защит мешает такой проверке: всё выключено, кроме одной.
+const PARTS = { traits: { shield_traits: true }, edge: { shield_edge: true }, window: { shield_window: 'hide' }, gpc: { shield_gpc: true }, origin: { shield_origin: true }, prompts: { shield_prompts: true }, trail: { shield_trail: 'trackers' } };
+const NONE = { shield: true, shield_traits: false, shield_edge: false, shield_window: 'real', shield_gpc: false, shield_origin: false, shield_prompts: false, shield_trail: 'keep' };
+const guilty = (host, url, ready) => async (t) => {
+  if (t.edge) return undefined;
+  const out = {};
+  for (const [name, part] of [['none', {}], ...Object.entries(PARTS)]) {
+    await t.ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: false, sleep_minutes: 0, live_tabs: 0, onboarded: true, check_updates: false, ...NONE, ...part } });
+    await t.wait(1200);
+    out[name] = 0;
+    for (let i = 0; i < 2; i++) {
+      await t.page.context().clearCookies({ domain: new RegExp(`${host.replace(/\./g, '\\.')}$`) }).catch(() => {});
+      await t.page.goto(url, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+      if (await has(t.page, ready, 11000)) out[name]++;
+    }
+    console.log(`  ${t.mode} ${host} только ${name}: ${out[name]} из 2`);
+  }
+  return out;
+};
+
 export default [
+  site('guilty-otto', 'https://www.otto.de/', guilty('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 280000, wait: 1000 }),
+  site('guilty-dns', 'https://www.dns-shop.ru/', guilty('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 280000, wait: 1000 }),
   // Сайт спросил про место, а человек ещё не ответил: страница под вопросом живая.
   site('probe-ask', 'https://example.com/', async (t) => {
     await t.page.evaluate(() => {
@@ -95,6 +117,8 @@ export default [
     });
     if (!t.edge) t.note('вопрос виден', !!(await t.until(() => t.shell.$('#pmp.on'), 8000)));
     await t.wait(2500);
+    // Снимок вместо страницы — она стоит (сам Playwright спрятанную страницу оживляет).
+    if (!t.edge) console.log(`  ${t.mode} ask: ${await t.shell.$('.snap') ? 'СТРАНИЦА ПОД СНИМКОМ' : 'страница живая'}`);
     const out = { frame: (await alive(t.page)).frame };
     out.click = await press(t.page, 'button', 5000) && await t.page.evaluate(() => document.querySelector('button').textContent);
     t.screen('ask');
@@ -133,7 +157,7 @@ export default [
     out.store = await press(t.page, 'button:has-text("Select store"), button:has-text("Choose store"), button:has-text("Check in-store stock")', 4000);
     return out;
   }),
-  site('bestbuy', 'https://www.bestbuy.com/site/searchpage.jsp?st=usb+cable&intl=nosplash', async (t) => ({ cards: await has(t.page, '.sku-title, .product-list-item, .sku-block') })),
+  site('probe-ask-bestbuy', 'https://www.bestbuy.com/site/searchpage.jsp?st=usb+cable&intl=nosplash', async (t) => ({ cards: await has(t.page, '.sku-title, .product-list-item, .sku-block') })),
   site('walmart', 'https://www.walmart.com/search?q=usb+cable', async (t) => ({ cards: await has(t.page, '[data-item-id]') })),
   site('zalando', 'https://www.zalando.de/herren-sneaker/', async (t) => {
     const out = { cards: await has(t.page, 'article a') };
@@ -195,7 +219,7 @@ export default [
     return out;
   }),
   site('target', 'https://www.target.com/s?searchTerm=usb+cable', async (t) => ({ cards: await has(t.page, '[data-test*="ProductCard"]'), price: await has(t.page, '[data-test="current-price"]') })),
-  site('homedepot', 'https://www.homedepot.com/s/drill', async (t) => ({ cards: await has(t.page, '[data-testid="product-pod"], .browse-search__pod') })),
+  site('probe-ask-homedepot', 'https://www.homedepot.com/s/drill', async (t) => ({ cards: await has(t.page, '[data-testid="product-pod"], .browse-search__pod') })),
   site('mediamarkt', 'https://www.mediamarkt.de/de/search.html?query=usb', async (t) => ({ cards: await has(t.page, '[data-test="mms-product-card"]') })),
   site('otto', 'https://www.otto.de/suche/sneaker/', async (t) => ({ cards: await has(t.page, 'article') })),
   site('hm', 'https://www2.hm.com/en_gb/men/products/t-shirts-tank-tops.html', async (t) => ({ cards: await has(t.page, 'article, [data-elid="product-list-items"] li') })),
@@ -212,7 +236,7 @@ export default [
   site('ymarket', 'https://market.yandex.ru/search?text=usb%20кабель', async (t) => ({ cards: await has(t.page, '[data-auto="snippet-title"], article') })),
   site('wildberries', 'https://www.wildberries.ru/catalog/0/search.aspx?search=кабель', async (t) => ({ cards: await has(t.page, '.product-card') }), { wait: 10000 }),
   site('ozon', 'https://www.ozon.ru/search/?text=кабель', async (t) => ({ cards: await has(t.page, 'a[href*="/product/"]') })),
-  site('avito', 'https://www.avito.ru/moskva?q=велосипед', async (t) => ({ cards: await has(t.page, '[data-marker=item]') })),
+  site('probe-ask-avito', 'https://www.avito.ru/moskva?q=велосипед', async (t) => ({ cards: await has(t.page, '[data-marker=item]') })),
   site('tbank', 'https://www.tbank.ru/cards/debit-cards/tinkoff-black/', async (t) => ({ form: await has(t.page, 'input'), atm: await press(t.page, 'a:has-text("Банкоматы")', 3000) })),
   site('gosuslugi', 'https://www.gosuslugi.ru/', async (t) => ({ login: await press(t.page, 'button:has-text("Войти"), a:has-text("Войти")'), form: await has(t.page, 'input[type=password], #login') })),
 ];
