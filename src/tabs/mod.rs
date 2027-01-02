@@ -157,6 +157,9 @@ pub struct Tab {
     pub title: String,
     pub url: String,
     pub loading: bool,
+    /// Страница сменила адрес без загрузки (`pushState`) и ещё не назвалась: в историю
+    /// новый адрес запишется вместе с новым заголовком.
+    pub unlisted: bool,
     /// Вкладка открыта из панели ИИ и ходит через её прокси.
     pub ai: bool,
     pub webview: Option<WebView>,
@@ -545,6 +548,7 @@ impl TabStore {
             opener: None,
             dialog: false,
             from_page: false,
+            unlisted: false,
             ai_query: None,
             loaded: false,
             waking: None,

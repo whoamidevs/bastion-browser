@@ -2191,12 +2191,29 @@ impl App {
         let prev = tab.url.clone();
         // Адрес мог смениться без перезагрузки (history.pushState).
         Self::take_address(tab);
+        let mut visited = false;
         if !title.trim().is_empty() {
+            let renamed = tab.title != title;
             tab.title = title;
             if !tab.private {
-                self.history.retitle(&tab.url, &tab.title);
+                // Сайт открыл другую страницу без загрузки — это тоже посещение. Ждём
+                // нового заголовка: карта меняет адрес на каждый сдвиг, и в историю
+                // попали бы сотни одинаковых строк.
+                if tab.unlisted && renamed && !tab.loading {
+                    tab.unlisted = false;
+                    self.history.record(&tab.url, &tab.title);
+                    visited = true;
+                } else {
+                    self.history.retitle(&tab.url, &tab.title);
+                }
             }
         }
+        #[cfg(windows)]
+        if visited {
+            self.extension_history_visited(id);
+        }
+        #[cfg(not(windows))]
+        let _ = visited;
         self.session_dirty = true;
         self.mirror_search(id, &prev);
         self.push_state();
@@ -2214,6 +2231,10 @@ impl App {
         }
         let url = crate::tabs::tools::keep_source(&tab.url, url);
         let new = url != tab.url;
+        // Не якорь, а другая страница сайта: ролик YouTube, раздел GitHub.
+        if url.split('#').next() != tab.url.split('#').next() {
+            tab.unlisted = true;
+        }
         tab.url = url;
         new
     }
@@ -2274,6 +2295,7 @@ impl App {
             return;
         };
         tab.loading = started;
+        tab.unlisted = false;
         if let Some(waking) = &mut tab.waking {
             waking.may_ask();
         }
