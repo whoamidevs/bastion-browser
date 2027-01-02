@@ -118,12 +118,15 @@ export default [
     const out = { sized: 0, plain: 0 };
     for (let i = 0; i < 8; i++) { out.sized += await open(`sized${i}`, 'width=400,height=400'); await t.wait(900); await t.page.evaluate(() => window.__tagged?.close()); }
     for (let i = 0; i < 8; i++) { out.plain += await open(`plain${i}`, ''); await t.wait(900); await t.page.evaluate(() => window.__tagged?.close()); }
-    await press(t.page, 'button'); await t.wait(1500);
+    // Щёлкнуть можно только по вкладке на экране.
+    const back = async () => { if (!t.edge) await t.ipc({ cmd: 'activate_tab', id: t.id }); await t.wait(700); };
+    await back(); await press(t.page, 'button'); await t.wait(1500); await back();
     for (const kind of ['sized', 'plain']) out[`${kind}Sent`] = { all: seen.filter((x) => x.includes(kind)).length, tags: seen.filter((x) => x.includes(kind) && x.includes('utm_')).length };
     // Средний щелчок по ссылке с меткой и ссылка через посредника (в сам VK запрос не идёт).
     await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
     await t.page.click('#mid', { button: 'middle' }); await t.wait(1500);
-    out.middle = seen.filter((x) => x.includes('/mid'));
+    out.middle = seen.filter((x) => x.includes('/mid')).map((x) => x.replace('?utm_source=x', ''));
+    await back();
     await t.page.click('#gate');
     out.gate = !!await t.until(async () => (await list(t)).some((x) => x.url === 'https://example.org/gate?b=1'), 8000);
     out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));
@@ -147,7 +150,18 @@ export default [
   site('reddit', 'https://www.reddit.com/login/', async (t) => ({ form: await has(t.page, 'input[type=password], input[name=username]'), google: await google(t), apple: await named(t, 'Apple') })),
   // --- соцсети и мессенджеры
   site('vk', 'https://vk.com/', async (t) => ({ form: await has(t.page, 'input[name=login], #index_email'), qr: await has(t.page, 'canvas, svg[class*="qr" i], [class*="qr" i]', 3000), typed: await press(t.page, 'input[name=login], #index_email', 3000) })),
-  site('vk-group', 'https://vk.com/vk', async (t) => ({ posts: await has(t.page, '[class*="post" i], .wall_item') })),
+  // Меню слева рисуется кусками, и VK быстро просит проверку: смотрим страницу по ходу дела.
+  site('vk-group', 'https://vk.com/vk', async (t) => {
+    let best = { menu: 0, posts: 0 };
+    for (let i = 0; i < 20; i++) {
+      const now = await t.page.evaluate(() => ({ menu: document.querySelectorAll('#side_bar a, [class*="LeftMenu"] a, nav a').length, posts: document.querySelectorAll('[id^="post-"], [class*="wall_item"], [data-testid*="post" i]').length, bar: document.querySelector('#side_bar')?.innerText.replace(/\s+/g, ' ').slice(0, 200), challenge: location.pathname.includes('challenge') })).catch(() => null);
+      if (now && !now.challenge) best = now;
+      if (now?.challenge) break;
+      await t.wait(700);
+    }
+    t.note(best); console.log(`  ${t.mode} vk-group: ${JSON.stringify(best)}`);
+    return { menu: best.menu > 3 };
+  }, { wait: 300 }),
   site('telegram-web', 'https://web.telegram.org/k/', async (t) => ({ qr: await has(t.page, '.auth-image canvas, canvas', 20000), phone: await press(t.page, 'button:has-text("LOG IN BY PHONE"), button:has-text("phone" i)') && await has(t.page, '.input-field-phone, [inputmode=decimal]') })),
   site('telegram-a', 'https://web.telegram.org/a/', async (t) => ({ qr: await has(t.page, '.qr-container, #auth-qr-form svg, #auth-qr-form canvas', 20000) })),
   // t.me сам зовёт `tg://`. Переход отменён, и Playwright ждёт его вечно, поэтому щёлкаем мышью;
