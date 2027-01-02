@@ -14,12 +14,12 @@ const brief = (page) => page.evaluate(() => `${location.href.slice(0, 120)} «${
 /// Всплывающих окон Bastion Playwright не видит: спрашиваем их DevTools напрямую.
 const PORT = { default: 9333, off: 9334, max: 9335, edge: 9336 };
 const list = async (t) => (await (await fetch(`http://127.0.0.1:${PORT[t.mode]}/json/list`)).json()).filter((x) => x.type === 'page');
-const ask = (target, expression) => new Promise((done) => {
+const ask = (target, expression, userGesture = false) => new Promise((done) => {
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   const end = (value) => { clearTimeout(timer); try { socket.close(); } catch { /* уже закрыт */ } done(value); };
   const timer = setTimeout(() => end('нет ответа'), 5000);
   socket.onerror = () => end('нет связи');
-  socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } }));
+  socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true, userGesture } }));
   socket.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) end(m.result?.exceptionDetails ? `ошибка ${m.result.exceptionDetails.exception?.description?.slice(0, 120)}` : m.result?.result?.value); };
 });
 /// Запоминает, что вернул странице `window.open`.
@@ -120,6 +120,12 @@ export default [
     for (let i = 0; i < 8; i++) { out.plain += await open(`plain${i}`, ''); await t.wait(900); await t.page.evaluate(() => window.__tagged?.close()); }
     await press(t.page, 'button'); await t.wait(1500);
     for (const kind of ['sized', 'plain']) out[`${kind}Sent`] = { all: seen.filter((x) => x.includes(kind)).length, tags: seen.filter((x) => x.includes(kind) && x.includes('utm_')).length };
+    // Средний щелчок по ссылке с меткой и ссылка через посредника (в сам VK запрос не идёт).
+    await t.page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p><a id=mid href="/mid?utm_source=x">mid</a> <a id=gate target=_blank href="https://vk.com/away.php?to=https%3A%2F%2Fexample.org%2Fgate%3Fb%3D1">gate</a>'); });
+    await t.page.click('#mid', { button: 'middle' }); await t.wait(1500);
+    out.middle = seen.filter((x) => x.includes('/mid'));
+    await t.page.click('#gate');
+    out.gate = !!await t.until(async () => (await list(t)).some((x) => x.url === 'https://example.org/gate?b=1'), 8000);
     out.form = seen.filter((x) => x.includes('/form')).map((x) => x.replace('?utm_source=x', ''));
     return out;
   }, { wait: 1000 }),
@@ -144,7 +150,17 @@ export default [
   site('vk-group', 'https://vk.com/vk', async (t) => ({ posts: await has(t.page, '[class*="post" i], .wall_item') })),
   site('telegram-web', 'https://web.telegram.org/k/', async (t) => ({ qr: await has(t.page, '.auth-image canvas, canvas', 20000), phone: await press(t.page, 'button:has-text("LOG IN BY PHONE"), button:has-text("phone" i)') && await has(t.page, '.input-field-phone, [inputmode=decimal]') })),
   site('telegram-a', 'https://web.telegram.org/a/', async (t) => ({ qr: await has(t.page, '.qr-container, #auth-qr-form svg, #auth-qr-form canvas', 20000) })),
-  site('t-me', 'https://t.me/durov', async (t) => ({ why: await t.page.locator('.tgme_action_button_new').first().waitFor({ timeout: 4000 }).then(() => 'видна', (e) => { t.note(String(e)); return String(e).slice(0, 300); }), raw: await t.page.evaluate(() => document.querySelector('.tgme_action_button_new')?.getBoundingClientRect().width > 1), button: await has(t.page, '.tgme_action_button_new'), feed: await press(t.page, 'a[href^="/s/"]') && await has(t.page, '.tgme_widget_message'), video: await t.page.evaluate(() => document.querySelectorAll('.tgme_widget_message').length > 3) })),
+  // t.me сам зовёт `tg://`. Переход отменён, и Playwright ждёт его вечно, поэтому щёлкаем мышью;
+  // вкладка при этом не должна остаться «загружается».
+  site('t-me', 'https://t.me/durov', async (t) => {
+    const at = (selector) => t.page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
+    const tab = async () => (t.edge ? false : t.shell.$eval('#tablist .tab.on', (e) => e.classList.contains('loading') || !!e.querySelector('.spin, .spinner, .loading')));
+    if (!t.edge) t.note(await t.shell.$eval('#tablist .tab.on', (e) => e.outerHTML.slice(0, 600)));
+    const out = { button: !!await at('.tgme_action_button_new'), loading: await tab() };
+    const spot = await at('a[href^="/s/"]');
+    if (spot) { await t.page.mouse.click(...spot); out.feed = !!await t.until(() => t.page.evaluate(() => document.querySelectorAll('.tgme_widget_message').length > 3), 12000); }
+    return out;
+  }),
   site('whatsapp', 'https://web.whatsapp.com/', async (t) => ({ qr: await has(t.page, 'canvas, [data-ref]', 25000), refused: /supported|поддерж/i.test(await t.page.evaluate(() => document.body.innerText.slice(0, 2000))) })),
   site('discord', 'https://discord.com/login', async (t) => ({ form: await has(t.page, 'input[name=email]', 20000), qr: await has(t.page, '[class*="qrCode"] svg, [class*="qrCode"] img', 10000) })),
   site('instagram', 'https://www.instagram.com/', async (t) => ({ form: await has(t.page, 'input[name=username], input[type=password]', 20000), facebook: await has(t.page, 'text=/Facebook/', 3000) })),
@@ -170,6 +186,15 @@ export default [
     await t.wait(36000);
     const alive = (await list(t)).filter((x) => x.url.startsWith(LOCAL)).map((x) => new URL(x.url).pathname);
     t.note(alive);
-    return { known: await t.page.evaluate(() => window.__mark === 1 && window.__login.closed === false).catch(() => false), alive: alive.includes('/login') && alive.includes('/') };
+    const out = { known: await t.page.evaluate(() => window.__mark === 1 && window.__login.closed === false).catch(() => false), alive: alive.includes('/login') && alive.includes('/') };
+    // Без защиты от слежки: метки из адреса окна всё равно уходят.
+    await t.ipc({ cmd: 'save_settings', settings: { appearance: {}, double_search: true, proxy: '', sleep_minutes: 0, live_tabs: 0, shield: false } });
+    await t.wait(1000);
+    const bare = (await list(t)).find((x) => x.url === `${LOCAL}mail`);
+    t.note('без защиты', await ask(bare, `(async () => { let n = 0; for (let i = 0; i < 1; i++) { const w = window.open('/bare' + i + '?utm_source=x', '_blank'); n += !!w; } return n; })()`, true));
+    await t.wait(2500);
+    t.note(seen.filter((x) => x.includes('/bare')));
+    console.log('  без защиты: ' + seen.filter((x) => x.includes('/bare')).join(' | '));
+    return out;
   }, { wait: 1000 }),
 ];
