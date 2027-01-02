@@ -80,7 +80,12 @@
   const split = String.prototype.split;
   // Наши строки из стека ошибки — вон: они всегда вверху и без адреса. Первую оставляем,
   // если это сама родная функция («at Object.getTime (<anonymous>)»).
-  const tidy = (e) => {
+  // Среди прототипов есть наша замена, то есть для движка это потомок функции.
+  const heir = (self) => { for (let i = 0, p = self; p && i < 100; i++, p = protoOf(p)) if (apply(has, shown, [p])) return true; return false; };
+  // `self` — чей метод звали: движок пишет в стеке имя его вида, а сквозь Proxy в цепочке
+  // прототипов не смотрит. «at Object.toString» у `Object.create(toString)` вместо
+  // «at Function.toString» — первое, что ищут проверки «вы не робот» (otto.de, Qrator).
+  const tidy = (e, self) => {
     try {
       const old = e.stack;
       if (typeof old !== 'string') return e;
@@ -92,6 +97,7 @@
       while (to < lines.length && !/:\/\//.test(lines[to])) to++;
       if (to < lines.length && to > from) {
         const own = /\(<anonymous>\)$|@\[native code\]$/.test(lines[from]) && !/\bapply\b/.test(lines[from]);
+        if (own && typeof self === 'object' && /^\s*at Object\./.test(lines[from]) && heir(self)) lines[from] = lines[from].replace('Object.', 'Function.');
         lines.splice(own ? from + 1 : from, to - from - (own ? 1 : 0));
         e.stack = lines.join('\n');
       }
@@ -104,8 +110,14 @@
     const fn = new NProxy(native, {
       ...traps,
       setPrototypeOf: (t, p) => {
-        if (loops(p, fn)) throw tidy(new NTypeError('Cyclic __proto__ value'));
-        return setProto(t, p);
+        if (!loops(p, fn)) return setProto(t, p);
+        // Reflect.setPrototypeOf на круг отвечает `false`, остальные — ошибкой от своего имени.
+        const e = new NTypeError('Cyclic __proto__ value');
+        const lines = apply(split, e.stack || '', ['\n']);
+        const by = lines.findIndex((line) => /^\s*at .*\(<anonymous>\)$/.test(line));
+        if (by > 0 && /\bReflect\./.test(lines[by])) return false;
+        if (by > 0) { lines.splice(1, by - 1); e.stack = lines.join('\n'); throw e; }
+        throw tidy(e);
       },
     });
     const text = typeof as === 'string' ? as : apply(natText, native, []);
@@ -114,7 +126,7 @@
     return fn;
   };
   // Вызов родного метода через нас: body(self, args).
-  const calls = (body) => ({ apply: (t, self, a) => { try { return body(self, a); } catch (e) { throw tidy(e); } } });
+  const calls = (body) => ({ apply: (t, self, a) => { try { return body(self, a); } catch (e) { throw tidy(e, self); } } });
   // Конструктор: наследники (`target`) собираются от родного класса, а не от нашей замены.
   const builder = (Native, build, call) => {
     const F = guise(Native, {
@@ -124,12 +136,15 @@
     define(Native.prototype, 'constructor', { ...descOf(Native.prototype, 'constructor'), value: F });
     return F;
   };
-  define(Function.prototype, 'toString', {
-    ...descOf(Function.prototype, 'toString'),
+  const FP = Function.prototype;
+  define(FP, 'toString', {
+    ...descOf(FP, 'toString'),
     value: guise(natText, calls((self) => {
       if (typeof self === 'function' && apply(has, shown, [self])) return apply(seen, shown, [self]);
       const text = apply(natText, self, []);
-      return NAMELESS.test(text) && labels.get(self.name) || text;
+      // Своя замена из соседнего окна — потомок его же Function. Proxy, который сделал сам
+      // сайт, движок и без нас показал бы без имени.
+      return NAMELESS.test(text) && protoOf(self) !== FP && labels.get(self.name) || text;
     })),
   });
   // Метод: make(родной) → функция (self, args).
