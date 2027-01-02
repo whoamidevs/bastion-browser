@@ -49,11 +49,16 @@ Start-Sleep 2
 $app = Start-Process "$root\target\debug\bastion.exe" 'http://127.0.0.1:8000/quick.html' -PassThru -RedirectStandardError "$Out\bastion.log" -RedirectStandardOutput "$Out\bastion.out"
 try {
   Start-Sleep 20
-  $app.Refresh()
-  Need ($app.MainWindowHandle -ne 0) 'окно открылось'
-  if ($script:failed) { exit 1 }
+  # При медленном первом запуске MainWindowHandle — ещё служебное окошко 16×16: ждём настоящего.
   $r = [W+R]::new()
-  [void][W]::GetWindowRect($app.MainWindowHandle, [ref]$r)
+  for ($i = 0; $i -lt 40; $i++) {
+    $app.Refresh()
+    if ($app.MainWindowHandle -ne 0) { [void][W]::GetWindowRect($app.MainWindowHandle, [ref]$r) }
+    if ($r.Rt - $r.L -gt 400) { break }
+    Start-Sleep 1
+  }
+  Need ($r.Rt - $r.L -gt 400) "окно открылось ($($r.Rt - $r.L)x$($r.B - $r.T))"
+  if ($script:failed) { exit 1 }
   [void][W]::SetForegroundWindow($app.MainWindowHandle)
   # Щелчок по странице: клавиатура у неё, как у человека, который её читает.
   [void][W]::SetCursorPos($r.L + 200, $r.B - 60)
