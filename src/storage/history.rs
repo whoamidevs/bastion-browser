@@ -143,6 +143,9 @@ impl History {
         if !(url.starts_with("https://") || url.starts_with("http://")) {
             return;
         }
+        if is_sign_in_step(url) {
+            return;
+        }
         let now = now_secs();
         if let Some(e) = self.entries.iter_mut().find(|e| e.url == url) {
             e.visits = e.visits.saturating_add(1);
@@ -294,7 +297,7 @@ impl History {
         let mut hits: Vec<(f64, &Entry)> = self
             .matching(&words)
             .into_iter()
-            .filter(|e| !is_search_page(&e.url))
+            .filter(|e| !is_passing(&e.url))
             .map(|e| {
                 let host_hit = host_of(&e.url)
                     .is_some_and(|h| h.starts_with(words[0].as_str()) || h.contains(&inner));
@@ -320,7 +323,7 @@ impl History {
         let mut found: Vec<&Entry> = self
             .entries
             .iter()
-            .filter(|e| !is_search_page(&e.url))
+            .filter(|e| !is_passing(&e.url))
             .collect();
         found.sort_by(|a, b| b.last.cmp(&a.last).then_with(|| a.url.cmp(&b.url)));
         found
@@ -420,7 +423,7 @@ impl History {
             root: bool,
         }
         let mut by_host: HashMap<String, Slot<'_>> = HashMap::new();
-        for e in self.entries.iter().filter(|e| !is_search_page(&e.url)) {
+        for e in self.entries.iter().filter(|e| !is_passing(&e.url)) {
             let Ok(url) = Url::parse(&e.url) else {
                 continue;
             };
@@ -557,6 +560,32 @@ fn is_search_page(url: &str) -> bool {
         && plain_host(url).is_none_or(crate::tabs::omnibox::is_search_host)
         && (url.starts_with("https://duckduckgo.com/?")
             || crate::tabs::omnibox::search_query(url, "").is_some())
+}
+
+/// Адреса, которые в подсказках и на плитках не нужны.
+fn is_passing(url: &str) -> bool {
+    is_search_page(url) || is_sign_in_step(url)
+}
+
+/// Шаги входа через Google: окошко проходит их само, каждый — со своим одноразовым
+/// запросом. По одному адресу они не открываются (`/gsi/transform` отвечает пустой
+/// страницей с кодом 405), а из истории попадали в подсказки, и человек открывал их сам.
+fn is_sign_in_step(url: &str) -> bool {
+    const STEPS: [&str; 5] = [
+        "/gsi/",
+        "/signin/oauth/",
+        "/o/oauth2/",
+        "/v3/signin/challenge/",
+        "/accounts/SetSID",
+    ];
+    // Сначала дёшево: спрашиваем про каждый адрес истории.
+    if !url.contains("://accounts.google.") {
+        return false;
+    }
+    Url::parse(url).is_ok_and(|url| {
+        url.host_str().and_then(crate::ai_panel::pages::google_sub) == Some("accounts")
+            && STEPS.iter().any(|step| url.path().starts_with(step))
+    })
 }
 
 #[cfg(test)]
@@ -950,5 +979,39 @@ mod tests {
             ("https://git.example/a", "a", 10),
         ]);
         assert_eq!(h.top_sites(8)[0].url, "https://git.example/b");
+    }
+
+    /// Окошко «Войти через Google» в историю не пишется, а записанное раньше не предлагаем.
+    #[test]
+    fn sign_in_steps_are_not_offered() {
+        let steps = [
+            "https://accounts.google.com/gsi/transform",
+            "https://accounts.google.com/signin/oauth/id?authuser=0",
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id=1",
+            "https://accounts.google.com/v3/signin/challenge/pwd?TL=1",
+            "https://accounts.google.com.ua/accounts/SetSID",
+        ];
+        let mut h = History::default();
+        for url in steps {
+            h.record(url, "Sign In - Google Accounts");
+        }
+        assert_eq!(h.len(), 0);
+
+        let old: Vec<(&str, &str, u64)> = steps.map(|url| (url, "Google Accounts", 10)).to_vec();
+        let mut h = with(&old);
+        assert!(h.search("accounts", 10).is_empty());
+        assert!(h.recent(10).is_empty());
+        assert!(h.top_sites(8).is_empty());
+
+        // Сама страница входа и чужие сайты — как обычно.
+        let pages = [
+            "https://accounts.google.com/v3/signin/identifier?continue=x",
+            "https://accounts.google.com.evil.io/gsi/transform",
+            "https://site.example/gsi/transform",
+        ];
+        for url in pages {
+            h.record(url, "Вход");
+        }
+        assert_eq!(h.recent(10).len(), pages.len());
     }
 }

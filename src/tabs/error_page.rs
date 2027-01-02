@@ -333,13 +333,26 @@ pub fn install(webview: &wry::WebView, report: Report) {
 /// WebView2 показывает свою страницу ошибки, от нас — только подсказка, что сделать.
 #[cfg(windows)]
 pub fn install(webview: &wry::WebView, report: Report) {
-    use webview2_com::NavigationCompletedEventHandler;
+    use std::{cell::Cell, rc::Rc};
+
+    use webview2_com::{ContentLoadingEventHandler, NavigationCompletedEventHandler};
     use windows_core::BOOL;
     use wry::WebViewExtWindows;
 
     if report.is_none() {
         return;
     }
+    // На экране страница ошибки движка, а не сайт.
+    let broken = Rc::new(Cell::new(false));
+    let shown = broken.clone();
+    let loading = ContentLoadingEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut error = BOOL::default();
+        // SAFETY: args — живой COM-объект события, указатель на локальную переменную.
+        unsafe { args.IsErrorPage(&mut error)? };
+        shown.set(error.as_bool());
+        Ok(())
+    }));
     let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut done = BOOL::default();
@@ -350,7 +363,7 @@ pub fn install(webview: &wry::WebView, report: Report) {
             args.WebErrorStatus(&mut status)?;
         }
         if !done.as_bool()
-            && let Some(kind) = classify_edge(status.0)
+            && let Some(kind) = classify_edge(status.0, broken.get())
         {
             tell(&report, kind);
         }
@@ -359,9 +372,9 @@ pub fn install(webview: &wry::WebView, report: Report) {
     let mut token = 0i64;
     // SAFETY: ядро webview живёт столько же, сколько сам webview.
     let result = unsafe {
-        webview
-            .webview()
-            .add_NavigationCompleted(&handler, &mut token)
+        let core = webview.webview();
+        core.add_ContentLoading(&loading, &mut token)
+            .and_then(|()| core.add_NavigationCompleted(&handler, &mut token))
     };
     if let Err(err) = result {
         eprintln!("сбои страниц не отслеживаются: {err}");
@@ -369,9 +382,13 @@ pub fn install(webview: &wry::WebView, report: Report) {
 }
 
 /// `COREWEBVIEW2_WEB_ERROR_STATUS`. Коды HTTP (404), отмена и вход — не сбой сети.
+/// «Соединение прервано» (9) движок говорит и тогда, когда переход стал скачиванием файла:
+/// сбой это, только если на экране страница ошибки (`error_page`). Её движок сам пробует
+/// открыть заново, и тот же сбой приходит уже с этим кодом, хотя в первый раз был 0.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-fn classify_edge(status: i32) -> Option<Kind> {
+fn classify_edge(status: i32, error_page: bool) -> Option<Kind> {
     Some(match status {
+        9 if !error_page => return None,
         1..=5 => Kind::Certificate,
         7 => Kind::Timeout,
         6 | 8..=12 | 15 => Kind::Offline,
@@ -675,13 +692,16 @@ mod tests {
 
     #[test]
     fn edge_codes() {
-        assert_eq!(classify_edge(2), Some(Kind::Certificate));
-        assert_eq!(classify_edge(13), Some(Kind::Dns));
-        assert_eq!(classify_edge(12), Some(Kind::Offline));
+        assert_eq!(classify_edge(2, true), Some(Kind::Certificate));
+        assert_eq!(classify_edge(13, true), Some(Kind::Dns));
+        assert_eq!(classify_edge(12, true), Some(Kind::Offline));
         // Код HTTP, отмена, непонятное, просьба войти.
         for quiet in [0, 14, 16, 17, 99] {
-            assert_eq!(classify_edge(quiet), None, "{quiet}");
+            assert_eq!(classify_edge(quiet, true), None, "{quiet}");
         }
+        // Обрыв — сбой, а переход, ставший скачиванием, — нет: прежняя страница на месте.
+        assert_eq!(classify_edge(9, true), Some(Kind::Offline));
+        assert_eq!(classify_edge(9, false), None);
     }
 
     #[test]

@@ -65,10 +65,27 @@ try {
   Need ((Tell 'cookie') -like '*cookie=&store=&*') 'закрытый сайт забыт'
   Need ((Tell 'keep') -like '*me%3D1*store=1*') 'сайт из «Не забывать» помнит'
   Need (@(Get-Content $log | Where-Object { $_ -like 'cookie /tell*' }).Count -eq 2) 'сайт открывали два раза'
+  End
+
+  # Скачивание — не «сайт не открылся». Прокси нужен, чтобы подсказке было что предложить:
+  # одно «Повторить» она не показывает. Сайты *.localhost движок открывает мимо него.
+  Remove-Item "$HOME\Downloads\setup*.zip" -ErrorAction SilentlyContinue
+  Begin @{ proxy_on = $true; proxy_mode = 'custom'; proxy_custom = 'http://127.0.0.1:8012' }
+  Open 'file'; Start-Sleep 5
+  $page = Share (Shot $r "$Out\file.png") '00c878' 0.4 0.55 100 180
+  Need (Test-Path "$HOME\Downloads\setup.zip") 'файл скачался'
+  Need ($page -gt 0.95) "при скачивании подсказки нет ($page)"
+  & $Exe 'http://gone.localhost:8019/'; Start-Sleep 8
+  # А настоящий сбой подсказка замечает. Фон страницы ошибки ровный: берём его сбоку.
+  $b = Shot $r "$Out\gone.png"
+  $back = '{0:x6}' -f ($b.GetPixel($b.Width - 60, 300).ToArgb() -band 0xffffff)
+  $page = Share $b $back 0.4 0.55 100 180
+  # Кнопки подсказки почти цвета фона, поэтому не ноль: без неё ровно 1.
+  Need ($page -lt 0.8) "сайт не отвечает: подсказка есть ($page)"
 } finally {
   End
   Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue
-  Get-Content $log, "$Out\app.log"
+  Get-Content $log, "$Out\profile\bastion.log"
 }
 Passed
 if ($script:failed) { exit 1 }

