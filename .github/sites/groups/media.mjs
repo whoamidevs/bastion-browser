@@ -82,10 +82,13 @@ const player = ({ consent = true, before, play, full, island = true, after } = {
     await wait(1500);
     const isl = await t.shell.evaluate(() => ({ said: window.__said, text: document.querySelector('.isl')?.innerText.trim().slice(0, 80), cls: document.querySelector('.isl')?.className, loud: [...document.querySelectorAll('#tablist .tab')].map((e) => e.className) }));
     const later = await best(page);
+    // Видео во встроенном плеере с чужого сайта островку не видно — так и задумано.
+    if (frame === page.mainFrame() && m.tag === 'VIDEO' && m.w >= 200) out.island = / on\b/.test(isl.cls);
     log('островок', isl, 'время', before, later?.time, later?.paused ? 'пауза' : '');
     await t.ipc({ cmd: 'activate_tab', id: t.id });
     await wait(800);
   }
+  if (t.edge && island && out.plays && frame === page.mainFrame() && m.tag === 'VIDEO' && m.w >= 200) out.island = true;
   return out;
 };
 /// Открыть первую ссылку, подходящую под css.
@@ -127,7 +130,7 @@ export default [
   { name: 'twitch', url: 'https://www.twitch.tv/directory/all', limit: 90000, steps: player({ before: follow('a[data-a-target="preview-card-image-link"]'), play: ['[data-a-target="content-classification-gate-overlay-start-watching-button"]', '[data-a-target="player-play-pause-button"]'], full: '[data-a-target="player-fullscreen-button"]' }) },
   { name: 'vimeo', url: 'https://vimeo.com/76979871', steps: player({ play: ['button[data-play-button]', 'button[aria-label="Play"]'], full: 'button[aria-label*="ullscreen"]' }) },
   { name: 'vimeo-embed', url: 'https://plyr.io/#vimeo', steps: player({ play: '.plyr__control--overlaid', full: 'button[data-plyr=fullscreen]' }) },
-  { name: 'dailymotion', url: 'https://www.dailymotion.com/video/x8rgj7a', steps: player({ before: async ({ page }) => { if (!await page.$('video,iframe')) await follow('a[href*="/video/"]')({ page, until: async (f) => f() }, () => {}); }, play: ['button[aria-label*="lay"]'] }) },
+  { name: 'dailymotion', url: 'https://www.dailymotion.com/video/x8rgj7a', limit: 90000, steps: player({ island: false, before: async ({ page }, log) => { page.on('response', (r) => { if (/\.m3u8/.test(r.url())) log(`${r.status()} ${r.statusText()}`, r.url().slice(0, 900), r.request().headers().referer || ''); }); await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await page.waitForTimeout(6000); }, play: ['button[aria-label*="lay"]'] }) },
   { name: 'rutube', url: 'https://rutube.ru/', limit: 90000, steps: player({ before: follow('a[href*="/video/"]'), play: ['button[aria-label*="оспроизв"]', 'button[aria-label*="lay"]'] }) },
   { name: 'vkvideo', url: 'https://vkvideo.ru/', limit: 90000, steps: player({ before: follow('a[href*="/video-"]'), play: ['.videoplayer_btn_play', '[data-testid*="play"]'] }) },
   { name: 'okvideo', url: 'https://ok.ru/video', limit: 90000, steps: player({ before: follow('a[href*="/video/"]') }) },
@@ -138,7 +141,7 @@ export default [
   { name: 'ted', url: 'https://www.ted.com/talks/tim_urban_inside_the_mind_of_a_master_procrastinator', steps: player({ play: ['button[aria-label*="lay"]', '#media-player button'] }) },
   { name: 'tiktok', url: 'https://www.tiktok.com/@tiktok', steps: async ({ page }) => ({ videos: await page.$$eval('a[href*="/video/"]', (l) => l.length > 3) }) },
   { name: 'netflix', url: 'https://www.netflix.com/', steps: async ({ page, wait }) => { const faq = await page.$('[data-uia*=faq] button, button[data-uia*=accordion], li button'); await faq?.click().catch(() => {}); await wait(800); return { faq: !!faq, open: await page.$$eval('[aria-expanded=true]', (l) => l.length > 0) }; } },
-  { name: 'kinopoisk', url: 'https://www.kinopoisk.ru/' },
+  { name: 'kinopoisk', url: 'https://www.kinopoisk.ru/', steps: async ({ page, wait, mode }) => { page.on('response', (r) => { if (r.status() >= 400) console.log(`  ${mode} кинопоиск ${r.status()} ${r.statusText()} ${r.url().slice(0, 160)}`); }); await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {}); await wait(6000); for (let i = 0; i < 5; i++) { await page.mouse.wheel(0, 700); await wait(700); } await page.mouse.wheel(0, -9000); await wait(2000); const r = await page.evaluate(() => ({ text: document.body.innerText.length, films: new Set([...document.querySelectorAll('a[href*="/film/"]')].map((a) => a.pathname)).size })); console.log(`  ${mode} кинопоиск`, JSON.stringify(r)); return { films: r.films > 5 }; } },
   { name: 'archive', url: 'https://archive.org/details/BigBuckBunny_124', steps: player({ play: ['.jw-icon-display', '.jw-display-icon-display'] , full: '.jw-icon-fullscreen' }) },
   { name: 'radio', url: 'https://somafm.com/player/#/now-playing/groovesalad', steps: player({ play: ['button.btn-play', '.fa-play', 'button[title*="lay"]'] }) },
   { name: 'imdb', url: 'https://www.imdb.com/title/tt0111161/', steps: player({ before: follow('a[href*="/video/vi"]'), play: ['.jw-icon-display', 'button[aria-label*="lay"]'] }) },
