@@ -179,6 +179,10 @@ pub struct Tab {
     /// файл, скачанный в этой вкладке, подписан сайтом `opener` (см. `source_page`):
     /// ссылка из другой программы к открытому сайту отношения не имеет (#149).
     pub from_page: bool,
+    /// Окошко сайта, связанное с открывшей его страницей `opener` (вход через Google, VK и
+    /// подобное): оно отдаст ей ответ и закроется. Пока оно открыто, ни его, ни её
+    /// не усыпляем ([`TabStore::in_dialog`]): разбуженные друг друга уже не знают.
+    pub dialog: bool,
     /// Запрос, с которым двойной поиск открыл для этой вкладки панель ИИ.
     pub ai_query: Option<String>,
     /// Страницу по адресу `url` уже открывали (в этом или прошлом запуске):
@@ -539,6 +543,7 @@ impl TabStore {
             keep_alive: false,
             no_sleep: false,
             opener: None,
+            dialog: false,
             from_page: false,
             ai_query: None,
             loaded: false,
@@ -1089,6 +1094,14 @@ impl TabStore {
         self.visible(win)
             .nth(usize::from(n.saturating_sub(1)))
             .map(|t| t.id)
+    }
+
+    /// Вкладка ждёт окошко входа, которое сама открыла, или она и есть такое окошко
+    /// ([`Tab::dialog`]). Код из письма ищут и в других вкладках, и дольше пяти минут:
+    /// усни одна из двух — вход не закончился бы.
+    pub fn in_dialog(&self, id: TabId) -> bool {
+        self.iter()
+            .any(|t| t.dialog && (t.id == id || t.opener == Some(id)))
     }
 
     /// Куда поставить вкладку, открытую со страницы `opener`: сразу за ней и за теми,
@@ -1741,6 +1754,25 @@ mod tests {
         }
         assert_eq!(strip(&s, W), vec![ids[0], ids[1], a, b, ids[2]]);
         assert!(s.get(a).is_some_and(|t| !t.pinned));
+    }
+
+    #[test]
+    fn login_window_and_its_page_wait_for_each_other() {
+        let mut s = store(3);
+        let ids = strip(&s, W);
+        assert!(!s.in_dialog(ids[0]));
+        if let Some(t) = s.get_mut(ids[1]) {
+            t.opener = Some(ids[0]);
+        }
+        // Обычная ссылка в новой вкладке никого не держит.
+        assert!(ids.iter().all(|&id| !s.in_dialog(id)));
+        if let Some(t) = s.get_mut(ids[1]) {
+            t.dialog = true;
+        }
+        assert!(s.in_dialog(ids[0]) && s.in_dialog(ids[1]) && !s.in_dialog(ids[2]));
+        // Окошко закрылось — страница снова засыпает как все.
+        s.remove(ids[1], false);
+        assert!(!s.in_dialog(ids[0]));
     }
 
     #[test]

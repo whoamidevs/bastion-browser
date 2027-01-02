@@ -1845,6 +1845,8 @@ impl App {
         };
         if let Some(tab) = self.tabs.get_mut(id) {
             tab.webview = Some(webview);
+            // Новая страница уже не то окошко, которого ждёт открывшая.
+            tab.dialog = false;
             tab.loading = true;
             tab.loaded = true;
             tab.waking = None;
@@ -3462,14 +3464,15 @@ impl App {
     }
 
     /// Загруженные фоновые вкладки, которые можно усыпить: без звука, без недописанного
-    /// текста, без идущих загрузок, без «не усыплять» (у вкладки или её сайта)
-    /// и без уже отправленного запроса.
+    /// текста, без идущих загрузок, без «не усыплять» (у вкладки или её сайта), без
+    /// открытого окошка входа и без уже отправленного запроса.
     fn sleep_candidates(&self) -> Vec<(Instant, TabId)> {
         let sites = &self.settings.no_sleep_sites;
         self.tabs
             .iter()
             // На экране — активные вкладки окон и вторые половины их пар.
             .filter(|t| !self.tabs.is_shown(t.id) && t.may_sleep(sites))
+            .filter(|t| !self.tabs.in_dialog(t.id))
             .filter(|t| !self.downloads.is_busy(t.id))
             .filter(|t| {
                 t.webview
