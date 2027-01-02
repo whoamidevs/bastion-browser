@@ -130,6 +130,31 @@ export default [
     }
     return out;
   }),
+  // Вкладку закрыли, не ответив на вопрос: браузер жив (WebView2 от этого падал).
+  site('probe-ask-close', 'https://example.com/', async (t) => {
+    if (t.edge) return undefined;
+    let closed = 0;
+    for (const [url, ask] of [['https://example.com/', 'geo'], ['https://example.org/', 'note'], ['https://example.net/', 'both'], ['https://www.wikipedia.org/', 'both'], ['https://example.com/', 'both']]) {
+      const before = (await t.tabs()).map((x) => x.id);
+      await t.ipc({ cmd: 'new_tab', input: url });
+      const page = await t.until(() => t.pages().find((p) => p !== t.page && p.url().startsWith(url)), 15000);
+      const id = (await t.tabs()).map((x) => x.id).find((x) => !before.includes(x));
+      await page.waitForLoadState('load').catch(() => {});
+      await page.evaluate((what) => {
+        if (what !== 'note') navigator.geolocation.getCurrentPosition(() => {}, () => {});
+        if (what !== 'geo') Notification.requestPermission();
+      }, ask).catch((e) => t.note(String(e).slice(0, 100)));
+      const seen = !!(await t.until(() => t.shell.$('#pmp.on'), 8000));
+      await t.wait(1500);
+      await t.ipc({ cmd: 'close_tab', id });
+      await t.wait(2500);
+      const live = await t.tabs().then((list) => !list.some((x) => x.id === id), () => false);
+      console.log(`  ${t.mode} ask-close ${ask}: вопрос ${seen}, закрылась ${live}`);
+      if (!live) return { closed, crash: ask };
+      closed++;
+    }
+    return { closed };
+  }),
   site('probe-gate-otto', 'https://www.otto.de/', gate('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 130000, wait: 1000 }),
   site('probe-gate-dns', 'https://www.dns-shop.ru/', gate('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 130000, wait: 1000 }),
   site('probe-gate-etsy', 'https://www.etsy.com/', gate('etsy.com', 'https://www.etsy.com/search?q=mug', '[data-listing-id]'), { limit: 130000, wait: 1000 }),
