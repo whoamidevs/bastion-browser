@@ -61,11 +61,58 @@ const site = (name, url, go, more = {}) => ({
   },
 });
 
+/// Проверка «вы не робот», которую сайт проходит сам, без человека: пускает ли она Bastion,
+/// и что мешает, если нет, — списки или защита. По нескольку заходов без cookie.
+const gate = (host, url, ready) => async (t) => {
+  const tries = async () => {
+    let ok = 0;
+    for (let i = 0; i < 3; i++) {
+      await t.page.context().clearCookies({ domain: new RegExp(`${host.replace(/\./g, '\\.')}$`) }).catch(() => {});
+      await t.page.goto(url, { waitUntil: 'commit', timeout: 20000 }).catch(() => {});
+      if (await has(t.page, ready, 11000)) ok++;
+    }
+    return ok;
+  };
+  const out = { plain: await tries() };
+  if (t.mode !== 'default') return out;
+  await t.ipc({ cmd: 'adblock_allow', site: host });
+  await t.wait(1000);
+  out.noLists = await tries();
+  await t.ipc({ cmd: 'adblock_forget', site: host });
+  await t.ipc({ cmd: 'shield_allow', site: host });
+  await t.wait(1000);
+  out.noShield = await tries();
+  await t.ipc({ cmd: 'shield_forget', site: host });
+  return out;
+};
+
 export default [
+  // Сайт спросил про место, а человек ещё не ответил: страница под вопросом живая.
+  site('probe-ask', 'https://example.com/', async (t) => {
+    await t.page.evaluate(() => {
+      document.body.innerHTML = '<button style="position:fixed;left:40%;top:70%;width:200px;height:60px" onclick="this.textContent=\'нажата\'">кнопка</button>';
+      navigator.geolocation.getCurrentPosition(() => { window.told = 'место'; }, (e) => { window.told = e.code; });
+    });
+    if (!t.edge) t.note('вопрос виден', !!(await t.until(() => t.shell.$('#pmp.on'), 8000)));
+    await t.wait(2500);
+    const out = { frame: (await alive(t.page)).frame };
+    out.click = await press(t.page, 'button', 5000) && await t.page.evaluate(() => document.querySelector('button').textContent);
+    t.screen('ask');
+    if (!t.edge) {
+      const open = !!(await t.shell.$('#pmp.on'));
+      await t.shell.click('#pmp [data-pm=block]', { timeout: 5000 }).catch((e) => t.note(String(e).slice(0, 200)));
+      const told = await t.until(() => t.page.evaluate(() => window.told), 5000);
+      console.log(`  ${t.mode} ask: вопрос ждал ${open}, ответ сайту ${told}, окошко ${await t.shell.$('#pmp.on') ? 'осталось' : 'ушло'}`);
+    }
+    return out;
+  }),
+  site('probe-gate-otto', 'https://www.otto.de/', gate('otto.de', 'https://www.otto.de/suche/sneaker/', 'article'), { limit: 130000, wait: 1000 }),
+  site('probe-gate-dns', 'https://www.dns-shop.ru/', gate('dns-shop.ru', 'https://www.dns-shop.ru/search/?q=кабель', '.catalog-product, .catalog-products'), { limit: 130000, wait: 1000 }),
+  site('probe-gate-etsy', 'https://www.etsy.com/', gate('etsy.com', 'https://www.etsy.com/search?q=mug', '[data-listing-id]'), { limit: 130000, wait: 1000 }),
   site('amazon', 'https://www.amazon.com/', async (t) => {
     await press(t.page, 'button:has-text("Continue shopping")', 1500);
     const out = await search(t, '#twotabsearchtextbox, #nav-bb-search', 'usb cable', '.s-suggestion, .autocomplete-results-container', '[data-component-type="s-search-result"]');
-    out.price = await has(t.page, '.a-price .a-offscreen, .a-price-whole');
+    out.price = await has(t.page, '.a-price-whole:visible');
     out.item = await press(t.page, '[data-component-type="s-search-result"] h2 a, [data-component-type="s-search-result"] a:has(h2)');
     out.cart = await has(t.page, '#add-to-cart-button, #buybox');
     out.address = await press(t.page, '#nav-global-location-popover-link', 4000) && await has(t.page, '#GLUXZipUpdateInput, .a-popover-modal');
