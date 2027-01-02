@@ -2308,6 +2308,14 @@ impl App {
         let source = crate::tabs::tools::is_source(&tab.url);
         // Новая страница во вкладке начинает с полной громкости — даём ей громкость вкладки.
         Self::apply_volume(tab);
+        // Открыли тот же адрес ещё раз (Enter в адресной строке) или страницу с тем же
+        // заголовком: движок о нём не сообщает, и вкладка так и звалась бы именем сайта.
+        if !started
+            && tab.title == display_title(&tab.url)
+            && let Some(title) = tab.webview.as_ref().and_then(crate::tabs::tools::title)
+        {
+            tab.title = title.chars().take(300).collect();
+        }
         if !started {
             // Вкладка, открытая ради загрузки, страницу так и не показала — в историю её не
             // пишем. Инкогнито в историю не пишется вовсе.

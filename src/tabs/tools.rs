@@ -273,6 +273,35 @@ pub fn watch_navigation(webview: &WebView, id: TabId, events: EventLoopProxy<Use
 #[cfg(target_os = "linux")]
 pub fn watch_navigation(_webview: &WebView, _id: TabId, _events: EventLoopProxy<UserEvent>) {}
 
+// ---------- заголовок ----------
+
+/// Заголовок открытой страницы; `None` — его нет.
+#[cfg(windows)]
+pub fn title(webview: &WebView) -> Option<String> {
+    use windows_core::PWSTR;
+    use wry::WebViewExtWindows;
+    let mut raw = PWSTR::null();
+    // SAFETY: ядро webview живое, указатель на локальную переменную; строку освобождает
+    // `take_pwstr`.
+    unsafe { webview.webview().DocumentTitle(&mut raw) }.ok()?;
+    Some(webview2_com::take_pwstr(raw)).filter(|title| !title.trim().is_empty())
+}
+
+#[cfg(target_os = "linux")]
+pub fn title(webview: &WebView) -> Option<String> {
+    use webkit2gtk::WebViewExt;
+    use wry::WebViewExtUnix;
+    let title = webview.webview().title()?;
+    Some(title.to_string()).filter(|title| !title.trim().is_empty())
+}
+
+#[cfg(target_os = "macos")]
+pub fn title(webview: &WebView) -> Option<String> {
+    // SAFETY: чтение свойства живого webview в главном потоке.
+    let title = unsafe { crate::mac::raw(webview).title() }?;
+    Some(title.to_string()).filter(|title| !title.trim().is_empty())
+}
+
 // ---------- адрес без загрузки ----------
 
 /// Сообщает, что страница сменила адрес, не загружаясь заново (якорь, `pushState`).
