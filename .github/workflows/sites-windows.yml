@@ -20,7 +20,7 @@ on:
   push:
     branches-ignore: [main]
     paths:
-      - .github/sites/run.mjs
+      - .github/sites/*.mjs
       - .github/sites/groups/smoke.mjs
       - .github/workflows/sites-windows.yml
 
@@ -30,23 +30,57 @@ permissions:
 run-name: Сайты ${{ inputs.group || 'smoke' }} ${{ inputs.only }} (${{ inputs.modes || 'default,edge' }})
 
 jobs:
-  sites:
+  # Отладочная сборка: только у неё есть DevTools-порт. Код не менялся — берём готовую.
+  build:
     runs-on: windows-latest
-    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      modes: ${{ steps.key.outputs.modes }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Отладочная сборка: только у неё есть DevTools-порт. Код не менялся — берём готовую.
+      - id: key
+        shell: bash
+        env:
+          MODES: ${{ inputs.modes || 'default,edge' }}
+          HASH: ${{ hashFiles('src/**', 'ui/**', 'assets/**', 'packaging/**', 'extensions/**', 'CHANGELOG.md', 'Cargo.toml', 'Cargo.lock', 'build.rs') }}
+        run: |
+          echo "key=sites-exe-$HASH" >> "$GITHUB_OUTPUT"
+          node -e 'console.log("modes=" + JSON.stringify(process.env.MODES.split(",")))' >> "$GITHUB_OUTPUT"
       - id: exe
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: target/debug/bastion.exe
-          key: sites-exe-${{ hashFiles('src/**', 'ui/**', 'assets/**', 'packaging/**', 'extensions/**', 'CHANGELOG.md', 'Cargo.toml', 'Cargo.lock', 'build.rs') }}
+          path: ready
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
       - if: steps.exe.outputs.cache-hit != 'true'
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - if: steps.exe.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - if: steps.exe.outputs.cache-hit != 'true'
-        run: cargo build --locked
+        shell: bash
+        run: cargo build --locked && mkdir -p ready && cp target/debug/bastion.exe ready/
+      - if: steps.exe.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ready
+          key: ${{ steps.key.outputs.key }}
+
+  sites:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(needs.build.outputs.modes) }}
+        part: [0, 1]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ready
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
       - shell: bash
         run: |
           npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/node" playwright-core@1.56.1
@@ -55,14 +89,33 @@ jobs:
         env:
           GROUP: ${{ inputs.group || 'smoke' }}
           ONLY: ${{ inputs.only }}
-          MODES: ${{ inputs.modes || 'default,edge' }}
-        run: node "$RUNNER_TEMP/node/run.mjs" target/debug/bastion.exe "$RUNNER_TEMP/out" "$GROUP" "$MODES" "$ONLY"
+          MODE: ${{ matrix.mode }}
+          PART: ${{ matrix.part }}/2
+        run: node "$RUNNER_TEMP/node/run.mjs" ready/bastion.exe "$RUNNER_TEMP/out" "$GROUP" "$MODE" "$ONLY" "$PART"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: sites
+          name: part-${{ matrix.mode }}-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/out/*.jpg
             ${{ runner.temp }}/out/*.json
             ${{ runner.temp }}/out/*.log
+          retention-days: 5
+
+  report:
+    needs: sites
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+      - run: node .github/sites/report.mjs parts | tee parts/report.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sites
+          path: parts
           retention-days: 5

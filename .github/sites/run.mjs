@@ -1,5 +1,5 @@
 // Одни и те же сайты в настоящем Bastion (отладочная сборка с DevTools-портом) и в обычном
-// Edge рядом. run.mjs <bastion.exe> <папка> <группа> [режимы] [только]
+// Edge рядом. run.mjs <bastion.exe> <папка> <группа> [режимы] [только] [доля/долей]
 //
 // Группа — groups/<имя>.mjs: export default [{ name, url, wait?, steps? }]. steps(t) —
 // что сделать на сайте; помощники — в `tools` ниже. Всё, что steps вернёт или запишет через
@@ -10,17 +10,19 @@
 import { chromium } from 'playwright-core';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const exe = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3]);
-const [, , , , group, modes = 'default,edge', only = ''] = process.argv;
+const [, , , , group, modes = 'default,edge', only = '', share = '0/1'] = process.argv;
+const [part, parts] = share.split('/').map(Number);
 if (!/^[\w-]+$/.test(group)) throw new Error('странное имя группы');
 fs.mkdirSync(out, { recursive: true });
 const here = path.dirname(process.argv[1]);
 const sites = (await import(pathToFileURL(path.join(here, 'groups', `${group}.mjs`)).href)).default
-  .filter((site) => site.name.includes(only));
+  .filter((site) => site.name.includes(only)).filter((_, i) => i % parts === part);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const limit = (promise, ms, what) => {
@@ -66,12 +68,19 @@ const look = () => {
   };
 };
 
+// Пустая страница: с неё вкладка уходит на сайт, когда слушатели уже стоят.
+http.createServer((_, response) => { response.writeHead(200, { 'content-type': 'text/html' }); response.end('<!doctype html><title>.</title>'); }).listen(8019);
+// Машина GitHub даёт 1024×768, а у людей экраны больше.
+spawnSync('powershell', ['-NoProfile', '-Command', 'Set-DisplayResolution -Width 1920 -Height 1080 -Force'], { stdio: 'inherit' });
+/// Столько места под страницу остаётся в Bastion на таком экране.
+const VIEW = { width: 1600, height: 1000 };
+
 const result = {};
 async function run(mode) {
   const port = PORT[mode];
   const profile = path.join(out, `profile-${mode}`);
   fs.mkdirSync(profile, { recursive: true });
-  const log = fs.openSync(path.join(out, `${mode}.log`), 'w');
+  const log = fs.openSync(path.join(out, `${mode}-${part}.log`), 'w');
   const edge = mode === 'edge';
   let app;
   if (edge) {
@@ -102,18 +111,14 @@ async function run(mode) {
   if (!edge) await wait(15000);
 
   async function open(url) {
-    if (edge) { const page = await browser.contexts()[0].newPage(); page.goto(url, { waitUntil: 'commit', timeout: 40000 }).catch(() => {}); return { page }; }
+    if (edge) { const page = await browser.contexts()[0].newPage(); await page.setViewportSize(VIEW); page.goto(url, { waitUntil: 'commit', timeout: 40000 }).catch(() => {}); return { page }; }
     const before = (await tabs()).map((t) => t.id);
-    const mark = `http://127.0.0.1:9/${Math.random()}`;
-    // Сначала пустая вкладка с меткой, потом сам сайт: так видны и первые запросы страницы.
-    await ipc({ cmd: 'new_tab', input: 'about:blank#' + mark.slice(20) });
-    let page = await until(() => pages().find((p) => p.url().includes(mark.slice(20))), 8000);
+    const blank = `http://localhost:8019/${Math.random()}`;
+    await ipc({ cmd: 'new_tab', input: blank });
+    const page = await until(() => pages().find((p) => p.url() === blank), 15000);
     const id = (await until(async () => (await tabs()).map((t) => t.id).filter((i) => !before.includes(i)), 8000))?.[0];
-    if (page) page.goto(url, { waitUntil: 'commit', timeout: 40000 }).catch(() => {});
-    else {
-      await ipc({ cmd: 'new_tab', input: url });
-      page = await until(() => pages().find((p) => p.url().startsWith(new URL(url).origin)), 30000);
-    }
+    await page?.waitForLoadState('load').catch(() => {});
+    page?.goto(url, { waitUntil: 'commit', timeout: 40000 }).catch(() => {});
     return { page, id };
   }
   async function visit(site) {
@@ -157,7 +162,7 @@ async function run(mode) {
   for (const site of sites) {
     const row = await limit(visit(site), 120000 + (site.limit ?? 60000), 'сайт').catch((e) => ({ fail: String(e).slice(0, 300) }));
     (result[site.name] ||= { url: site.url })[mode] = row;
-    fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 1));
+    fs.writeFileSync(path.join(out, `result-${modes.replace(/,/g, '-')}-${part}.json`), JSON.stringify(result, null, 1));
     console.log(`${mode} ${site.name}: ${row.fail || `${row.look?.title} | текст ${row.look?.text} узлов ${row.look?.nodes} | ошибок ${row.errors?.length}`}${row.steps === undefined ? '' : ` | ${JSON.stringify(row.steps)}`}`);
     if (app.exitCode !== null) { console.log(`::error::${mode}: браузер закрылся на ${site.name}, код ${app.exitCode}`); break; }
     if (!browser.isConnected()) { browser = await connect(); await downloads(); if (!edge) shell = await find(isShell); }
@@ -165,7 +170,7 @@ async function run(mode) {
   await limit(browser.close(), 5000, 'конец').catch(() => {});
   spawnSync('taskkill', ['/pid', String(app.pid), '/t', '/f']);
   const own = path.join(profile, 'bastion.log');
-  if (fs.existsSync(own)) fs.copyFileSync(own, path.join(out, `${mode}-bastion.log`));
+  if (fs.existsSync(own)) fs.copyFileSync(own, path.join(out, `${mode}-${part}-bastion.log`));
   await wait(2000);
 }
 for (const mode of modes.split(',')) {
@@ -173,25 +178,4 @@ for (const mode of modes.split(',')) {
   await run(mode).catch((e) => console.log(`::error::${mode}: ${e.stack || e}`));
 }
 
-// Расхождения с Edge: что смотреть первым.
-for (const [name, row] of Object.entries(result)) {
-  for (const mode of ['default', 'off', 'max']) {
-    const [a, b] = [row[mode]?.look, row.edge?.look];
-    if (!row[mode] || !row.edge) continue;
-    const odd = [];
-    if (!a || !b || a.gone || b.gone) odd.push(`не сравнить (${row[mode].fail || a?.gone || ''} / ${row.edge.fail || b?.gone || ''})`);
-    else {
-      if (a.text < b.text * 0.6 && b.text > 300) odd.push(`текста ${a.text} против ${b.text}`);
-      if (a.locked && !b.locked) odd.push('прокрутка заперта');
-      if (a.cover && !b.cover) odd.push(`накрыто: ${a.cover}`);
-      if (a.broken.length > b.broken.length) odd.push(`битые картинки: ${a.broken.join(' ')}`);
-      if (a.wide > 20 && b.wide <= 20) odd.push(`шире окна на ${a.wide}`);
-      if (a.buttons < b.buttons * 0.5 && b.buttons > 6) odd.push(`кнопок ${a.buttons} против ${b.buttons}`);
-      const fresh = row[mode].errors.filter((e) => !row.edge.errors.some((x) => x.split('\n')[0] === e.split('\n')[0]));
-      if (fresh.length) odd.push(`ошибки: ${[...new Set(fresh.map((e) => e.split('\n')[0]))].slice(0, 3).join(' | ')}`);
-    }
-    if (JSON.stringify(row[mode].steps) !== JSON.stringify(row.edge.steps)) odd.push(`шаги: ${JSON.stringify(row[mode].steps)} против ${JSON.stringify(row.edge.steps)}`);
-    if (odd.length) console.log(`РАЗНИЦА ${mode} ${name}: ${odd.join('; ')}`);
-  }
-}
 process.exit(0);
